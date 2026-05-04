@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any, ClassVar
+from urllib.parse import urlencode
 
 from atlas.safety.risk import RiskLevel
 from atlas.tools.base import BaseTool
@@ -21,7 +22,8 @@ class WhatsAppTool(BaseTool):
                 "type": "string",
                 "enum": ["draft_message", "send_message"],
                 "description": (
-                    "draft_message is a placeholder; send_message requires confirmation."
+                    "draft_message prepares a manual draft only; send_message requires "
+                    "confirmation and remains disabled in this branch."
                 ),
             },
             "recipient": {"type": "string"},
@@ -53,11 +55,29 @@ class WhatsAppTool(BaseTool):
                     success=False,
                     message="Recipient and message are required for a draft.",
                     error="Missing recipient or message.",
+                    data={
+                        "tool_name": self.name,
+                        "action": action,
+                        "sent": False,
+                        "draft_created": False,
+                    },
                 )
+            draft_url = _build_manual_draft_url(recipient=recipient, message=message)
             return ToolResult(
                 success=True,
-                message="WhatsApp draft prepared. No message was sent.",
-                data={"recipient": recipient, "message": message, "sent": False},
+                message="WhatsApp draft prepared for manual review. No message was sent.",
+                data={
+                    "tool_name": self.name,
+                    "action": action,
+                    "recipient": recipient,
+                    "message_preview": _message_preview(message),
+                    "message_length": len(message),
+                    "draft_url": draft_url,
+                    "draft_created": True,
+                    "manual_review_required": True,
+                    "sent": False,
+                    "real_send_enabled": False,
+                },
             )
 
         if action == "send_message":
@@ -65,11 +85,38 @@ class WhatsAppTool(BaseTool):
                 success=False,
                 message="WhatsApp sending is not implemented in this branch.",
                 error="send_message remains disabled even after confirmation.",
-                data={"recipient": recipient, "sent": False},
+                data={
+                    "tool_name": self.name,
+                    "action": action,
+                    "recipient": recipient,
+                    "message_preview": _message_preview(message),
+                    "message_length": len(message),
+                    "sent": False,
+                    "real_send_enabled": False,
+                    "adapter_boundary": "future_whatsapp_sender",
+                },
             )
 
         return ToolResult(
             success=False,
             message="Unsupported WhatsApp action.",
             error=f"Unsupported action: {action}",
+            data={"tool_name": self.name, "action": action, "sent": False},
         )
+
+
+def _message_preview(message: str, limit: int = 80) -> str:
+    if len(message) <= limit:
+        return message
+    return f"{message[:limit]}..."
+
+
+def _build_manual_draft_url(*, recipient: str, message: str) -> str:
+    phone_number = "".join(character for character in recipient if character.isdigit())
+    query = urlencode({"text": message})
+    looks_like_phone = len(phone_number) >= 7 and all(
+        character.isdigit() or character in "+()- ." for character in recipient
+    )
+    if looks_like_phone:
+        return f"https://wa.me/{phone_number}?{query}"
+    return f"https://web.whatsapp.com/send?{query}"

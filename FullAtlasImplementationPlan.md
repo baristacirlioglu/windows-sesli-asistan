@@ -222,23 +222,55 @@ Tamamlanan ciktilar:
 
 ## Phase 5 - Tool Implementasyonlarini Derinlestirme
 
+Durum: Tamamlandi.
+
 Kapsam:
 
 - `app.launch`: Windows app discovery ve whitelist genisletme.
 - `browser.open_url`: default browser ile acma, URL validation ve audit log.
 - `youtube.search`: arama ve oynatma akislarini netlestirme.
 - `filesystem.open_folder`: safe path policy ve user home sinirlari.
-- `whatsapp.message`: draft/send ayrimi, HIGH risk confirmation ve UI onayi.
-- `powershell.disabled`: sadece explicit allowlist ve confirmation ile sinirli
-  komut calistirma.
+- `whatsapp.message`: draft/send ayrimi ve HIGH risk confirmation siniri.
+- `powershell.disabled`: explicit allowlist ve confirmation stratejisini adapter
+  sinirinda planlama; bu phase'te gercek execution eklememe.
 - `screen.placeholder`: screenshot, OCR ve kontrollu UI automation planini
-  adapter arkasina alma.
+  adapter arkasina alma; bu phase'te gercek screen control eklememe.
 
 Kabul kriteri:
 
 - Her tool icin risk seviyesi ve schema testleri vardir.
 - HIGH risk tool confirmation olmadan calismaz.
 - Destructive filesystem ve shell operasyonlari default kapali kalir.
+
+Tamamlanan ciktilar:
+
+- `app.launch`, whitelist kapsaminda Chrome, Edge, Firefox, Brave, VS Code,
+  Spotify, Steam, Discord ve VLC alias'larini destekleyecek sekilde genisledi.
+- App launcher, PATH ve Windows App Paths registry discovery sinirini ekledi;
+  discovery bulunamazsa whitelist fallback komutunu kullanir, whitelist disi app
+  taleplerini calistirmadan reddeder.
+- `browser.open_url`, default browser opener sinirinda kalir ve sadece
+  validated absolute `http`/`https` URL'leri acar; credentials, `file:` scheme,
+  whitespace/control karakter ve host'suz URL'ler deterministic hata doner.
+- `youtube.search`, `search` ve `play_video` action'larini ayirdi. Search
+  results URL'si uretilir; playback akisi sadece valid video id veya YouTube/
+  youtu.be URL'sinden canonical watch URL acar. Ilk sonucu secme, scraping veya
+  player control yoktur.
+- `filesystem.open_folder`, user-home-only safe path policy ile gerceklesti:
+  relative path'ler home altina cozulur, `home`/`desktop`/`documents`/
+  `downloads` alias'lari desteklenir, dosya, olmayan klasor ve home disi path
+  reddedilir.
+- `whatsapp.message`, `draft_message` icin manuel draft bilgisi ve draft URL'si
+  uretir; `send_message` HIGH risk confirmation ister ve onaydan sonra bile
+  disabled result doner. Gercek WhatsApp gonderimi yoktur.
+- `powershell.disabled`, HIGH risk disabled adapter siniri olarak saglamlastirildi;
+  `command_id` ve structured `arguments` schema alanlari var, ancak enabled
+  command id listesi bostur ve execution yapilmaz.
+- `screen.placeholder`, passive action'lari MEDIUM, control action'lari HIGH risk
+  olarak modeller; gercek screenshot/OCR/click/type/hotkey calistirmaz.
+- Deterministic fake tests tool schema, dynamic risk level, ToolResult data,
+  validation failure, confirmation pending ve disabled-after-confirmation
+  davranislarini kapsar.
 
 ## Phase 6 - Safety, Audit ve Confirmation UI
 

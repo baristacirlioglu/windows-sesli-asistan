@@ -9,8 +9,10 @@ komut calistirma ve ekran kontrolu yapmaz. Phase 1 ile OpenAI Realtime
 WebSocket adapter mimarisi, Phase 2 ile fake-first ses giris/cikis pipeline'i,
 Phase 3 ile opsiyonel offline wake word provider siniri, Phase 4 ile wake word,
 Realtime session, audio pipeline, tool result ve sleep/shutdown akislarini
-baglayan conversation orchestration katmani eklendi. Gercek Realtime baglanti
-sadece `--connect-realtime` ve `OPENAI_API_KEY` ile denenir.
+baglayan conversation orchestration katmani, Phase 5 ile de tool
+implementasyonlari icin daha belirgin guvenli adapter sinirlari eklendi.
+Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
+denenir.
 
 ## Proje Hafizasi
 
@@ -47,6 +49,12 @@ Tum tool'lar `BaseTool` sinifindan turer ve sunlari saglar:
 formatina yakin JSON schema listesi uretir ve bilinmeyen tool adlarinda
 `UnknownToolError` ile kontrollu hata verir.
 
+Tool calisma sonucu `ToolResult` ile doner. Phase 5 itibariyla tool result
+verisi daha audit-friendly tutulur: `tool_name`, normalize edilmis input,
+policy/source bilgisi, `opened`/`sent`/`execution_enabled` gibi boolean alanlar
+ve hata durumunda deterministik `error` mesaji doner. Testler gercek desktop
+automation kullanmadan bu result sozlesmesini dogrular.
+
 ## Guvenlik Modeli
 
 Risk seviyeleri:
@@ -70,6 +78,9 @@ Copy-Item .env.example .env
 
 `.env` icinde `OPENAI_API_KEY` bos kalabilir. API key yoksa uygulama Realtime
 icin mock/fake transport modunda kalir, crash etmez ve sadece warning loglar.
+Bu test branch'inde varsayilan Realtime model `gpt-realtime-mini` olarak
+ayarlidir. Production'a yakin denemelerde `.env` icinde
+`ATLAS_MODEL=gpt-realtime-1.5` kullanilabilir.
 
 Gercek openWakeWord adapterini denemek icin opsiyonel dependency grubu
 kurulabilir:
@@ -322,22 +333,74 @@ Fake-first test stratejisi:
 Bu phase'te desktop automation, gercek WhatsApp gonderimi, PowerShell execution,
 screen control, gercek mikrofon/speaker zorunlulugu, gercek wake word modeli ve
 gercek OpenAI API baglantisi test kapsamina alinmadi. API key, cihaz veya model
-yokken default mock/fake davranis korunur ve uygulama crash etmez. Sonraki net
-asama Phase 5: tool implementasyonlarini derinlestirme.
+yokken default mock/fake davranis korunur ve uygulama crash etmez. Phase 5
+asagida tool implementasyon sinirlarini derinlestirir.
+
+## Phase 5 Tool Implementasyon Mimarisi
+
+Phase 5, tool'lari gercek desktop automation'a gecmeden derinlestirir. Ortak
+ilke: allowlist, validation, home-sandbox ve confirmation davranisi adapter
+sinirinda deterministik olur; testlerde gercek uygulama, tarayici, Explorer,
+WhatsApp, PowerShell veya ekran kontrolu kullanilmaz.
+
+Tool davranis sinirlari:
+
+- `app.launch`: Sadece whitelist icindeki uygulama adlarini kabul eder. Varsayilan
+  whitelist Chrome, Edge, Firefox, Brave, VS Code, Spotify, Steam, Discord ve
+  VLC alias'larini kapsar. Windows App Paths registry ve PATH discovery ile
+  executable bulunmaya calisilir; bulunamazsa whitelist fallback komutu denenir.
+  Whitelist disi uygulama acilmaz.
+- `browser.open_url`: Sadece absolute `http` ve `https` URL acar. `file:`,
+  credentials iceren URL'ler, host'suz URL'ler, kontrol karakterleri ve unsafe
+  whitespace reddedilir. Atlas URL icerigini fetch etmez; sadece default browser
+  opener sinirina validated URL verir.
+- `youtube.search`: `search` action'i YouTube results URL'si olusturur.
+  `play_video` action'i yalnizca 11 karakterlik video id veya dogrulanmis
+  YouTube/youtu.be URL'sinden canonical watch URL acar. Ilk sonucu secme,
+  scraping, playlist manipuluasyonu veya player kontrolu yapilmaz.
+- `filesystem.open_folder`: Sadece kullanici home dizini altindaki mevcut
+  klasorleri acar. Relative path'ler home altina cozulur; `home`, `desktop`,
+  `documents` ve `downloads` alias'lari desteklenir. Dosya, olmayan klasor,
+  home disi path ve destructive filesystem islemleri reddedilir.
+- `whatsapp.message`: `draft_message` sadece manuel inceleme icin draft bilgisi
+  ve draft URL'si hazirlar; mesaj gondermez. `send_message` HIGH risk olarak
+  confirmation ister ve onaydan sonra bile bu branch'te disabled result doner.
+- `powershell.disabled`: Gercek PowerShell execution yoktur. Tool HIGH risk
+  kalir; gelecekteki adapter icin `command_id`/structured `arguments`
+  alanlari vardir, ancak enable edilmis command id listesi bostur.
+- `screen.placeholder`: Gercek screenshot, OCR, click, type veya hotkey
+  calistirmaz. Passive screen action'lari MEDIUM, control action'lari HIGH risk
+  olarak modellenir; hepsi placeholder result ile guvenli sekilde disabled kalir.
+
+Fake-first/test stratejisi:
+
+- App launch, browser, YouTube ve folder opener davranislari injected fake
+  callable'larla dogrulanir.
+- Filesystem testleri `tmp_path` altinda user-home benzeri sandbox kurar.
+- WhatsApp send, PowerShell ve screen control icin confirmation/disabled akislari
+  `ToolBridge`, `SafetyPolicy` ve `ConfirmationManager` ile test edilir.
+- Tool schema, dynamic risk level, `ToolResult` data alanlari ve failure
+  mesajlari deterministic pytest testleriyle kapsanir.
+
+Gercek desktop automation, gercek WhatsApp gonderimi, gercek PowerShell
+execution, gercek screen control, gercek API, gercek mikrofon/speaker ve gercek
+wake word modeli bu phase'te kapsam disidir. Sonraki net phase Phase 6: safety,
+audit ve confirmation UI.
 
 ## Mevcut Tool'lar
 
-- `app.launch`: Chrome, VS Code, Spotify ve Steam icin whitelist tabanli app acma.
-- `browser.open_url`: Sadece `http` ve `https` URL'lerini acar.
-- `youtube.search`: YouTube search URL'si olusturup tarayicida acar.
-- `filesystem.open_folder`: Klasor acma skeletonu; dosya silme yok.
-- `whatsapp.message`: `draft_message` skeletonu ve `send_message` icin HIGH risk ornegi.
-- `powershell.disabled`: Bilincli olarak kapali placeholder.
-- `screen.placeholder`: Ekran islemleri icin placeholder.
+- `app.launch`: Whitelist + Windows/PATH discovery ile sinirli app acma.
+- `browser.open_url`: Validated `http`/`https` URL'yi default browser'da acma.
+- `youtube.search`: YouTube search veya canonical video watch URL akisi.
+- `filesystem.open_folder`: User-home altindaki mevcut klasoru acma; dosya
+  silme/tasima/yazma yok.
+- `whatsapp.message`: Manuel draft hazirlar; gercek send disabled ve HIGH risk.
+- `powershell.disabled`: Allowlist/confirmation adapter plani var, execution yok.
+- `screen.placeholder`: Passive/control action risk modeli var, screen access yok.
 
 ## Sonraki Branch Plani
 
-1. Phase 5 tool implementasyonlarini derinlestirme.
+1. Phase 6 safety, audit ve confirmation UI.
 2. UI tray kontrolu ve durum gostergeleri.
-3. Tool'lar icin daha zengin schema, audit log ve kullanici confirmation UI'i.
+3. Tool'lar icin kullanici onayi, audit log ve hassas veri maskeleme.
 4. Hafiza katmani icin tercih ve komut gecmisi akislarinin tamamlanmasi.

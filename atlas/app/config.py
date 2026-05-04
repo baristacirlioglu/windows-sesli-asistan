@@ -42,7 +42,7 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
 
     config = AtlasConfig(
         openai_api_key=_get_value("OPENAI_API_KEY", file_values) or None,
-        model=_get_value("ATLAS_MODEL", file_values) or "gpt-realtime",
+        model=_get_value("ATLAS_MODEL", file_values) or "gpt-realtime-mini",
         wake_word=_get_value("ATLAS_WAKE_WORD", file_values) or "hey atlas",
         wake_word_provider=_get_value("ATLAS_WAKE_WORD_PROVIDER", file_values) or "mock",
         wake_word_cooldown_seconds=_parse_float(

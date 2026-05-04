@@ -27,10 +27,14 @@ gonderimi, PowerShell calistirma ve ekran kontrolu yapmaz. Phase 1 ile
 Realtime WebSocket adapter'i eklendi. Phase 2 ile fake-first ses giris/cikis
 pipeline'i kuruldu. Phase 3 ile opsiyonel offline wake word provider siniri
 eklendi, ancak default akis mock/dev guvenli modda kalir.
+Phase 4 ile wake word, Realtime session, audio pipeline, tool result ve
+sleep/shutdown akislarini birlestiren conversation orchestration katmani
+eklendi.
 
 ## Mevcut Mimari
 
-- `atlas/app`: config yukleme, logging, uygulama lifecycle'i ve bootstrap.
+- `atlas/app`: config yukleme, logging, uygulama lifecycle'i, conversation
+  orchestration ve bootstrap.
 - `atlas/audio`: wake word katmani, mikrofon, hoparlor ve Realtime audio
   pipeline adapter arayuzleri.
 - `atlas/realtime`: Realtime WebSocket/fake transport, client/session/event,
@@ -95,6 +99,22 @@ eklendi, ancak default akis mock/dev guvenli modda kalir.
     speaker output'a yaziyor; legacy `response.audio.delta` toleransli
     destekleniyor.
   - Bilinmeyen audio eventleri crash ettirmeden ignore ediliyor.
+- Phase 4 conversation orchestration tamamlandi:
+  - `AtlasConversationOrchestrator`, wake word listener callback'ini aktif
+    konusma baslatma akisina baglar.
+  - Wake word kabul edilince lifecycle `active` olur, wake listener aktif
+    konusma boyunca durur, Realtime session acilir ve audio pipeline baslar.
+  - `pump_audio_once()` fake/real mikrofon frame'ini Realtime
+    `input_audio_buffer.append` event'ine tasir.
+  - Realtime event handling, assistant audio playback ve tool call -> tool
+    result event akisini tek orchestration sinirinda koordine eder.
+  - Orchestrator history user text/audio, assistant text/audio, Realtime event,
+    tool result, sleep, shutdown ve error kayitlarini bellek icinde tutar.
+  - `uyku moduna gec` session'i ve audio pipeline'i kapatip cooldown'u sifirlar
+    ve wake word dinlemeye geri doner; Turkce karakterli varyant da normalize
+    edilir.
+  - `kendini kapat` session/audio/wake listener kaynaklarini kapatip lifecycle'i
+    `shutting_down` state'ine alir.
 - Audio config degerleri `.env.example` ve `AtlasConfig` icine eklendi:
   sample rate, channel count, sample width, frame duration, buffer frames,
   input/output device ve fake mode.
@@ -117,8 +137,8 @@ eklendi, ancak default akis mock/dev guvenli modda kalir.
 
 - Gercek OpenAI Realtime WebSocket adapter'i var; default dev modda gercek
   network'e baglanmaz.
-- Gercek mikrofon ve speaker adapter sinirlari var, ancak default fake mode'dur;
-  gercek cihaz entegrasyonu bu phase'te uygulama lifecycle'ina baglanmadi.
+- Gercek mikrofon ve speaker adapter sinirlari orchestration'a baglanabilir,
+  ancak default fake mode'dur; testler gercek cihaz gerektirmez.
 - Barge-in/interrupt orchestration henuz yok.
 - Offline wake word adapter siniri var, ancak repo'ya gomulu `Hey Atlas` model
   dosyasi yok; gercek kullanim icin custom ONNX model path gerekir.
@@ -139,7 +159,20 @@ python -m atlas.app.main --mock-trigger
 
 ## Son Degisen Dosyalar
 
-Phase 3 kapsaminda degisen ana dosyalar:
+Phase 4 kapsaminda degisen ana dosyalar:
+
+- `atlas/app/orchestration.py`
+- `atlas/app/main.py`
+- `atlas/app/lifecycle.py`
+- `atlas/realtime/client.py`
+- `atlas/audio/wake_word.py`
+- `atlas/tests/test_conversation_orchestration.py`
+- `README.md`
+- `CurrentState.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+
+Onceki Phase 3 ana dosyalari:
 
 - `atlas/audio/wake_word.py`
 - `atlas/app/config.py`
@@ -154,14 +187,15 @@ Phase 3 kapsaminda degisen ana dosyalar:
 
 ## Son Dogrulama
 
-2026-05-04 tarihinde Phase 3 sonunda:
+2026-05-04 tarihinde Phase 4 sonunda:
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest` basarili oldu; 52 test gecti.
-- `python -m atlas.app.main --mock-trigger` mock wake word akisini calistirdi.
+- `python -m pytest` basarili oldu; 59 test gecti.
+- `python -m atlas.app.main --mock-trigger` mock wake word -> fake Realtime
+  session -> fake audio pipeline bootstrap akisini calistirdi.
 
 ## Kesin Sonraki Asama
 
-Bir sonraki uygulama asamasi `FullAtlasImplementationPlan.md` icindeki Phase 4:
-conversation orchestration.
+Bir sonraki uygulama asamasi `FullAtlasImplementationPlan.md` icindeki Phase 5:
+tool implementasyonlarini derinlestirme.

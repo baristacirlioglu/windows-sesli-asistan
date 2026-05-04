@@ -22,10 +22,11 @@ konusan, yerel bilgisayar islemlerini guvenli tool sinirlari icinde yapan bir
 masaustu asistani olarak tasarlaniyor.
 
 Mevcut kod tabani varsayilan olarak gercek Realtime API baglantisi, gercek
-audio cihaz zorunlulugu, gercek wake word modeli, WhatsApp gonderimi,
-PowerShell calistirma ve ekran kontrolu yapmaz. Phase 1 ile Realtime WebSocket
-adapter'i eklendi. Phase 2 ile fake-first ses giris/cikis pipeline'i kuruldu,
-ancak default akis mock/dev guvenli modda kalir.
+audio cihaz zorunlulugu, repo'ya gomulu gercek wake word modeli, WhatsApp
+gonderimi, PowerShell calistirma ve ekran kontrolu yapmaz. Phase 1 ile
+Realtime WebSocket adapter'i eklendi. Phase 2 ile fake-first ses giris/cikis
+pipeline'i kuruldu. Phase 3 ile opsiyonel offline wake word provider siniri
+eklendi, ancak default akis mock/dev guvenli modda kalir.
 
 ## Mevcut Mimari
 
@@ -53,11 +54,25 @@ ancak default akis mock/dev guvenli modda kalir.
 - Turkce komut normalizasyonu ile `uyku moduna gec` ve `kendini kapat`
   komutlari lifecycle'a baglandi.
 - Wake word katmaninda `WakeWordProvider`, `WakeWordEvent`,
-  `MockWakeWordProvider`, `WakeWordListener` ve
-  `OptionalOpenWakeWordProvider` iskeleti var.
+  `MockWakeWordProvider`, `WakeWordListener`,
+  `OptionalOpenWakeWordProvider` ve `FallbackWakeWordProvider` var.
 - Wake word listener phrase eslesmesi, confidence threshold ve cooldown
   kontrollerini yapiyor.
 - Mock provider mikrofon gerektirmeden test ve lokal deneme sagliyor.
+- Phase 3 wake word provider entegrasyonu tamamlandi:
+  - Offline provider karari `openWakeWord` oldu.
+  - `openwakeword>=0.6.0` default dependency degil, `wake-word` optional
+    dependency grubundadir.
+  - Varsayilan openWakeWord inference framework `onnx` olarak belirlendi.
+  - `OptionalOpenWakeWordProvider`, lazy import ile model yukleyen ve 16 kHz
+    mono 16-bit PCM frame'leri inference'a veren gercek adapter siniridir.
+  - `ATLAS_WAKE_WORD_MODEL_PATH`,
+    `ATLAS_WAKE_WORD_INFERENCE_FRAMEWORK` ve
+    `ATLAS_WAKE_WORD_ALLOW_MOCK_FALLBACK` config degerleri eklendi.
+  - Paket, model path veya cihaz/audio baslatma sorunu varsa mock fallback
+    korunur.
+  - `Hey Atlas` icin gercek custom model repo'ya dahil degildir; gercek modda
+    kullanici model path vermelidir.
 - Realtime tarafinda `RealtimeClient`, `RealtimeSession`, `RealtimeEvent`,
   `REALTIME_SYSTEM_INSTRUCTIONS` ve `ToolBridge` mevcut.
 - Realtime system instructions Atlas kimligiyle guncellendi.
@@ -105,7 +120,8 @@ ancak default akis mock/dev guvenli modda kalir.
 - Gercek mikrofon ve speaker adapter sinirlari var, ancak default fake mode'dur;
   gercek cihaz entegrasyonu bu phase'te uygulama lifecycle'ina baglanmadi.
 - Barge-in/interrupt orchestration henuz yok.
-- Offline `Hey Atlas` wake word modeli henuz entegre degil.
+- Offline wake word adapter siniri var, ancak repo'ya gomulu `Hey Atlas` model
+  dosyasi yok; gercek kullanim icin custom ONNX model path gerekir.
 - Tray UI, confirmation UI ve status gostergeleri placeholder durumda.
 - Tool'larin bir bolumu guvenlik nedeniyle skeleton veya disabled durumda.
 - Memory katmani kalici kullanici tercihleri ve konusma ozetleri icin henuz
@@ -123,33 +139,29 @@ python -m atlas.app.main --mock-trigger
 
 ## Son Degisen Dosyalar
 
-Phase 2 kapsaminda degisen ana dosyalar:
+Phase 3 kapsaminda degisen ana dosyalar:
 
-- `atlas/audio/microphone.py`
-- `atlas/audio/speaker.py`
-- `atlas/audio/pipeline.py`
+- `atlas/audio/wake_word.py`
 - `atlas/app/config.py`
-- `atlas/realtime/client.py`
-- `atlas/realtime/events.py`
 - `.env.example`
 - `pyproject.toml`
 - `README.md`
-- `atlas/tests/test_audio_microphone.py`
-- `atlas/tests/test_audio_speaker.py`
-- `atlas/tests/test_audio_pipeline.py`
-- `atlas/tests/test_config_audio.py`
-- `atlas/tests/test_app_main.py`
+- `CurrentState.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+- `atlas/tests/test_wake_word.py`
+- `atlas/tests/test_config_wake_word.py`
 
 ## Son Dogrulama
 
-2026-05-04 tarihinde:
+2026-05-04 tarihinde Phase 3 sonunda:
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest` basarili oldu; 45 test gecti.
+- `python -m pytest` basarili oldu; 52 test gecti.
 - `python -m atlas.app.main --mock-trigger` mock wake word akisini calistirdi.
 
 ## Kesin Sonraki Asama
 
-Bir sonraki uygulama asamasi `FullAtlasImplementationPlan.md` icindeki Phase 3:
-gercek offline wake word provider entegrasyonu.
+Bir sonraki uygulama asamasi `FullAtlasImplementationPlan.md` icindeki Phase 4:
+conversation orchestration.

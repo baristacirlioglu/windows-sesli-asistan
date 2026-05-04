@@ -4,11 +4,11 @@ Bu repo, Windows uzerinde calisacak kisisel bir "Atlas" masaustu asistani icin
 temiz ve test edilebilir mimari iskeleti icerir.
 
 Bu branch varsayilan olarak gercek Realtime API baglantisi, gercek wake word
-modeli, gercek audio cihaz zorunlulugu, WhatsApp gonderimi, PowerShell komut
-calistirma ve ekran kontrolu yapmaz. Phase 1 ile OpenAI Realtime WebSocket
-adapter mimarisi eklendi; Phase 2 ile fake-first ses giris/cikis pipeline'i
-kuruldu. Gercek Realtime baglanti sadece `--connect-realtime` ve
-`OPENAI_API_KEY` ile denenir.
+model dosyasi, gercek audio cihaz zorunlulugu, WhatsApp gonderimi, PowerShell
+komut calistirma ve ekran kontrolu yapmaz. Phase 1 ile OpenAI Realtime
+WebSocket adapter mimarisi, Phase 2 ile fake-first ses giris/cikis pipeline'i,
+Phase 3 ile opsiyonel offline wake word provider siniri eklendi. Gercek
+Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile denenir.
 
 ## Proje Hafizasi
 
@@ -67,6 +67,13 @@ Copy-Item .env.example .env
 
 `.env` icinde `OPENAI_API_KEY` bos kalabilir. API key yoksa uygulama Realtime
 icin mock/fake transport modunda kalir, crash etmez ve sadece warning loglar.
+
+Gercek openWakeWord adapterini denemek icin opsiyonel dependency grubu
+kurulabilir:
+
+```powershell
+python -m pip install -e ".[dev,wake-word]"
+```
 
 ## Test ve Kalite
 
@@ -195,11 +202,12 @@ ATLAS_AUDIO_OUTPUT_DEVICE=
 ATLAS_AUDIO_FAKE_MODE=true
 ```
 
-Bu phase'te gercek wake word modeli, desktop automation, WhatsApp gonderimi,
-PowerShell execution ve screen control kapsam disidir. Sonraki net asama Phase
-3: gercek offline wake word provider entegrasyonudur.
+Phase 2'de gercek wake word modeli, desktop automation, WhatsApp gonderimi,
+PowerShell execution ve screen control kapsam disi birakildi. Phase 3 asagida
+offline wake word adapter sinirini ekler; desktop automation ve gercek tool
+execution hala kapsam disidir.
 
-## Wake Word Mimarisi
+## Phase 3 Wake Word Mimarisi
 
 Wake word katmani `atlas/audio/wake_word.py` icindedir:
 
@@ -210,9 +218,20 @@ Wake word katmani `atlas/audio/wake_word.py` icindedir:
 - `MockWakeWordProvider`: test ve lokal gelistirme icin mikrofon istemeyen provider.
 - `WakeWordListener`: config'teki phrase, confidence threshold ve cooldown ayarlarini
   uygular; kabul edilen event'i lifecycle'a bildirir.
-- `OptionalOpenWakeWordProvider`: openWakeWord icin ileride doldurulacak skeleton.
+- `OptionalOpenWakeWordProvider`: openWakeWord modelini lazy import ile yukleyen,
+  16 kHz mono 16-bit PCM frame'leri inference'a veren gercek adapter siniri.
+- `FallbackWakeWordProvider`: openWakeWord paket/model/cihaz baslatma sorunu
+  yasarsa mock provider'a guvenli sekilde duser.
 
-Mock provider defaulttur ve gercek mikrofon gerektirmez. Manuel tetikleme icin:
+Offline provider olarak `openWakeWord` secildi. Neden: acik kaynakli, Python
+icinden kullanimi basit, Windows'ta ONNX Runtime ile calisabiliyor ve 16 kHz
+16-bit PCM frame sozlesmesi mevcut audio adapter sinirlarina uyuyor. `Hey Atlas`
+openWakeWord'un hazir modelleri arasinda olmadigi icin gercek modda custom
+`hey atlas` ONNX model dosyasi gerekir; proje modeli repo'ya gommez ve testler
+model indirmez.
+
+Mock provider hala defaulttur ve gercek mikrofon gerektirmez. Manuel tetikleme
+icin:
 
 ```powershell
 python -m atlas.app.main --mock-trigger
@@ -225,9 +244,34 @@ state'e gectigini loglarda gosterir. Normal bootstrap kontrolu icin:
 python -m atlas.app.main
 ```
 
-Gercek provider bu branch'te zorunlu degildir. openWakeWord inference ve wake
-word model entegrasyonu sonraki branch'e birakildi; CI/test ortami mikrofon veya
-ses cihazi istemez.
+Wake word config degerleri:
+
+```dotenv
+ATLAS_WAKE_WORD=hey atlas
+ATLAS_WAKE_WORD_PROVIDER=mock
+ATLAS_WAKE_WORD_COOLDOWN_SECONDS=2
+ATLAS_WAKE_WORD_CONFIDENCE_THRESHOLD=0.5
+ATLAS_WAKE_WORD_MODEL_PATH=
+ATLAS_WAKE_WORD_INFERENCE_FRAMEWORK=onnx
+ATLAS_WAKE_WORD_ALLOW_MOCK_FALLBACK=true
+```
+
+Gercek openWakeWord denemesi icin provider `openwakeword` yapilir ve
+`ATLAS_WAKE_WORD_MODEL_PATH` var olan bir custom `.onnx` modele ayarlanir.
+Model path bos, paket kurulu degil, model dosyasi yok, `sounddevice`/audio cihaz
+baslatilamiyor veya fallback kapatilmamis ise Atlas mock provider'a duser.
+Fallback default aciktir; bu sayede cihazsiz ve modelsiz ortamda uygulama crash
+etmez.
+
+Testler gercek mikrofon, gercek model dosyasi veya gercek audio cihazi
+kullanmaz. `FakeMicrophoneInput` ve fake openWakeWord model factory ile PCM
+frame -> prediction -> `WakeWordEvent` -> `WakeWordListener` -> lifecycle
+akisi deterministic dogrulanir. Incompatible audio format, model path eksigi ve
+cihaz baslatma hatasi mock fallback senaryolari da test edilir.
+
+Bu phase'te desktop automation, gercek WhatsApp gonderimi, PowerShell execution
+ve screen control kapsam disidir. Sonraki net asama Phase 4: conversation
+orchestration.
 
 ## Mevcut Tool'lar
 
@@ -241,8 +285,7 @@ ses cihazi istemez.
 
 ## Sonraki Branch Plani
 
-1. Gercek offline wake word provider entegrasyonu.
-2. Conversation orchestration.
-3. UI tray kontrolu ve durum gostergeleri.
-4. Tool'lar icin daha zengin schema, audit log ve kullanici confirmation UI'i.
-5. Hafiza katmani icin tercih ve komut gecmisi akislarinin tamamlanmasi.
+1. Conversation orchestration.
+2. UI tray kontrolu ve durum gostergeleri.
+3. Tool'lar icin daha zengin schema, audit log ve kullanici confirmation UI'i.
+4. Hafiza katmani icin tercih ve komut gecmisi akislarinin tamamlanmasi.

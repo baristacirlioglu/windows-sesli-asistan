@@ -2,18 +2,27 @@ from __future__ import annotations
 
 import importlib.util
 import logging
+import threading
 import time
+from array import array
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Protocol
 
 from atlas.app.config import AtlasConfig
 from atlas.app.lifecycle import AtlasLifecycle
+from atlas.audio.microphone import AudioFrame, MicrophoneInput, SoundDeviceMicrophoneInput
 
 logger = logging.getLogger(__name__)
 
 WakeWordCallback = Callable[["WakeWordEvent"], None]
+OpenWakeWordModelFactory = Callable[..., Any]
+OPENWAKEWORD_SAMPLE_RATE = 16000
+OPENWAKEWORD_CHANNELS = 1
+OPENWAKEWORD_SAMPLE_WIDTH = 2
+OPENWAKEWORD_FRAME_DURATION_MS = 80
 
 
 @dataclass(frozen=True)
@@ -38,6 +47,10 @@ class WakeWordProvider(Protocol):
 
     def listen(self, callback: WakeWordCallback) -> None:
         raise NotImplementedError
+
+
+class WakeWordProviderError(RuntimeError):
+    pass
 
 
 @dataclass
@@ -88,14 +101,116 @@ class MockWakeWordProvider:
         return event
 
 
+class FallbackWakeWordProvider:
+    def __init__(
+        self,
+        primary: WakeWordProvider,
+        fallback: MockWakeWordProvider,
+        *,
+        provider_name: str = "fallback",
+    ) -> None:
+        self.primary = primary
+        self.fallback = fallback
+        self._provider_name = provider_name
+        self._callback: WakeWordCallback | None = None
+        self._active_provider: WakeWordProvider | None = None
+
+    @property
+    def is_running(self) -> bool:
+        return bool(self._active_provider and self._active_provider.is_running)
+
+    @property
+    def provider_name(self) -> str:
+        active_provider_name = getattr(self._active_provider, "provider_name", None)
+        return str(active_provider_name or self._provider_name)
+
+    def start(self) -> None:
+        self.primary.listen(self._handle_event)
+        self.fallback.listen(self._handle_event)
+
+        try:
+            self.primary.start()
+        except Exception:
+            logger.exception(
+                "wake_word_primary_provider_start_failed",
+                extra={"provider": getattr(self.primary, "provider_name", "unknown")},
+            )
+
+        if self.primary.is_running:
+            self._active_provider = self.primary
+            logger.info(
+                "wake_word_primary_provider_started",
+                extra={"provider": getattr(self.primary, "provider_name", "unknown")},
+            )
+            return
+
+        logger.warning(
+            "wake_word_provider_falling_back_to_mock",
+            extra={"provider": getattr(self.primary, "provider_name", "unknown")},
+        )
+        self.fallback.start()
+        self._active_provider = self.fallback if self.fallback.is_running else None
+
+    def stop(self) -> None:
+        for provider in (self.primary, self.fallback):
+            if provider.is_running:
+                provider.stop()
+        self._active_provider = None
+
+    def listen(self, callback: WakeWordCallback) -> None:
+        self._callback = callback
+        self.primary.listen(self._handle_event)
+        self.fallback.listen(self._handle_event)
+
+    def trigger(
+        self,
+        phrase: str | None = None,
+        confidence: float = 1.0,
+        raw_payload: dict[str, Any] | None = None,
+    ) -> WakeWordEvent | None:
+        if self._active_provider is not self.fallback:
+            logger.debug("fallback_wake_word_trigger_ignored_primary_active")
+            return None
+        return self.fallback.trigger(phrase, confidence, raw_payload)
+
+    def _handle_event(self, event: WakeWordEvent) -> None:
+        if self._callback:
+            self._callback(event)
+
+
 class OptionalOpenWakeWordProvider:
     provider_name = "openwakeword"
 
-    def __init__(self, wake_word: str) -> None:
+    def __init__(
+        self,
+        wake_word: str,
+        *,
+        model_path: str | Path | None = None,
+        inference_threshold: float = 0.5,
+        inference_framework: str = "onnx",
+        microphone: MicrophoneInput | None = None,
+        model_factory: OpenWakeWordModelFactory | None = None,
+        input_device: str | None = None,
+        buffer_frames: int = 50,
+        auto_listen: bool = True,
+        idle_sleep_seconds: float = 0.01,
+    ) -> None:
         self.wake_word = wake_word
+        self.model_path = Path(model_path).expanduser() if model_path else None
+        self.inference_threshold = inference_threshold
+        self.inference_framework = inference_framework.casefold()
+        self.microphone = microphone
+        self._model_factory = model_factory
+        self.input_device = input_device
+        self.buffer_frames = buffer_frames
+        self.auto_listen = auto_listen
+        self.idle_sleep_seconds = idle_sleep_seconds
         self._callback: WakeWordCallback | None = None
         self._running = False
-        self._available = importlib.util.find_spec("openwakeword") is not None
+        self._model: Any | None = None
+        self._thread: threading.Thread | None = None
+        self._stop_event = threading.Event()
+        self._available = model_factory is not None or _is_openwakeword_installed()
 
     @property
     def is_running(self) -> bool:
@@ -107,22 +222,169 @@ class OptionalOpenWakeWordProvider:
 
     def start(self) -> None:
         if not self._available:
-            logger.warning(
-                "openwakeword_provider_unavailable",
-                extra={"reason": "openwakeword package is not installed"},
+            raise WakeWordProviderError("openwakeword package is not installed.")
+
+        if self.model_path is None:
+            raise WakeWordProviderError("ATLAS_WAKE_WORD_MODEL_PATH is required.")
+
+        if not self.model_path.exists():
+            raise WakeWordProviderError(f"Wake word model does not exist: {self.model_path}")
+
+        if self.inference_framework not in {"onnx", "tflite"}:
+            raise WakeWordProviderError(
+                f"Unsupported openWakeWord inference framework: {self.inference_framework}"
             )
-            self._running = False
+
+        if self._running:
             return
 
-        # TODO: Wire openWakeWord model inference and Windows microphone input.
-        logger.warning("openwakeword_provider_skeleton_not_started")
-        self._running = False
+        try:
+            self._model = self._model or self._load_model()
+            self.microphone = self.microphone or SoundDeviceMicrophoneInput(
+                sample_rate=OPENWAKEWORD_SAMPLE_RATE,
+                channels=OPENWAKEWORD_CHANNELS,
+                sample_width=OPENWAKEWORD_SAMPLE_WIDTH,
+                frame_duration_ms=OPENWAKEWORD_FRAME_DURATION_MS,
+                device=self.input_device,
+                buffer_frames=self.buffer_frames,
+            )
+            self.microphone.start()
+        except Exception as exc:
+            self._running = False
+            if self.microphone and self.microphone.is_running:
+                self.microphone.stop()
+            raise WakeWordProviderError("Could not start openWakeWord provider.") from exc
+
+        self._stop_event.clear()
+        self._running = True
+        if self.auto_listen:
+            self._thread = threading.Thread(
+                target=self._listen_loop,
+                name="atlas-openwakeword-listener",
+                daemon=True,
+            )
+            self._thread.start()
+
+        logger.info(
+            "openwakeword_provider_started",
+            extra={
+                "wake_word": self.wake_word,
+                "model_path": str(self.model_path),
+                "inference_framework": self.inference_framework,
+                "inference_threshold": self.inference_threshold,
+            },
+        )
 
     def stop(self) -> None:
+        self._stop_event.set()
         self._running = False
+        thread = self._thread
+        self._thread = None
+        if thread and thread.is_alive() and thread is not threading.current_thread():
+            thread.join(timeout=1.0)
+        if self.microphone and self.microphone.is_running:
+            self.microphone.stop()
 
     def listen(self, callback: WakeWordCallback) -> None:
         self._callback = callback
+
+    def process_pending_frames(self, max_frames: int | None = None) -> int:
+        processed = 0
+        while self._running and (max_frames is None or processed < max_frames):
+            if self.microphone is None:
+                return processed
+            frame = self.microphone.read_frame()
+            if frame is None:
+                return processed
+            self.process_frame(frame)
+            processed += 1
+        return processed
+
+    def process_frame(self, frame: AudioFrame) -> WakeWordEvent | None:
+        if not self._running:
+            logger.debug("openwakeword_frame_ignored_provider_not_running")
+            return None
+
+        if not _frame_is_openwakeword_compatible(frame):
+            logger.warning(
+                "openwakeword_frame_ignored_incompatible_format",
+                extra={
+                    "sample_rate": frame.sample_rate,
+                    "channels": frame.channels,
+                    "sample_width": frame.sample_width,
+                },
+            )
+            return None
+
+        if self._model is None:
+            self._model = self._load_model()
+
+        samples = _frame_to_openwakeword_samples(frame)
+        try:
+            prediction = self._model.predict(samples)
+        except Exception as exc:
+            raise WakeWordProviderError("openWakeWord inference failed.") from exc
+
+        model_name, confidence = _highest_prediction_score(prediction)
+        if confidence < self.inference_threshold:
+            logger.debug(
+                "openwakeword_prediction_below_threshold",
+                extra={
+                    "model": model_name,
+                    "confidence": confidence,
+                    "threshold": self.inference_threshold,
+                },
+            )
+            return None
+
+        event = WakeWordEvent(
+            phrase=self.wake_word,
+            confidence=confidence,
+            timestamp=datetime.now(UTC),
+            provider=self.provider_name,
+            raw_payload={
+                "model": model_name,
+                "model_path": str(self.model_path),
+                "score": confidence,
+                "inference_framework": self.inference_framework,
+            },
+        )
+        logger.info(
+            "openwakeword_detected",
+            extra={"phrase": event.phrase, "confidence": event.confidence, "model": model_name},
+        )
+        if self._callback:
+            self._callback(event)
+        return event
+
+    def _load_model(self) -> Any:
+        if self.model_path is None:
+            raise WakeWordProviderError("ATLAS_WAKE_WORD_MODEL_PATH is required.")
+
+        factory = self._model_factory
+        if factory is None:
+            try:
+                from openwakeword.model import Model
+            except ImportError as exc:
+                raise WakeWordProviderError("openwakeword package is not installed.") from exc
+            factory = Model
+
+        return factory(
+            wakeword_models=[str(self.model_path)],
+            inference_framework=self.inference_framework,
+        )
+
+    def _listen_loop(self) -> None:
+        while self._running and not self._stop_event.is_set():
+            try:
+                processed = self.process_pending_frames(max_frames=1)
+            except Exception:
+                logger.exception("openwakeword_listen_loop_failed")
+                self._running = False
+                return
+
+            if processed == 0:
+                time.sleep(self.idle_sleep_seconds)
 
 
 class WakeWordListener:
@@ -137,6 +399,12 @@ class WakeWordListener:
         self.provider = provider or create_wake_word_provider(
             config.wake_word_provider,
             config.wake_word,
+            model_path=config.wake_word_model_path,
+            inference_threshold=config.wake_word_confidence_threshold,
+            inference_framework=config.wake_word_inference_framework,
+            allow_mock_fallback=config.wake_word_allow_mock_fallback,
+            input_device=config.audio_input_device,
+            buffer_frames=config.audio_buffer_frames,
         )
         self.lifecycle = lifecycle
         self.clock = clock
@@ -260,15 +528,62 @@ class WakeWordListener:
         return _normalize_phrase(phrase) == _normalize_phrase(self.config.wake_word)
 
 
-def create_wake_word_provider(provider_name: str, wake_word: str) -> WakeWordProvider:
+def create_wake_word_provider(
+    provider_name: str,
+    wake_word: str,
+    *,
+    model_path: str | Path | None = None,
+    inference_threshold: float = 0.5,
+    inference_framework: str = "onnx",
+    allow_mock_fallback: bool = True,
+    microphone: MicrophoneInput | None = None,
+    model_factory: OpenWakeWordModelFactory | None = None,
+    input_device: str | None = None,
+    buffer_frames: int = 50,
+    auto_listen: bool = True,
+) -> WakeWordProvider:
     normalized = provider_name.strip().casefold()
     if normalized in {"openwakeword", "open_wake_word"}:
-        provider = OptionalOpenWakeWordProvider(wake_word)
-        if provider.is_available:
+        if model_factory is None and not _is_openwakeword_installed():
+            return _mock_or_unavailable_openwakeword(
+                wake_word,
+                allow_mock_fallback=allow_mock_fallback,
+                reason="openwakeword package is not installed",
+            )
+
+        if not model_path:
+            return _mock_or_unavailable_openwakeword(
+                wake_word,
+                allow_mock_fallback=allow_mock_fallback,
+                reason="ATLAS_WAKE_WORD_MODEL_PATH is not set",
+            )
+
+        expanded_model_path = Path(model_path).expanduser()
+        if not expanded_model_path.exists():
+            return _mock_or_unavailable_openwakeword(
+                wake_word,
+                allow_mock_fallback=allow_mock_fallback,
+                reason=f"wake word model does not exist: {expanded_model_path}",
+            )
+
+        provider = OptionalOpenWakeWordProvider(
+            wake_word,
+            model_path=expanded_model_path,
+            inference_threshold=inference_threshold,
+            inference_framework=inference_framework,
+            microphone=microphone,
+            model_factory=model_factory,
+            input_device=input_device,
+            buffer_frames=buffer_frames,
+            auto_listen=auto_listen,
+        )
+        if not allow_mock_fallback:
             return provider
 
-        logger.warning("wake_word_provider_falling_back_to_mock", extra={"provider": normalized})
-        return MockWakeWordProvider(wake_word=wake_word)
+        return FallbackWakeWordProvider(
+            primary=provider,
+            fallback=MockWakeWordProvider(wake_word=wake_word),
+        )
 
     if normalized != "mock":
         logger.warning(
@@ -277,5 +592,101 @@ def create_wake_word_provider(provider_name: str, wake_word: str) -> WakeWordPro
     return MockWakeWordProvider(wake_word=wake_word)
 
 
+def create_wake_word_provider_from_config(
+    config: AtlasConfig,
+    *,
+    microphone: MicrophoneInput | None = None,
+    model_factory: OpenWakeWordModelFactory | None = None,
+    auto_listen: bool = True,
+) -> WakeWordProvider:
+    return create_wake_word_provider(
+        config.wake_word_provider,
+        config.wake_word,
+        model_path=config.wake_word_model_path,
+        inference_threshold=config.wake_word_confidence_threshold,
+        inference_framework=config.wake_word_inference_framework,
+        allow_mock_fallback=config.wake_word_allow_mock_fallback,
+        microphone=microphone,
+        model_factory=model_factory,
+        input_device=config.audio_input_device,
+        buffer_frames=config.audio_buffer_frames,
+        auto_listen=auto_listen,
+    )
+
+
 def _normalize_phrase(phrase: str) -> str:
     return " ".join(phrase.strip().casefold().split())
+
+
+def _mock_or_unavailable_openwakeword(
+    wake_word: str,
+    *,
+    allow_mock_fallback: bool,
+    reason: str,
+) -> WakeWordProvider:
+    if allow_mock_fallback:
+        logger.warning("wake_word_provider_falling_back_to_mock", extra={"reason": reason})
+        return MockWakeWordProvider(wake_word=wake_word)
+
+    logger.warning("openwakeword_provider_unavailable", extra={"reason": reason})
+    return OptionalOpenWakeWordProvider(wake_word)
+
+
+def _is_openwakeword_installed() -> bool:
+    return importlib.util.find_spec("openwakeword") is not None
+
+
+def _frame_is_openwakeword_compatible(frame: AudioFrame) -> bool:
+    return (
+        frame.sample_rate == OPENWAKEWORD_SAMPLE_RATE
+        and frame.channels == OPENWAKEWORD_CHANNELS
+        and frame.sample_width == OPENWAKEWORD_SAMPLE_WIDTH
+    )
+
+
+def _frame_to_openwakeword_samples(frame: AudioFrame) -> Any:
+    try:
+        import numpy as np
+
+        return np.frombuffer(frame.data, dtype=np.int16)
+    except ImportError:
+        samples = array("h")
+        samples.frombytes(frame.data)
+        return samples
+
+
+def _highest_prediction_score(prediction: Any) -> tuple[str, float]:
+    if not isinstance(prediction, dict):
+        return "openwakeword", _coerce_score(prediction)
+
+    best_model = "openwakeword"
+    best_score = 0.0
+    for model_name, raw_score in prediction.items():
+        score = _coerce_score(raw_score)
+        if score >= best_score:
+            best_model = str(model_name)
+            best_score = score
+    return best_model, best_score
+
+
+def _coerce_score(value: Any) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        pass
+
+    item = getattr(value, "item", None)
+    if callable(item):
+        try:
+            return float(item())
+        except (TypeError, ValueError):
+            pass
+
+    try:
+        values = list(value)
+    except TypeError:
+        return 0.0
+
+    if not values:
+        return 0.0
+    return _coerce_score(values[-1])

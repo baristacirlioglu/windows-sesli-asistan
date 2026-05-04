@@ -1,10 +1,20 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
 from atlas.app.config import AtlasConfig
 from atlas.app.lifecycle import AtlasLifecycle, AtlasState
-from atlas.audio.wake_word import MockWakeWordProvider, WakeWordEvent, WakeWordListener
+from atlas.audio.microphone import AudioFrame, FakeMicrophoneInput
+from atlas.audio.wake_word import (
+    FallbackWakeWordProvider,
+    MockWakeWordProvider,
+    OptionalOpenWakeWordProvider,
+    WakeWordEvent,
+    WakeWordListener,
+    create_wake_word_provider,
+)
 
 
 class FakeClock:
@@ -42,6 +52,71 @@ def make_event(confidence: float = 1.0) -> WakeWordEvent:
         timestamp=datetime.now(UTC),
         provider="mock",
     )
+
+
+def make_openwakeword_frame(payload: bytes | None = None) -> AudioFrame:
+    return AudioFrame(
+        data=payload or b"\0\0" * 1280,
+        sample_rate=16000,
+        channels=1,
+        sample_width=2,
+    )
+
+
+class FakeOpenWakeWordModel:
+    def __init__(self, predictions: list[dict[str, float]]) -> None:
+        self.predictions = predictions
+        self.seen_samples: list[Any] = []
+
+    def predict(self, samples: object) -> dict[str, float]:
+        self.seen_samples.append(samples)
+        if not self.predictions:
+            return {"hey_atlas": 0.0}
+        return self.predictions.pop(0)
+
+
+class FailingWakeWordProvider:
+    provider_name = "failing"
+
+    @property
+    def is_running(self) -> bool:
+        return False
+
+    def start(self) -> None:
+        raise RuntimeError("audio device unavailable")
+
+    def stop(self) -> None:
+        return
+
+    def listen(self, callback) -> None:
+        self.callback = callback
+
+
+def create_fake_openwakeword_provider(
+    model_path: Path,
+    predictions: list[dict[str, float]],
+    microphone: FakeMicrophoneInput,
+    *,
+    inference_threshold: float = 0.5,
+) -> tuple[OptionalOpenWakeWordProvider, list[FakeOpenWakeWordModel]]:
+    models: list[FakeOpenWakeWordModel] = []
+
+    def model_factory(**kwargs: object) -> FakeOpenWakeWordModel:
+        model = FakeOpenWakeWordModel(predictions=list(predictions))
+        model.kwargs = kwargs
+        models.append(model)
+        return model
+
+    provider = OptionalOpenWakeWordProvider(
+        "hey atlas",
+        model_path=model_path,
+        inference_threshold=inference_threshold,
+        inference_framework="onnx",
+        microphone=microphone,
+        model_factory=model_factory,
+        auto_listen=False,
+    )
+    return provider, models
 
 
 def test_mock_wake_word_provider_start_stop() -> None:
@@ -152,3 +227,132 @@ def test_wake_word_listener_ignores_event_below_confidence_threshold() -> None:
 
     assert events == []
     assert lifecycle.state is AtlasState.LISTENING
+
+
+def test_openwakeword_provider_processes_fake_microphone_frames(tmp_path: Path) -> None:
+    model_path = tmp_path / "hey_atlas.onnx"
+    model_path.write_bytes(b"fake model")
+    microphone = FakeMicrophoneInput(
+        [
+            make_openwakeword_frame(),
+            make_openwakeword_frame(b"\1\0" * 1280),
+        ]
+    )
+    provider, models = create_fake_openwakeword_provider(
+        model_path,
+        predictions=[{"hey_atlas": 0.2}, {"hey_atlas": 0.91}],
+        microphone=microphone,
+    )
+    events: list[WakeWordEvent] = []
+    provider.listen(events.append)
+
+    provider.start()
+    processed = provider.process_pending_frames()
+
+    assert processed == 2
+    assert len(events) == 1
+    assert events[0].phrase == "hey atlas"
+    assert events[0].confidence == 0.91
+    assert events[0].provider == "openwakeword"
+    assert events[0].raw_payload is not None
+    assert events[0].raw_payload["model_path"] == str(model_path)
+    assert models[0].kwargs["wakeword_models"] == [str(model_path)]
+    assert models[0].kwargs["inference_framework"] == "onnx"
+    assert len(models[0].seen_samples) == 2
+
+
+def test_openwakeword_provider_event_flows_through_listener_lifecycle(tmp_path: Path) -> None:
+    model_path = tmp_path / "hey_atlas.onnx"
+    model_path.write_bytes(b"fake model")
+    microphone = FakeMicrophoneInput([make_openwakeword_frame()])
+    provider, _ = create_fake_openwakeword_provider(
+        model_path,
+        predictions=[{"hey_atlas": 0.83}],
+        microphone=microphone,
+    )
+    lifecycle = AtlasLifecycle()
+    listener = WakeWordListener(
+        config=make_config(confidence_threshold=0.5),
+        provider=provider,
+        lifecycle=lifecycle,
+        clock=FakeClock(),
+    )
+    events: list[WakeWordEvent] = []
+    listener.listen(events.append)
+
+    assert listener.start()
+    provider.process_pending_frames()
+
+    assert len(events) == 1
+    assert lifecycle.state is AtlasState.ACTIVE
+
+
+def test_openwakeword_provider_ignores_incompatible_fake_audio_frame(tmp_path: Path) -> None:
+    model_path = tmp_path / "hey_atlas.onnx"
+    model_path.write_bytes(b"fake model")
+    microphone = FakeMicrophoneInput(
+        [
+            AudioFrame(
+                data=b"\0\0" * 1280,
+                sample_rate=24000,
+                channels=1,
+                sample_width=2,
+            )
+        ]
+    )
+    provider, models = create_fake_openwakeword_provider(
+        model_path,
+        predictions=[{"hey_atlas": 0.99}],
+        microphone=microphone,
+    )
+    events: list[WakeWordEvent] = []
+    provider.listen(events.append)
+
+    provider.start()
+    processed = provider.process_pending_frames()
+
+    assert processed == 1
+    assert events == []
+    assert models[0].seen_samples == []
+
+
+def test_openwakeword_factory_falls_back_to_mock_when_model_path_is_missing() -> None:
+    provider = create_wake_word_provider(
+        "openwakeword",
+        "hey atlas",
+        model_path=None,
+        allow_mock_fallback=True,
+    )
+
+    assert isinstance(provider, MockWakeWordProvider)
+
+
+def test_openwakeword_factory_falls_back_to_mock_when_model_file_is_missing(
+    tmp_path: Path,
+) -> None:
+    provider = create_wake_word_provider(
+        "openwakeword",
+        "hey atlas",
+        model_path=tmp_path / "missing.onnx",
+        allow_mock_fallback=True,
+    )
+
+    assert isinstance(provider, MockWakeWordProvider)
+
+
+def test_fallback_provider_uses_mock_when_primary_audio_start_fails() -> None:
+    fallback = MockWakeWordProvider(wake_word="hey atlas")
+    provider = FallbackWakeWordProvider(
+        primary=FailingWakeWordProvider(),
+        fallback=fallback,
+    )
+    events: list[WakeWordEvent] = []
+    provider.listen(events.append)
+
+    provider.start()
+    event = provider.trigger(confidence=0.77)
+
+    assert provider.is_running
+    assert event is not None
+    assert events == [event]
+    assert event.provider == "mock"

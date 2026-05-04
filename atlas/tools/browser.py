@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import webbrowser
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import Any, ClassVar
-from urllib.parse import urlparse
+from urllib.parse import urlsplit, urlunsplit
 
 from atlas.safety.risk import RiskLevel
 from atlas.tools.base import BaseTool
@@ -21,7 +22,10 @@ class BrowserTool(BaseTool):
         "properties": {
             "url": {
                 "type": "string",
-                "description": "Absolute URL with http or https scheme.",
+                "description": (
+                    "Absolute URL with http or https scheme. Credentials, file URLs, "
+                    "and unsafe whitespace are rejected."
+                ),
             }
         },
         "required": ["url"],
@@ -29,35 +33,113 @@ class BrowserTool(BaseTool):
     }
 
     def __init__(self, opener: UrlOpener | None = None) -> None:
-        self._opener = opener or webbrowser.open
+        self._opener = opener or webbrowser.open_new_tab
 
     def run(self, args: Mapping[str, Any]) -> ToolResult:
-        url = str(args.get("url", "")).strip()
-        validation_error = self._validate_url(url)
-        if validation_error:
+        requested_url = str(args.get("url", "")).strip()
+        validated_url, validation_error = self._validate_url(requested_url)
+        if validation_error or validated_url is None:
             return ToolResult(
-                success=False, message="Invalid URL.", error=validation_error, data={"url": url}
+                success=False,
+                message="Invalid URL.",
+                error=validation_error,
+                data={
+                    "tool_name": self.name,
+                    "requested_url": requested_url,
+                    "opened": False,
+                    "policy": "http_https_default_browser_only",
+                },
             )
 
-        opened = self._opener(url)
+        try:
+            opened = self._opener(validated_url.url)
+        except Exception as exc:
+            return ToolResult(
+                success=False,
+                message="Browser opener failed.",
+                error=str(exc),
+                data={
+                    "tool_name": self.name,
+                    "requested_url": requested_url,
+                    "url": validated_url.url,
+                    "scheme": validated_url.scheme,
+                    "host": validated_url.host,
+                    "opened": False,
+                    "opener": "default_browser",
+                },
+            )
+
         if not opened:
             return ToolResult(
                 success=False,
                 message="Browser did not accept the URL.",
-                error="webbrowser.open returned False.",
-                data={"url": url},
+                error="webbrowser.open_new_tab returned False.",
+                data={
+                    "tool_name": self.name,
+                    "requested_url": requested_url,
+                    "url": validated_url.url,
+                    "scheme": validated_url.scheme,
+                    "host": validated_url.host,
+                    "opened": False,
+                    "opener": "default_browser",
+                },
             )
 
-        return ToolResult(success=True, message="URL opened.", data={"url": url})
+        return ToolResult(
+            success=True,
+            message="URL opened in the default browser.",
+            data={
+                "tool_name": self.name,
+                "requested_url": requested_url,
+                "url": validated_url.url,
+                "scheme": validated_url.scheme,
+                "host": validated_url.host,
+                "opened": True,
+                "opener": "default_browser",
+                "policy": "http_https_default_browser_only",
+            },
+        )
 
     @staticmethod
-    def _validate_url(url: str) -> str | None:
+    def _validate_url(url: str) -> tuple[ValidatedUrl | None, str | None]:
         if not url:
-            return "URL is required."
+            return None, "URL is required."
 
-        parsed = urlparse(url)
-        if parsed.scheme not in {"http", "https"}:
-            return "Only http and https URLs are allowed."
+        if any(ord(character) < 32 or ord(character) == 127 for character in url):
+            return None, "URL contains unsafe control characters."
+
+        if any(character.isspace() for character in url):
+            return None, "URL contains unsafe whitespace."
+
+        parsed = urlsplit(url)
+        scheme = parsed.scheme.casefold()
+        if scheme not in {"http", "https"}:
+            return None, "Only http and https URLs are allowed."
         if not parsed.netloc:
-            return "URL must include a host."
-        return None
+            return None, "URL must include a host."
+        if parsed.username or parsed.password:
+            return None, "URLs with embedded credentials are not allowed."
+
+        host = parsed.hostname
+        if not host:
+            return None, "URL must include a host."
+        if any(ord(character) < 32 or character.isspace() for character in host):
+            return None, "URL host contains unsafe characters."
+
+        try:
+            port = parsed.port
+        except ValueError as exc:
+            return None, str(exc)
+
+        host = host.casefold()
+        host_component = f"[{host}]" if ":" in host and not host.startswith("[") else host
+        netloc = host_component if port is None else f"{host_component}:{port}"
+        normalized_url = urlunsplit((scheme, netloc, parsed.path, parsed.query, parsed.fragment))
+        return ValidatedUrl(url=normalized_url, scheme=scheme, host=host), None
+
+
+@dataclass(frozen=True)
+class ValidatedUrl:
+    url: str
+    scheme: str
+    host: str

@@ -38,7 +38,7 @@ class OrchestrationTestTool(BaseTool):
 def make_config() -> AtlasConfig:
     return AtlasConfig(
         openai_api_key=None,
-        model="gpt-realtime",
+        model="gpt-realtime-mini",
         wake_word="hey atlas",
         wake_word_provider="mock",
         wake_word_cooldown_seconds=2.0,

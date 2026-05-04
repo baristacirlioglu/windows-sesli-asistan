@@ -7,10 +7,11 @@ Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 
 ## Mevcut Asama
 
-Phase 4 tamamlandi ve dogrulandi. Proje artik OpenAI Realtime WebSocket adapter
-mimarisine, fake-first ses giris/cikis pipeline'ina, opsiyonel offline wake
-word provider sinirina ve bunlari lifecycle ile birlestiren conversation
-orchestration katmanina sahip; default davranis hala mock/dev guvenli moddur.
+Phase 5 tamamlandi ve dogrulandi. Proje artik OpenAI Realtime WebSocket adapter
+mimarisine, fake-first ses giris/cikis pipeline'ina, opsiyonel offline wake word
+provider sinirina, conversation orchestration katmanina ve derinlestirilmis
+guvenli tool implementasyon sinirlarina sahip; default davranis hala mock/dev
+guvenli moddur.
 
 ## Son Yapilanlar
 
@@ -71,24 +72,50 @@ orchestration katmanina sahip; default davranis hala mock/dev guvenli moddur.
   tool result, sleep, shutdown ve error kayitlarini bellek icinde tutar.
 - Deterministic fake orchestration testleri eklendi; gercek API, mikrofon,
   speaker, wake word modeli veya desktop automation gerekmez.
+- Phase 5'te `app.launch` whitelist'i Chrome, Edge, Firefox, Brave, VS Code,
+  Spotify, Steam, Discord ve VLC alias'lariyla genisletildi.
+- App launcher icin PATH ve Windows App Paths registry discovery siniri eklendi;
+  whitelist disi app talepleri calistirilmadan reddedilir.
+- `browser.open_url`, default browser opener sinirinda validated `http`/`https`
+  URL acacak sekilde guclendirildi; credentials, `file:` URL, host'suz URL ve
+  unsafe karakterler reddedilir.
+- `youtube.search`, `search` ve `play_video` action'larini ayirdi; valid video id
+  veya YouTube/youtu.be URL'sinden canonical watch URL uretilir, scraping veya
+  player control yapilmaz.
+- `filesystem.open_folder`, user-home-only safe path policy kazandi; relative
+  path'ler home altina cozulur, `home`/`desktop`/`documents`/`downloads`
+  alias'lari desteklenir, dosya ve home disi path reddedilir.
+- `whatsapp.message`, `draft_message` icin manuel draft result'i uretir;
+  `send_message` HIGH risk confirmation ister ve onaydan sonra bile disabled
+  kalir.
+- `powershell.disabled`, gercek execution eklemeden HIGH risk disabled adapter
+  siniri olarak saglamlastirildi; enabled command id listesi bostur.
+- `screen.placeholder`, passive action'lari MEDIUM, control action'lari HIGH risk
+  olarak modeller; gercek screenshot/OCR/click/type/hotkey yoktur.
+- Tool schema, dynamic risk level, ToolResult data ve failure davranislari
+  deterministic fake tests ile kapsandi.
 
 ## Aktif Durum
 
-Phase 4 dogrulamasi tamamlandi.
+Phase 5 dogrulamasi tamamlandi.
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili.
-- `python -m pytest` basarili; 59 test gecti.
+- `python -m pytest` basarili; 71 test gecti.
 - `python -m atlas.app.main --mock-trigger` basarili.
 
 Degisen ana dosyalar:
 
-- `atlas/app/orchestration.py`
-- `atlas/app/main.py`
-- `atlas/app/lifecycle.py`
-- `atlas/realtime/client.py`
-- `atlas/audio/wake_word.py`
-- `atlas/tests/test_conversation_orchestration.py`
+- `atlas/tools/app_launcher.py`
+- `atlas/tools/browser.py`
+- `atlas/tools/youtube.py`
+- `atlas/tools/filesystem.py`
+- `atlas/tools/whatsapp.py`
+- `atlas/tools/powershell.py`
+- `atlas/tools/screen.py`
+- `atlas/tests/test_app_launcher.py`
+- `atlas/tests/test_browser_tool.py`
+- `atlas/tests/test_phase5_tools.py`
 - `README.md`
 - `CurrentState.md`
 - `FullAtlasImplementationPlan.md`
@@ -96,18 +123,16 @@ Degisen ana dosyalar:
 
 ## Kesin Sonraki Asama
 
-Phase 5: Tool implementasyonlarini derinlestirme.
+Phase 6: Safety, audit ve confirmation UI.
 
 Siradaki net adimlar:
 
-1. `app.launch` icin Windows app discovery ve whitelist davranisini genislet.
-2. `browser.open_url`, `youtube.search` ve `filesystem.open_folder` tool
-   davranislarini safe policy ile derinlestir.
-3. `whatsapp.message` icin draft/send ayrimini ve HIGH risk confirmation
-   sinirini netlestir.
-4. `powershell.disabled` ve `screen.placeholder` icin default kapali, adapter
-   arkasinda ve explicit confirmation gerektiren stratejiyi tasarla.
-5. Tool result audit ve schema testlerini genislet.
+1. Pending confirmations icin tray veya desktop UI kararini ver.
+2. Audit log formatini ve ToolResult/audit event maskeleme kurallarini tanimla.
+3. HIGH risk tool onay, iptal ve timeout akislarini UI'a bagla.
+4. Kullanici onayi olmadan WhatsApp send, PowerShell execution ve screen control
+   gibi gercek riskli adapterleri kapali tut.
+5. Confirmation UI olmadan HIGH risk islem calismadigini testlerle genislet.
 
 ## Karar Kaydi
 
@@ -115,6 +140,12 @@ Siradaki net adimlar:
 - Wake phrase: `Hey Atlas`.
 - Config prefix: `ATLAS_`.
 - Paket adi: `atlas`.
+- Test branch Realtime modeli: `gpt-realtime-mini`.
+- Production'a yakin Realtime modeli icin planlanan override:
+  `ATLAS_MODEL=gpt-realtime-1.5`.
+- API key guvenligi: Gercek key yalnizca git tarafindan ignore edilen yerel
+  `.env` icinde tutulur; `.env.example`, README ve takip dosyalari secret
+  icermez.
 - Realtime transport: sync WebSocket adapter icin `websocket-client`.
 - Realtime test transport: `FakeRealtimeTransport`, gercek network kullanmaz.
 - Windows audio adapter: `sounddevice`, lazy import ile fake adapterlerin
@@ -138,8 +169,17 @@ Siradaki net adimlar:
   baslatir; Turkce karakterli varyant da normalize edilir.
 - Shutdown komutu: `kendini kapat` session/audio/wake listener kaynaklarini
   temiz kapatir ve lifecycle'i `shutting_down` state'ine alir.
-- Real API, real audio ve real desktop automation isleri adapter sinirlari
-  tamamlanmadan dogrudan eklenmeyecek.
+- Phase 5 tool stratejisi: URL/app/folder gibi sinirli acma islemleri
+  whitelist/validation/home policy ile yapilir; WhatsApp send, PowerShell
+  execution ve screen control gercek calismaz.
+- PowerShell stratejisi: Gelecekte sadece explicit allowlist `command_id`,
+  structured args, HIGH risk confirmation ve audit log ile dusunulecek; su anda
+  enabled command id yoktur.
+- Screen stratejisi: Passive screen inspection MEDIUM, control actions HIGH risk
+  olarak modellenir; gercek screenshot/OCR/click/type/hotkey adapteri Phase 5'te
+  eklenmedi.
+- Real API, real audio ve real desktop automation isleri adapter sinirlari ve
+  kullanici onayi tamamlanmadan dogrudan eklenmeyecek.
 
 ## Yeni Sohbet Baslangic Checklist'i
 
@@ -148,8 +188,7 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 5 tool implementasyonlarini derinlestirmeye
-   basla.
+6. Aktif sonraki is olarak Phase 6 safety, audit ve confirmation UI'a basla.
 
 ## Acik Sorular
 

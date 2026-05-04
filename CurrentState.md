@@ -30,6 +30,9 @@ eklendi, ancak default akis mock/dev guvenli modda kalir.
 Phase 4 ile wake word, Realtime session, audio pipeline, tool result ve
 sleep/shutdown akislarini birlestiren conversation orchestration katmani
 eklendi.
+Phase 5 ile tool implementasyonlari daha belirgin guvenli adapter sinirlari,
+validation, whitelist, safe path policy ve deterministic ToolResult davranislari
+ile derinlestirildi.
 
 ## Mevcut Mimari
 
@@ -50,9 +53,13 @@ eklendi.
 - Python packaging iskeleti kuruldu.
 - `pytest` ve `ruff` kalite araclari pyproject icinde tanimli.
 - `.env.example` Atlas env degiskenleri ile guncellendi.
+- Gercek API key sadece git tarafindan ignore edilen yerel `.env` icinde
+  tutulur; takip dosyalarina veya `.env.example` icine yazilmaz.
 - `AtlasConfig` config modeli olusturuldu.
 - Config loader `.env` dosyasi ve process env degerlerini okuyabiliyor.
-- Varsayilan model `gpt-realtime`, varsayilan wake word `hey atlas`.
+- Varsayilan test modeli `gpt-realtime-mini`, varsayilan wake word `hey atlas`.
+- Production'a yakin Realtime denemeler icin model override degeri
+  `ATLAS_MODEL=gpt-realtime-1.5` olarak planlandi.
 - `AtlasLifecycle` ve `AtlasState` ile `idle`, `listening`, `active`,
   `sleeping`, `shutting_down` durumlari tanimli.
 - Turkce komut normalizasyonu ile `uyku moduna gec` ve `kendini kapat`
@@ -115,6 +122,29 @@ eklendi.
     edilir.
   - `kendini kapat` session/audio/wake listener kaynaklarini kapatip lifecycle'i
     `shutting_down` state'ine alir.
+- Phase 5 tool implementasyonlari tamamlandi:
+  - `app.launch`, whitelist kapsaminda Chrome, Edge, Firefox, Brave, VS Code,
+    Spotify, Steam, Discord ve VLC alias'larini destekler; Windows App Paths
+    registry ve PATH discovery ile executable cozer, whitelist disini reddeder.
+  - `browser.open_url`, sadece absolute `http`/`https` URL acar; credentials,
+    `file:` scheme, unsafe whitespace, kontrol karakterleri ve host'suz URL'leri
+    deterministik hata ile reddeder.
+  - `youtube.search`, `search` ve `play_video` action'larini ayirir; search
+    results URL'si, valid video id veya YouTube/youtu.be URL'sinden canonical
+    watch URL uretir; scraping veya player control yapmaz.
+  - `filesystem.open_folder`, sadece user home altindaki mevcut klasorleri acar;
+    relative path'leri home altinda cozer, `home`/`desktop`/`documents`/
+    `downloads` alias'larini destekler, dosya veya home disi path reddeder.
+  - `whatsapp.message`, `draft_message` icin manuel draft bilgisi uretir ve
+    `send_message` icin HIGH risk confirmation davranisini korur; gercek
+    gonderim onaydan sonra bile disabled kalir.
+  - `powershell.disabled`, HIGH risk disabled adapter siniri olarak kalir;
+    `command_id` ve structured `arguments` schema alanlari gelecekteki explicit
+    allowlist/confirmation stratejisi icin tanimlandi, ancak execution yoktur.
+  - `screen.placeholder`, passive action'lari MEDIUM, control action'lari HIGH
+    risk olarak modeller; gercek screenshot/OCR/click/type/hotkey yoktur.
+  - Tool schema, dynamic risk level, ToolResult data ve failure davranislari
+    deterministic fake tests ile kapsandi.
 - Audio config degerleri `.env.example` ve `AtlasConfig` icine eklendi:
   sample rate, channel count, sample width, frame duration, buffer frames,
   input/output device ve fake mode.
@@ -143,7 +173,8 @@ eklendi.
 - Offline wake word adapter siniri var, ancak repo'ya gomulu `Hey Atlas` model
   dosyasi yok; gercek kullanim icin custom ONNX model path gerekir.
 - Tray UI, confirmation UI ve status gostergeleri placeholder durumda.
-- Tool'larin bir bolumu guvenlik nedeniyle skeleton veya disabled durumda.
+- Tool'larin tehlikeli bolumleri guvenlik nedeniyle disabled durumda:
+  WhatsApp send, PowerShell execution ve screen control gercek calismaz.
 - Memory katmani kalici kullanici tercihleri ve konusma ozetleri icin henuz
   uygulama akisina bagli degil.
 - Paketleme, Windows startup ve installer akislarina henuz gecilmedi.
@@ -159,7 +190,24 @@ python -m atlas.app.main --mock-trigger
 
 ## Son Degisen Dosyalar
 
-Phase 4 kapsaminda degisen ana dosyalar:
+Phase 5 kapsaminda degisen ana dosyalar:
+
+- `atlas/tools/app_launcher.py`
+- `atlas/tools/browser.py`
+- `atlas/tools/youtube.py`
+- `atlas/tools/filesystem.py`
+- `atlas/tools/whatsapp.py`
+- `atlas/tools/powershell.py`
+- `atlas/tools/screen.py`
+- `atlas/tests/test_app_launcher.py`
+- `atlas/tests/test_browser_tool.py`
+- `atlas/tests/test_phase5_tools.py`
+- `README.md`
+- `CurrentState.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+
+Onceki Phase 4 kapsaminda degisen ana dosyalar:
 
 - `atlas/app/orchestration.py`
 - `atlas/app/main.py`
@@ -187,15 +235,15 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-04 tarihinde Phase 4 sonunda:
+2026-05-04 tarihinde Phase 5 sonunda:
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest` basarili oldu; 59 test gecti.
+- `python -m pytest` basarili oldu; 71 test gecti.
 - `python -m atlas.app.main --mock-trigger` mock wake word -> fake Realtime
   session -> fake audio pipeline bootstrap akisini calistirdi.
 
 ## Kesin Sonraki Asama
 
-Bir sonraki uygulama asamasi `FullAtlasImplementationPlan.md` icindeki Phase 5:
-tool implementasyonlarini derinlestirme.
+Bir sonraki uygulama asamasi `FullAtlasImplementationPlan.md` icindeki Phase 6:
+safety, audit ve confirmation UI.

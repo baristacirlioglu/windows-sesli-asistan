@@ -53,7 +53,7 @@ class AtlasLifecycle:
         return self.wake_word_detected()
 
     def handle_user_text(self, text: str) -> AtlasState:
-        normalized = _normalize_turkish_command(text)
+        normalized = normalize_turkish_command(text)
         if normalized == "uyku moduna gec":
             return self.enter_sleep_mode()
         if normalized == "kendini kapat":
@@ -81,7 +81,7 @@ class AtlasLifecycle:
         self.state = new_state
 
 
-def _normalize_turkish_command(text: str) -> str:
+def normalize_turkish_command(text: str) -> str:
     normalized = text.strip().casefold()
     return normalized.translate(
         str.maketrans(
@@ -95,3 +95,7 @@ def _normalize_turkish_command(text: str) -> str:
             }
         )
     )
+
+
+def _normalize_turkish_command(text: str) -> str:
+    return normalize_turkish_command(text)

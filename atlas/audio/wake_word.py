@@ -422,6 +422,9 @@ class WakeWordListener:
     def listen(self, callback: WakeWordCallback) -> None:
         self.add_callback(callback)
 
+    def reset_cooldown(self) -> None:
+        self._last_triggered_at = None
+
     def start(self) -> bool:
         if self.is_running:
             logger.debug("wake_word_listener_start_ignored_already_running")

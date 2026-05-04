@@ -177,6 +177,8 @@ Tamamlanan ciktilar:
 
 ## Phase 4 - Conversation Orchestration
 
+Durum: Tamamlandi.
+
 Kapsam:
 
 - Wake word -> Realtime session -> tool calls -> sleep/idle state akislarini
@@ -190,6 +192,33 @@ Kabul kriteri:
 
 - Lifecycle state transition testleri genisletilir.
 - Session kapanis ve yeniden uyanma akislari deterministik test edilir.
+
+Tamamlanan ciktilar:
+
+- `AtlasConversationOrchestrator` eklendi ve wake word listener, Realtime
+  client, audio pipeline ve lifecycle tek katmanda koordine edildi.
+- Wake word event'i aktif konusma baslatir; lifecycle `active` olur, wake
+  listener aktif session boyunca durur, Realtime session acilir ve audio
+  pipeline baslar.
+- `pump_audio_once()` fake/real mikrofon frame'ini Realtime
+  `input_audio_buffer.append` event'ine gonderir.
+- Realtime eventleri orchestrator uzerinden islenir; assistant audio output
+  fake/real speaker adapterine yazilir.
+- Tool call eventleri `ToolBridge` uzerinden calisir, Realtime
+  `function_call_output` tool result eventleri olarak gonderilir ve
+  orchestrator history icinde kaydedilir.
+- User text/audio, assistant text/audio, Realtime event, tool result, sleep,
+  shutdown ve error kayitlari in-memory conversation history olarak tutulur.
+- `uyku moduna gec` aktif session'i kapatir, audio pipeline'i durdurur, wake
+  word cooldown'unu sifirlar ve `listening` state'ine geri doner; Turkce
+  karakterli varyant da normalize edilir.
+- `kendini kapat` aktif session'i, audio pipeline'i ve wake listener'i temiz
+  kapatir; lifecycle `shutting_down` olur ve sonraki wake word tetikleri
+  calismaz.
+- Deterministic fake tests wake word -> Realtime session, audio input/output,
+  tool result, sleep yeniden dinleme ve shutdown kapanis senaryolarini kapsar.
+- `python -m atlas.app.main --mock-trigger` regression akisi wake word'den fake
+  Realtime/audio orchestration bootstrap'ina kadar korunur.
 
 ## Phase 5 - Tool Implementasyonlarini Derinlestirme
 

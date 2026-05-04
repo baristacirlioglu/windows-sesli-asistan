@@ -198,6 +198,7 @@ class RealtimeClient:
         self.tool_bridge = tool_bridge
         self.transport = transport
         self.session: RealtimeSession | None = None
+        self.sent_events: list[dict[str, Any]] = []
 
     @property
     def connected(self) -> bool:
@@ -233,7 +234,7 @@ class RealtimeClient:
             tools=tools,
             output_modalities=["text"],
         )
-        self.transport.send_event(event)
+        self._send_event(event)
         if self.session:
             self.session.mark_configured()
         logger.info("realtime_session_update_sent", extra={"tool_count": len(tools)})
@@ -248,13 +249,12 @@ class RealtimeClient:
                 "content": [{"type": "input_text", "text": text}],
             },
         }
-        self.transport.send_event(item_event)
-        self.transport.send_event(build_response_create_event())
+        self._send_event(item_event)
+        self._send_event(build_response_create_event())
         logger.info("realtime_user_text_sent", extra={"text_length": len(text)})
 
     def send_event(self, event: dict[str, Any]) -> None:
-        self._require_connected_transport()
-        self.transport.send_event(event)
+        self._send_event(event)
 
     def handle_next_event(self) -> RealtimeEvent | None:
         self._require_connected_transport()
@@ -345,12 +345,17 @@ class RealtimeClient:
             result = self.tool_bridge.handle_tool_call(event.raw_event)
 
         self._require_connected_transport()
-        self.transport.send_event(build_tool_result_event(fallback_call_id, result))
-        self.transport.send_event(build_response_create_event())
+        self._send_event(build_tool_result_event(fallback_call_id, result))
+        self._send_event(build_response_create_event())
         logger.info(
             "realtime_tool_call_result_sent",
             extra={"tool_name": request.name if request else None, "success": result.success},
         )
+
+    def _send_event(self, event: dict[str, Any]) -> None:
+        self._require_connected_transport()
+        self.transport.send_event(event)
+        self.sent_events.append(event)
 
     def _require_connected_transport(self) -> None:
         if not self.transport or not self.transport.is_connected:

@@ -7,8 +7,10 @@ Bu branch varsayilan olarak gercek Realtime API baglantisi, gercek wake word
 model dosyasi, gercek audio cihaz zorunlulugu, WhatsApp gonderimi, PowerShell
 komut calistirma ve ekran kontrolu yapmaz. Phase 1 ile OpenAI Realtime
 WebSocket adapter mimarisi, Phase 2 ile fake-first ses giris/cikis pipeline'i,
-Phase 3 ile opsiyonel offline wake word provider siniri eklendi. Gercek
-Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile denenir.
+Phase 3 ile opsiyonel offline wake word provider siniri, Phase 4 ile wake word,
+Realtime session, audio pipeline, tool result ve sleep/shutdown akislarini
+baglayan conversation orchestration katmani eklendi. Gercek Realtime baglanti
+sadece `--connect-realtime` ve `OPENAI_API_KEY` ile denenir.
 
 ## Proje Hafizasi
 
@@ -20,7 +22,8 @@ Yeni bir calismaya baslamadan once su dosyalari oku:
 
 ## Mimari
 
-- `atlas/app`: config, logging ve uygulama yasam dongusu.
+- `atlas/app`: config, logging, uygulama yasam dongusu ve conversation
+  orchestration.
 - `atlas/audio`: wake word, mikrofon, hoparlor ve Realtime audio pipeline
   adapterleri.
 - `atlas/realtime`: OpenAI Realtime API icin client/session/event/tool bridge skeletonlari.
@@ -270,8 +273,57 @@ akisi deterministic dogrulanir. Incompatible audio format, model path eksigi ve
 cihaz baslatma hatasi mock fallback senaryolari da test edilir.
 
 Bu phase'te desktop automation, gercek WhatsApp gonderimi, PowerShell execution
-ve screen control kapsam disidir. Sonraki net asama Phase 4: conversation
-orchestration.
+ve screen control kapsam disidir. Bu wake word siniri Phase 4 orchestration
+akisina asagida baglanir.
+
+## Phase 4 Conversation Orchestration
+
+Phase 4, onceki adapterleri tek bir uygulama akisi altinda birlestirir.
+`atlas/app/orchestration.py` icindeki `AtlasConversationOrchestrator`
+lifecycle'i tek state kaynagi olarak kullanir ve su sinirlari koordine eder:
+
+- `WakeWordListener`: kabul edilen `hey atlas` event'i aktif konusma baslatir.
+- `RealtimeClient`: fake-first Realtime session acilir, session update ve tool
+  schema eventleri gonderilir.
+- `AudioPipeline`: mikrofon frame'leri `input_audio_buffer.append` event'lerine
+  cevrilir; `response.output_audio.delta` eventleri speaker adapterine yazilir.
+- `ToolBridge`: Realtime function/tool call eventleri tool result eventine
+  doner ve orchestrator history icinde kaydedilir.
+
+Wake word -> active conversation akisi:
+
+1. Uygulama baslarken wake word listener `listening` state'ini acar.
+2. Mock veya gercek provider `hey atlas` event'i urettiginde lifecycle
+   `active` olur.
+3. Orchestrator aktif konusma boyunca wake word listener'i durdurur, Realtime
+   session'i acar ve audio pipeline'i baslatir.
+4. Mikrofon frame'i varsa Realtime'a fake/real sink uzerinden audio append
+   event'i gider.
+5. Realtime audio output speaker'a yazilir; tool call eventleri
+   `function_call_output` result eventleriyle cevaplanir.
+
+Sleep ve shutdown komutlari lokal kontrol komutlari olarak yakalanir. `uyku
+moduna gec` aktif session'i kapatir, audio pipeline'i durdurur, cooldown'u
+sifirlar ve wake word listener'i tekrar `listening` state'inde baslatir; Turkce
+karakterli varyant da normalize edilir. `kendini kapat` aktif session'i
+kapatir, audio pipeline'i ve wake word listener'i durdurur, lifecycle'i
+`shutting_down` state'ine alir ve sonraki wake word tetiklerini yok sayar.
+
+Fake-first test stratejisi:
+
+- `MockWakeWordProvider` wake word icin manuel ve deterministik tetik saglar.
+- `FakeRealtimeTransport` session, Realtime event queue, sent event log ve tool
+  result dogrulamasi icin kullanilir.
+- `FakeMicrophoneInput` ve `FakeSpeakerOutput` gercek mikrofon/hoparlor
+  gerektirmeden audio input/output sinirini dogrular.
+- Orchestrator history; user text/audio, assistant text/audio, Realtime event,
+  tool result, sleep ve shutdown kararlarini bellek icinde kaydeder.
+
+Bu phase'te desktop automation, gercek WhatsApp gonderimi, PowerShell execution,
+screen control, gercek mikrofon/speaker zorunlulugu, gercek wake word modeli ve
+gercek OpenAI API baglantisi test kapsamina alinmadi. API key, cihaz veya model
+yokken default mock/fake davranis korunur ve uygulama crash etmez. Sonraki net
+asama Phase 5: tool implementasyonlarini derinlestirme.
 
 ## Mevcut Tool'lar
 
@@ -285,7 +337,7 @@ orchestration.
 
 ## Sonraki Branch Plani
 
-1. Conversation orchestration.
+1. Phase 5 tool implementasyonlarini derinlestirme.
 2. UI tray kontrolu ve durum gostergeleri.
 3. Tool'lar icin daha zengin schema, audit log ve kullanici confirmation UI'i.
 4. Hafiza katmani icin tercih ve komut gecmisi akislarinin tamamlanmasi.

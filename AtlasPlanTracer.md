@@ -7,10 +7,10 @@ Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 
 ## Mevcut Asama
 
-Phase 3 tamamlandi ve dogrulandi. Proje artik OpenAI Realtime WebSocket adapter
-mimarisine ve fake-first ses giris/cikis pipeline'ina ek olarak opsiyonel
-offline wake word provider sinirina sahip; default davranis hala mock/dev
-guvenli moddur.
+Phase 4 tamamlandi ve dogrulandi. Proje artik OpenAI Realtime WebSocket adapter
+mimarisine, fake-first ses giris/cikis pipeline'ina, opsiyonel offline wake
+word provider sinirina ve bunlari lifecycle ile birlestiren conversation
+orchestration katmanina sahip; default davranis hala mock/dev guvenli moddur.
 
 ## Son Yapilanlar
 
@@ -58,42 +58,56 @@ guvenli moddur.
   `ATLAS_WAKE_WORD_ALLOW_MOCK_FALLBACK` eklendi.
 - Fake microphone ve fake model factory ile deterministic wake word testleri
   eklendi; gercek mikrofon, gercek model veya gercek audio cihazi gerekmez.
+- Phase 4'te `AtlasConversationOrchestrator` eklendi.
+- Wake word -> Realtime session -> audio pipeline bootstrap akisi tek
+  orchestration katmanina baglandi.
+- Aktif konusma baslarken wake word listener durur; sleep komutu session'i
+  kapatip cooldown'u sifirlar ve wake word dinlemeyi yeniden baslatir.
+- `kendini kapat` komutu session, audio pipeline ve wake listener kaynaklarini
+  temiz kapatip lifecycle'i `shutting_down` state'ine alir.
+- Realtime eventleri, assistant audio playback ve tool call -> tool result
+  eventleri orchestrator uzerinden koordine edilir.
+- Orchestrator history user text/audio, assistant text/audio, Realtime event,
+  tool result, sleep, shutdown ve error kayitlarini bellek icinde tutar.
+- Deterministic fake orchestration testleri eklendi; gercek API, mikrofon,
+  speaker, wake word modeli veya desktop automation gerekmez.
 
 ## Aktif Durum
 
-Phase 3 dogrulamasi tamamlandi.
+Phase 4 dogrulamasi tamamlandi.
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili.
-- `python -m pytest` basarili; 52 test gecti.
+- `python -m pytest` basarili; 59 test gecti.
 - `python -m atlas.app.main --mock-trigger` basarili.
 
 Degisen ana dosyalar:
 
+- `atlas/app/orchestration.py`
+- `atlas/app/main.py`
+- `atlas/app/lifecycle.py`
+- `atlas/realtime/client.py`
 - `atlas/audio/wake_word.py`
-- `atlas/app/config.py`
-- `.env.example`
-- `pyproject.toml`
+- `atlas/tests/test_conversation_orchestration.py`
 - `README.md`
 - `CurrentState.md`
 - `FullAtlasImplementationPlan.md`
 - `AtlasPlanTracer.md`
-- `atlas/tests/test_wake_word.py`
-- `atlas/tests/test_config_wake_word.py`
 
 ## Kesin Sonraki Asama
 
-Phase 4: Conversation orchestration implemente edilecek.
+Phase 5: Tool implementasyonlarini derinlestirme.
 
 Siradaki net adimlar:
 
-1. Wake word -> Realtime session baslatma akislarini orchestration katmaninda
-   birlestir.
-2. User audio/text, assistant audio/text ve tool result eventlerini tek akista
-   koordine et.
-3. `uyku moduna gec` komutunda session'i kapatip wake word dinlemeye don.
-4. `kendini kapat` komutunda uygulamayi temiz kapat.
-5. Error/retry stratejisini lifecycle state'leriyle uyumlu hale getir.
+1. `app.launch` icin Windows app discovery ve whitelist davranisini genislet.
+2. `browser.open_url`, `youtube.search` ve `filesystem.open_folder` tool
+   davranislarini safe policy ile derinlestir.
+3. `whatsapp.message` icin draft/send ayrimini ve HIGH risk confirmation
+   sinirini netlestir.
+4. `powershell.disabled` ve `screen.placeholder` icin default kapali, adapter
+   arkasinda ve explicit confirmation gerektiren stratejiyi tasarla.
+5. Tool result audit ve schema testlerini genislet.
 
 ## Karar Kaydi
 
@@ -116,6 +130,14 @@ Siradaki net adimlar:
   audio bytes.
 - Realtime audio output event'i: guncel GA adi `response.output_audio.delta`;
   legacy `response.audio.delta` toleransli desteklenir.
+- Conversation orchestration: `AtlasConversationOrchestrator`, lifecycle'i tek
+  state kaynagi olarak tutar ve wake word, Realtime, audio pipeline, tool result,
+  sleep ve shutdown akislarini koordine eder.
+- Sleep komutu: `uyku moduna gec` session'i kapatir, audio pipeline'i durdurur,
+  cooldown'u sifirlar ve wake word listener'i `listening` state'inde yeniden
+  baslatir; Turkce karakterli varyant da normalize edilir.
+- Shutdown komutu: `kendini kapat` session/audio/wake listener kaynaklarini
+  temiz kapatir ve lifecycle'i `shutting_down` state'ine alir.
 - Real API, real audio ve real desktop automation isleri adapter sinirlari
   tamamlanmadan dogrudan eklenmeyecek.
 
@@ -126,7 +148,8 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 4 conversation orchestration'a basla.
+6. Aktif sonraki is olarak Phase 5 tool implementasyonlarini derinlestirmeye
+   basla.
 
 ## Acik Sorular
 

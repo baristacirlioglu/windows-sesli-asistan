@@ -45,7 +45,7 @@ Kabul kriteri:
 
 ## Phase 1 - OpenAI Realtime Client Connection
 
-Durum: Siradaki kesin asama.
+Durum: Tamamlandi.
 
 Kapsam:
 
@@ -68,7 +68,26 @@ Kabul kriteri:
 - Realtime client tool schemasini registry'den alir.
 - Sleep/shutdown niyetleri lifecycle ile uyumlu kapanis akisina hazir olur.
 
+Tamamlanan ciktilar:
+
+- `RealtimeTransport`, `WebSocketRealtimeTransport`, `FakeRealtimeTransport`
+  ve `RealtimeClient` eklendi.
+- Session state modeli disconnected/connecting/connected/configured/closing/
+  closed/error durumlarini destekleyecek sekilde genisletildi.
+- `session.update` builder instructions, text output modality, `tool_choice`
+  ve tool schema gonderimi sagliyor.
+- Realtime event normalizer known/unknown/error/tool-call eventlerini toleransli
+  isliyor.
+- Tool call eventleri `ToolBridge` uzerinden calisip `function_call_output`
+  result eventine donusuyor.
+- `websocket-client` dependency'si sync WebSocket adapter icin eklendi.
+- `--connect-realtime` CLI flag'i eklendi; default smoke akis mock/dev modda
+  kalir.
+- 33 test geciyor.
+
 ## Phase 2 - Ses Giris/Cikis Pipeline'i
+
+Durum: Siradaki kesin asama.
 
 Kapsam:
 

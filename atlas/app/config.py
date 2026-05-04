@@ -18,6 +18,11 @@ class AtlasConfig:
     wake_word_confidence_threshold: float
     log_level: str
     confirm_high_risk: bool
+    realtime_enabled: bool = False
+    realtime_url: str = "wss://api.openai.com/v1/realtime"
+    realtime_connect_timeout_seconds: float = 10.0
+    realtime_close_timeout_seconds: float = 5.0
+    realtime_mock_mode: bool = True
 
 
 def load_config(env_file: str | Path | None = None) -> AtlasConfig:
@@ -40,6 +45,24 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
         log_level=(_get_value("ATLAS_LOG_LEVEL", file_values) or "INFO").upper(),
         confirm_high_risk=_parse_bool(
             _get_value("ATLAS_CONFIRM_HIGH_RISK", file_values),
+            default=True,
+        ),
+        realtime_enabled=_parse_bool(
+            _get_value("ATLAS_REALTIME_ENABLED", file_values),
+            default=False,
+        ),
+        realtime_url=_get_value("ATLAS_REALTIME_URL", file_values)
+        or "wss://api.openai.com/v1/realtime",
+        realtime_connect_timeout_seconds=_parse_float(
+            _get_value("ATLAS_REALTIME_CONNECT_TIMEOUT_SECONDS", file_values),
+            default=10.0,
+        ),
+        realtime_close_timeout_seconds=_parse_float(
+            _get_value("ATLAS_REALTIME_CLOSE_TIMEOUT_SECONDS", file_values),
+            default=5.0,
+        ),
+        realtime_mock_mode=_parse_bool(
+            _get_value("ATLAS_REALTIME_MOCK_MODE", file_values),
             default=True,
         ),
     )

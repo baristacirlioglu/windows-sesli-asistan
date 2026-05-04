@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 class ToolCallRequest:
     name: str
     arguments: dict[str, Any]
+    call_id: str | None = None
 
 
 class ToolBridge:
@@ -105,7 +106,7 @@ class ToolBridge:
 
 
 def normalize_tool_call_event(event: Mapping[str, Any]) -> ToolCallRequest:
-    payload = event.get("tool_call") or event.get("function") or event
+    payload = _extract_tool_call_payload(event)
     if not isinstance(payload, Mapping):
         raise ValueError("Tool call payload must be an object.")
 
@@ -114,7 +115,56 @@ def normalize_tool_call_event(event: Mapping[str, Any]) -> ToolCallRequest:
         raise ValueError("Tool call name is required.")
 
     raw_arguments = payload.get("arguments", payload.get("args", {}))
-    return ToolCallRequest(name=name.strip(), arguments=_decode_arguments(raw_arguments))
+    call_id = payload.get("call_id") or payload.get("id")
+    return ToolCallRequest(
+        name=name.strip(),
+        arguments=_decode_arguments(raw_arguments),
+        call_id=call_id if isinstance(call_id, str) and call_id.strip() else None,
+    )
+
+
+def build_tool_result_event(call_id: str | None, result: ToolResult) -> dict[str, Any]:
+    safe_call_id = call_id or "missing_call_id"
+    if call_id is None:
+        logger.warning("realtime_tool_result_missing_call_id")
+
+    return {
+        "type": "conversation.item.create",
+        "item": {
+            "type": "function_call_output",
+            "call_id": safe_call_id,
+            "output": json.dumps(result.to_dict()),
+        },
+    }
+
+
+def build_response_create_event() -> dict[str, Any]:
+    return {
+        "type": "response.create",
+        "response": {
+            "output_modalities": ["text"],
+        },
+    }
+
+
+def _extract_tool_call_payload(event: Mapping[str, Any]) -> Mapping[str, Any]:
+    payload = event.get("tool_call") or event.get("function")
+    if isinstance(payload, Mapping):
+        return payload
+
+    item = event.get("item")
+    if isinstance(item, Mapping) and item.get("type") == "function_call":
+        return item
+
+    response = event.get("response")
+    if isinstance(response, Mapping):
+        output = response.get("output")
+        if isinstance(output, list):
+            for candidate in output:
+                if isinstance(candidate, Mapping) and candidate.get("type") == "function_call":
+                    return candidate
+
+    return event
 
 
 def _decode_arguments(raw_arguments: Any) -> dict[str, Any]:

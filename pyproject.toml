@@ -9,6 +9,7 @@ description = "Windows-first personal Atlas assistant architecture skeleton."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "sounddevice>=0.5.0",
     "websocket-client>=1.8.0",
 ]
 

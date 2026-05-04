@@ -22,14 +22,16 @@ konusan, yerel bilgisayar islemlerini guvenli tool sinirlari icinde yapan bir
 masaustu asistani olarak tasarlaniyor.
 
 Mevcut kod tabani varsayilan olarak gercek Realtime API baglantisi, gercek
-mikrofon pipeline'i, gercek wake word modeli, WhatsApp gonderimi, PowerShell
-calistirma ve ekran kontrolu yapmaz. Phase 1 ile Realtime WebSocket adapter'i
-eklendi, ancak default akis mock/dev guvenli modda kalir.
+audio cihaz zorunlulugu, gercek wake word modeli, WhatsApp gonderimi,
+PowerShell calistirma ve ekran kontrolu yapmaz. Phase 1 ile Realtime WebSocket
+adapter'i eklendi. Phase 2 ile fake-first ses giris/cikis pipeline'i kuruldu,
+ancak default akis mock/dev guvenli modda kalir.
 
 ## Mevcut Mimari
 
 - `atlas/app`: config yukleme, logging, uygulama lifecycle'i ve bootstrap.
-- `atlas/audio`: wake word katmani, mikrofon ve hoparlor adapter arayuzleri.
+- `atlas/audio`: wake word katmani, mikrofon, hoparlor ve Realtime audio
+  pipeline adapter arayuzleri.
 - `atlas/realtime`: Realtime WebSocket/fake transport, client/session/event,
   instructions ve tool bridge katmani.
 - `atlas/tools`: BaseTool, ToolRegistry, tool schema ve ilk tool implementasyonlari.
@@ -65,6 +67,24 @@ eklendi, ancak default akis mock/dev guvenli modda kalir.
 - WebSocket dependency karari `websocket-client` olarak verildi.
 - API key yoksa Realtime fake/mock transport modunda kalir ve crash etmez.
 - `--connect-realtime` CLI flag'i gercek Realtime bootstrap denemesi icin eklendi.
+- Phase 2 ses pipeline'i tamamlandi:
+  - `AudioFrame`, `MicrophoneInput`, `SpeakerOutput` protokolleri eklendi.
+  - `FakeMicrophoneInput` queued frame okuma ile deterministic calisiyor.
+  - `FakeSpeakerOutput` yazilan audio framelerini test icin kaydediyor.
+  - `SoundDeviceMicrophoneInput` ve `SoundDeviceSpeakerOutput` lazy import ile
+    gercek cihaz adapter siniri olarak eklendi.
+  - `AudioPipeline`, mikrofon frame'ini Base64 encoded
+    `input_audio_buffer.append` event'ine cevirip Realtime client/transport
+    `send_event` sinirina gonderebiliyor.
+  - Playback handler guncel `response.output_audio.delta` event'ini decode edip
+    speaker output'a yaziyor; legacy `response.audio.delta` toleransli
+    destekleniyor.
+  - Bilinmeyen audio eventleri crash ettirmeden ignore ediliyor.
+- Audio config degerleri `.env.example` ve `AtlasConfig` icine eklendi:
+  sample rate, channel count, sample width, frame duration, buffer frames,
+  input/output device ve fake mode.
+- Gercek Windows audio dependency karari `sounddevice` olarak verildi ve
+  `pyproject.toml` icine eklendi.
 - Tool sistemi `BaseTool`, `ToolRegistry`, `ToolResult` ve Realtime schema
   uretimi ile hazirlandi.
 - Mevcut tool'lar: `app.launch`, `browser.open_url`, `youtube.search`,
@@ -82,8 +102,9 @@ eklendi, ancak default akis mock/dev guvenli modda kalir.
 
 - Gercek OpenAI Realtime WebSocket adapter'i var; default dev modda gercek
   network'e baglanmaz.
-- Gercek mikrofon input pipeline'i henuz yok.
-- Gercek speaker/audio output pipeline'i henuz yok.
+- Gercek mikrofon ve speaker adapter sinirlari var, ancak default fake mode'dur;
+  gercek cihaz entegrasyonu bu phase'te uygulama lifecycle'ina baglanmadi.
+- Barge-in/interrupt orchestration henuz yok.
 - Offline `Hey Atlas` wake word modeli henuz entegre degil.
 - Tray UI, confirmation UI ve status gostergeleri placeholder durumda.
 - Tool'larin bir bolumu guvenlik nedeniyle skeleton veya disabled durumda.
@@ -100,21 +121,35 @@ python -m pytest
 python -m atlas.app.main --mock-trigger
 ```
 
+## Son Degisen Dosyalar
+
+Phase 2 kapsaminda degisen ana dosyalar:
+
+- `atlas/audio/microphone.py`
+- `atlas/audio/speaker.py`
+- `atlas/audio/pipeline.py`
+- `atlas/app/config.py`
+- `atlas/realtime/client.py`
+- `atlas/realtime/events.py`
+- `.env.example`
+- `pyproject.toml`
+- `README.md`
+- `atlas/tests/test_audio_microphone.py`
+- `atlas/tests/test_audio_speaker.py`
+- `atlas/tests/test_audio_pipeline.py`
+- `atlas/tests/test_config_audio.py`
+- `atlas/tests/test_app_main.py`
+
 ## Son Dogrulama
 
 2026-05-04 tarihinde:
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest` basarili oldu; 33 test gecti.
+- `python -m pytest` basarili oldu; 45 test gecti.
 - `python -m atlas.app.main --mock-trigger` mock wake word akisini calistirdi.
-- Eski isim taramasi bos dondu.
 
 ## Kesin Sonraki Asama
 
-Bir sonraki uygulama asamasi `FullAtlasImplementationPlan.md` icindeki Phase 2:
-ses giris/cikis pipeline'ini eklemek.
-
-Phase 2'ye baslarken Windows mikrofon capture, speaker output, fake audio
-adapterleri, Realtime audio frame gonderimi ve gelen audio playback davranisi
-tasarlanmalidir.
+Bir sonraki uygulama asamasi `FullAtlasImplementationPlan.md` icindeki Phase 3:
+gercek offline wake word provider entegrasyonu.

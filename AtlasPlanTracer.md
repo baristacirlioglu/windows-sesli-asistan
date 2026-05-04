@@ -7,8 +7,9 @@ Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 
 ## Mevcut Asama
 
-Phase 1 tamamlandi ve dogrulandi. Proje artik OpenAI Realtime WebSocket adapter
-mimarisine sahip; default davranis hala mock/dev guvenli moddur.
+Phase 2 tamamlandi ve dogrulandi. Proje artik OpenAI Realtime WebSocket adapter
+mimarisine ek olarak fake-first ses giris/cikis pipeline'ina sahip; default
+davranis hala mock/dev guvenli moddur.
 
 ## Son Yapilanlar
 
@@ -29,30 +30,63 @@ mimarisine sahip; default davranis hala mock/dev guvenli moddur.
   akisi eklendi.
 - `websocket-client` dependency'si secildi.
 - `--connect-realtime` flag'i eklendi.
+- Phase 2'de `AudioFrame`, `MicrophoneInput`, `SpeakerOutput`,
+  `FakeMicrophoneInput`, `FakeSpeakerOutput`, `SoundDeviceMicrophoneInput`,
+  `SoundDeviceSpeakerOutput` ve `AudioPipeline` eklendi.
+- Audio frame -> Realtime `input_audio_buffer.append` event builder eklendi;
+  raw PCM bytes Base64 encoded `audio` alanina yaziliyor.
+- Playback handler guncel `response.output_audio.delta` event'ini decode edip
+  fake/real speaker adapter sinirina `AudioFrame` olarak yazabiliyor.
+- Legacy `response.audio.delta` toleransli destekleniyor; unknown audio eventler
+  crash ettirmeden ignore ediliyor.
+- Config'e sample rate, channel count, sample width, frame duration, buffer
+  frames, input/output device ve fake mode ayarlari eklendi.
+- Gercek Windows audio dependency karari `sounddevice` oldu ve
+  `pyproject.toml` icine eklendi.
+- README Phase 2 audio mimarisi ve sonraki Phase 3 bilgisiyle guncellendi.
 
 ## Aktif Durum
 
-Phase 1 dogrulamasi tamamlandi.
+Phase 2 dogrulamasi tamamlandi.
 
+- `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili.
-- `python -m pytest` basarili; 33 test gecti.
+- `python -m pytest` basarili; 45 test gecti.
 - `python -m atlas.app.main --mock-trigger` basarili.
-- Eski isim taramasi bos dondu.
+
+Degisen ana dosyalar:
+
+- `atlas/audio/microphone.py`
+- `atlas/audio/speaker.py`
+- `atlas/audio/pipeline.py`
+- `atlas/app/config.py`
+- `atlas/realtime/client.py`
+- `atlas/realtime/events.py`
+- `.env.example`
+- `pyproject.toml`
+- `README.md`
+- `CurrentState.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+- `atlas/tests/test_audio_microphone.py`
+- `atlas/tests/test_audio_speaker.py`
+- `atlas/tests/test_audio_pipeline.py`
+- `atlas/tests/test_config_audio.py`
+- `atlas/tests/test_app_main.py`
 
 ## Kesin Sonraki Asama
 
-Phase 2: Ses giris/cikis pipeline'i implemente edilecek.
+Phase 3: Gercek offline wake word provider entegrasyonu implemente edilecek.
 
 Siradaki net adimlar:
 
-1. Windows mikrofon capture adapter secimini yap.
-2. Speaker/audio output adapter secimini yap.
-3. Fake microphone ve fake speaker test adapterlerini ekle.
-4. Realtime audio frame gonderimi icin adapter sinirini tasarla.
-5. Gelen audio playback ve backpressure davranisini belirle.
-6. Device selection, sample rate ve buffer ayarlarini config'e al.
-7. Barge-in/interrupt davranisini planla.
-8. README, `CurrentState.md` ve bu tracer'i guncelle.
+1. Offline wake word provider secimini netlestir.
+2. `OptionalOpenWakeWordProvider` skeletonunu gercek inference pipeline'ina
+   bagla.
+3. `Hey Atlas` modeli veya phrase tabanli stratejiyi belirle.
+4. Confidence threshold, cooldown ve phrase normalization davranisini koru.
+5. Mock provider fallback'ini cihazsiz ve modelsiz testlerde koru.
+6. Wake word algilama ile lifecycle `active` state gecisini genislet.
 
 ## Karar Kaydi
 
@@ -62,6 +96,12 @@ Siradaki net adimlar:
 - Paket adi: `atlas`.
 - Realtime transport: sync WebSocket adapter icin `websocket-client`.
 - Realtime test transport: `FakeRealtimeTransport`, gercek network kullanmaz.
+- Windows audio adapter: `sounddevice`, lazy import ile fake adapterlerin
+  arkasinda opsiyonel gercek cihaz entegrasyonu olarak tutulur.
+- Realtime audio input event'i: `input_audio_buffer.append` ve Base64 encoded
+  audio bytes.
+- Realtime audio output event'i: guncel GA adi `response.output_audio.delta`;
+  legacy `response.audio.delta` toleransli desteklenir.
 - Real API, real audio ve real desktop automation isleri adapter sinirlari
   tamamlanmadan dogrudan eklenmeyecek.
 
@@ -72,10 +112,10 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 2 ses giris/cikis pipeline'ina basla.
+6. Aktif sonraki is olarak Phase 3 gercek offline wake word provider
+   entegrasyonuna basla.
 
 ## Acik Sorular
 
 - Gercek wake word icin openWakeWord mu, farkli offline provider mi kullanilacak?
-- Windows audio pipeline'i icin hangi kutuphane tercih edilecek?
 - Confirmation UI once tray uzerinden mi, ayrik pencere uzerinden mi gelecek?

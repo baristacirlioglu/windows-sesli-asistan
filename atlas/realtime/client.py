@@ -252,6 +252,10 @@ class RealtimeClient:
         self.transport.send_event(build_response_create_event())
         logger.info("realtime_user_text_sent", extra={"text_length": len(text)})
 
+    def send_event(self, event: dict[str, Any]) -> None:
+        self._require_connected_transport()
+        self.transport.send_event(event)
+
     def handle_next_event(self) -> RealtimeEvent | None:
         self._require_connected_transport()
         raw_event = self.transport.receive_event()

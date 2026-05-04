@@ -23,6 +23,14 @@ class AtlasConfig:
     realtime_connect_timeout_seconds: float = 10.0
     realtime_close_timeout_seconds: float = 5.0
     realtime_mock_mode: bool = True
+    audio_sample_rate: int = 24000
+    audio_channels: int = 1
+    audio_sample_width: int = 2
+    audio_frame_duration_ms: int = 20
+    audio_buffer_frames: int = 50
+    audio_input_device: str | None = None
+    audio_output_device: str | None = None
+    audio_fake_mode: bool = True
 
 
 def load_config(env_file: str | Path | None = None) -> AtlasConfig:
@@ -65,6 +73,32 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
             _get_value("ATLAS_REALTIME_MOCK_MODE", file_values),
             default=True,
         ),
+        audio_sample_rate=_parse_int(
+            _get_value("ATLAS_AUDIO_SAMPLE_RATE", file_values),
+            default=24000,
+        ),
+        audio_channels=_parse_int(
+            _get_value("ATLAS_AUDIO_CHANNELS", file_values),
+            default=1,
+        ),
+        audio_sample_width=_parse_int(
+            _get_value("ATLAS_AUDIO_SAMPLE_WIDTH", file_values),
+            default=2,
+        ),
+        audio_frame_duration_ms=_parse_int(
+            _get_value("ATLAS_AUDIO_FRAME_DURATION_MS", file_values),
+            default=20,
+        ),
+        audio_buffer_frames=_parse_int(
+            _get_value("ATLAS_AUDIO_BUFFER_FRAMES", file_values),
+            default=50,
+        ),
+        audio_input_device=_get_value("ATLAS_AUDIO_INPUT_DEVICE", file_values) or None,
+        audio_output_device=_get_value("ATLAS_AUDIO_OUTPUT_DEVICE", file_values) or None,
+        audio_fake_mode=_parse_bool(
+            _get_value("ATLAS_AUDIO_FAKE_MODE", file_values),
+            default=True,
+        ),
     )
 
     if not config.openai_api_key:
@@ -104,4 +138,14 @@ def _parse_float(value: str | None, default: float) -> float:
         return float(value)
     except ValueError:
         logger.warning("invalid_float_config_value", extra={"value": value, "default": default})
+        return default
+
+
+def _parse_int(value: str | None, default: int) -> int:
+    if value is None or value == "":
+        return default
+    try:
+        return int(value)
+    except ValueError:
+        logger.warning("invalid_int_config_value", extra={"value": value, "default": default})
         return default

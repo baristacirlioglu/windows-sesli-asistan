@@ -12,6 +12,7 @@ class RealtimeEventType(StrEnum):
     RESPONSE_DONE = "response.done"
     RESPONSE_OUTPUT_ITEM_DONE = "response.output_item.done"
     RESPONSE_FUNCTION_CALL_ARGUMENTS_DONE = "response.function_call_arguments.done"
+    RESPONSE_OUTPUT_AUDIO_DELTA = "response.output_audio.delta"
     ERROR = "error"
     UNKNOWN = "unknown"
 

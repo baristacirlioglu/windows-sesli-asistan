@@ -11,3 +11,5 @@ class StatusModel:
     message: str = ""
     pending_confirmation_count: int = 0
     audit_enabled: bool = True
+    memory_enabled: bool = True
+    memory_path: str | None = None

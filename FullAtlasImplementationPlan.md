@@ -321,6 +321,8 @@ Tamamlanan ciktilar:
 
 ## Phase 7 - Memory ve Kisisellestirme
 
+Durum: Tamamlandi.
+
 Kapsam:
 
 - SQLite schema migration stratejisi ekle.
@@ -332,6 +334,39 @@ Kabul kriteri:
 
 - Memory yazma/okuma testleri var.
 - Kullanici silme istegi kalici store'da uygulanir.
+
+Tamamlanan ciktilar:
+
+- `SQLiteStore`, `schema_migrations` tablosu ve `PRAGMA user_version=1` ile
+  explicit/idempotent migration stratejisine tasindi.
+- Legacy `preferences(key, value)` ve `command_history(id, command, created_at)`
+  tablolari veri kaybetmeden Phase 7 kolonlarina migrate edilir.
+- Yeni store tablolari: `memory_settings`, genisletilmis `preferences`,
+  genisletilmis `command_history` ve `conversation_summaries`.
+- Config'e `ATLAS_MEMORY_ENABLED`, `ATLAS_MEMORY_PATH`,
+  `ATLAS_MEMORY_RECORD_COMMAND_HISTORY` ve
+  `ATLAS_MEMORY_RECORD_CONVERSATION_SUMMARIES` eklendi.
+- `AtlasMemory`, config enable + persisted store enable degerlerinden effective
+  memory status hesaplar; disable yazmalari durdurur ama mevcut store'u silmez.
+- Preference akisi allowlist ile sinirli tutuldu:
+  `preferred_language`, `response_style`, `user_name`, `timezone`,
+  `accessibility_notes`, `favorite_apps`, `favorite_websites`.
+- Stored preferences Realtime instructions icine guvenli personalization context'i
+  olarak eklenir; safety, audit, confirmation ve tool restriction davranislari
+  degismez.
+- Orchestrator, user text ve Realtime transcriptlerini command history'ye yazar;
+  session kapanisinda API kullanmadan deterministic conversation summary
+  kaydeder.
+- `memory.manage` tool'u status/view, set_preference, delete/clear, delete_all
+  ve enable/disable action'larini ekledi.
+- Memory view result'lari preview + length + truncated formatini kullanir.
+- Memory delete/clear/disable HIGH risk confirmation sinirindadir; set_preference
+  ve enable MEDIUM risk olarak loglanir.
+- `HeadlessMemoryUI`, Phase 8 tray/settings UI icin memory view,
+  enable/disable ve delete event state sozlesmesini tutar.
+- Deterministic fake tests SQLite migration, memory write/read/delete/disable,
+  ToolBridge confirmation, audit masking, personalized Realtime instructions ve
+  orchestrator persistence davranislarini dogrular.
 
 ## Phase 8 - Tray UI ve Ayarlar
 

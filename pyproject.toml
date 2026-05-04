@@ -21,6 +21,9 @@ dev = [
 wake-word = [
     "openwakeword>=0.6.0",
 ]
+speech = [
+    "vosk>=0.3.45",
+]
 
 [project.scripts]
 atlas-assistant = "atlas.app.main:main"

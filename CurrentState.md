@@ -35,6 +35,9 @@ validation, whitelist, safe path policy ve deterministic ToolResult davranislari
 ile derinlestirildi.
 Phase 6 ile HIGH risk confirmation lifecycle'i, headless/tray UI placeholder
 state'i, audit event formati ve hassas veri maskeleme katmani eklendi.
+Phase 7 ile SQLite migration'li memory store, allowlist'li preferences,
+command history, deterministic conversation summary kaydi ve memory
+view/delete/disable kontrolleri uygulama akisina baglandi.
 
 ## Mevcut Mimari
 
@@ -47,8 +50,9 @@ state'i, audit event formati ve hassas veri maskeleme katmani eklendi.
 - `atlas/tools`: BaseTool, ToolRegistry, tool schema ve ilk tool implementasyonlari.
 - `atlas/safety`: risk seviyeleri, safety policy, confirmation yonetimi, audit
   eventleri ve masking.
-- `atlas/memory`: SQLite tabanli hafiza, tercih ve komut gecmisi skeletonlari.
-- `atlas/ui`: tray, status ve confirmation placeholder modulleri.
+- `atlas/memory`: SQLite migration'li hafiza, tercih, komut gecmisi,
+  conversation summary ve personalization servisleri.
+- `atlas/ui`: tray, status, confirmation ve memory placeholder modulleri.
 - `atlas/tests`: pytest testleri.
 
 ## Tamamlanan Isler
@@ -170,6 +174,43 @@ state'i, audit event formati ve hassas veri maskeleme katmani eklendi.
     `draft_url_contains_message=false` stratejisi kullanir.
   - Audit ve confirmation testleri fake sink, fake clock/id ve fake tool ile
     gercek API, cihaz veya desktop automation gerektirmeden calisir.
+- Phase 7 memory ve kisisellestirme tamamlandi:
+  - `SQLiteStore`, `schema_migrations` tablosu ve `PRAGMA user_version=1`
+    kullanan idempotent migration stratejisine tasindi.
+  - Legacy `preferences(key, value)` ve `command_history(id, command,
+    created_at)` tablolarina eksik kolonlari veri kaybetmeden ekleyen migration
+    davranisi eklendi.
+  - Yeni memory tablolari: `memory_settings`, genisletilmis `preferences`,
+    genisletilmis `command_history` ve `conversation_summaries`.
+  - `AtlasMemory`, config enable ve store enable durumunu birlikte degerlendiren
+    effective memory status siniri olarak eklendi.
+  - Config'e `ATLAS_MEMORY_ENABLED`, `ATLAS_MEMORY_PATH`,
+    `ATLAS_MEMORY_RECORD_COMMAND_HISTORY` ve
+    `ATLAS_MEMORY_RECORD_CONVERSATION_SUMMARIES` eklendi.
+  - Preference yazimi allowlist ile sinirlandi:
+    `preferred_language`, `response_style`, `user_name`, `timezone`,
+    `accessibility_notes`, `favorite_apps`, `favorite_websites`.
+  - Preference degerleri Realtime instructions icine sadece guvenli
+    kisisellestirme context'i olarak eklenir; safety, audit, confirmation veya
+    tool restriction davranisini gevsetmez.
+  - Secret benzeri preference key/value'lari reddedilir; command ve summary
+    metinleri `sanitize_text` ile store'a yazilir.
+  - Orchestrator user text ve Realtime transcript kayitlarini command history'ye
+    yazar; session kapanirken API kullanmadan deterministic conversation summary
+    kaydeder.
+  - `memory.manage` tool'u status/view, allowlist'li preference yazma,
+    preference/history/summary delete-clear, delete_all ve enable/disable
+    action'larini ekledi.
+  - Memory view result'lari full free-text yerine preview + length + truncated
+    formatini kullanir.
+  - Memory delete/clear/disable HIGH risk oldugu icin ToolBridge confirmation
+    onayi olmadan store'u degistirmez; set_preference ve enable MEDIUM risk
+    olarak loglanir.
+  - `HeadlessMemoryUI`, Phase 8 tray/settings UI icin memory view,
+    enable/disable ve delete event state sozlesmesini ekledi.
+  - Phase 7 tests migration, write/read/delete/disable, audit masking,
+    personalized instructions ve orchestrator persistence davranislarini fake
+    transport/audio/SQLite ile dogrular.
 - Audio config degerleri `.env.example` ve `AtlasConfig` icine eklendi:
   sample rate, channel count, sample width, frame duration, buffer frames,
   input/output device ve fake mode.
@@ -179,10 +220,11 @@ state'i, audit event formati ve hassas veri maskeleme katmani eklendi.
   uretimi ile hazirlandi.
 - Mevcut tool'lar: `app.launch`, `browser.open_url`, `youtube.search`,
   `filesystem.open_folder`, `whatsapp.message`, `powershell.disabled`,
-  `screen.placeholder`.
+  `screen.placeholder`, `memory.manage`.
 - Safety modeli `LOW`, `MEDIUM`, `HIGH` risk seviyeleri uzerinden calisiyor.
 - HIGH risk islemler pending confirmation UI/manager onayi olmadan calismiyor.
-- Memory tarafinda SQLite store, preferences ve command history skeletonlari var.
+- Memory tarafinda SQLite store, preferences, command history ve conversation
+  summary uygulama akisina baglandi.
 - UI tarafinda tray/status ve headless confirmation placeholderlari var.
 - Testler tool registry, risk policy, app launcher, browser, wake word ve
   Realtime fake transport/client/event/tool-call davranislarini kapsiyor.
@@ -198,11 +240,12 @@ state'i, audit event formati ve hassas veri maskeleme katmani eklendi.
 - Offline wake word adapter siniri var, ancak repo'ya gomulu `Hey Atlas` model
   dosyasi yok; gercek kullanim icin custom ONNX model path gerekir.
 - Gercek Windows tray/window UI henuz yoktur; Phase 6 headless/tray placeholder
-  confirmation state sozlesmesini ekledi.
+  confirmation state sozlesmesini, Phase 7 headless memory UI state sozlesmesini
+  ekledi.
 - Tool'larin tehlikeli bolumleri guvenlik nedeniyle disabled durumda:
   WhatsApp send, PowerShell execution ve screen control gercek calismaz.
-- Memory katmani kalici kullanici tercihleri ve konusma ozetleri icin henuz
-  uygulama akisina bagli degil.
+- Memory store uygulama akisina baglandi; gercek tray/settings UI ile
+  kullaniciya gorsel ayar ve privacy ekranlari Phase 8'e kaldi.
 - Paketleme, Windows startup ve installer akislarina henuz gecilmedi.
 
 ## Dogrulama Komutlari
@@ -215,6 +258,30 @@ python -m atlas.app.main --mock-trigger
 ```
 
 ## Son Degisen Dosyalar
+
+Phase 7 kapsaminda degisen ana dosyalar:
+
+- `atlas/memory/sqlite_store.py`
+- `atlas/memory/service.py`
+- `atlas/memory/preferences.py`
+- `atlas/memory/command_history.py`
+- `atlas/memory/conversation_summary.py`
+- `atlas/memory/personalization.py`
+- `atlas/tools/memory.py`
+- `atlas/app/config.py`
+- `atlas/app/main.py`
+- `atlas/app/orchestration.py`
+- `atlas/realtime/client.py`
+- `atlas/ui/memory.py`
+- `atlas/ui/tray.py`
+- `atlas/ui/status.py`
+- `atlas/tests/test_phase7_memory.py`
+- `atlas/tests/test_config_model.py`
+- `.env.example`
+- `README.md`
+- `CurrentState.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
 
 Phase 6 kapsaminda degisen ana dosyalar:
 
@@ -286,15 +353,15 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-04 tarihinde Phase 6 sonunda:
+2026-05-04 tarihinde Phase 7 sonunda:
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest` basarili oldu; 78 test gecti.
+- `python -m pytest` basarili oldu; 84 test gecti.
 - `python -m atlas.app.main --mock-trigger` mock wake word -> fake Realtime
   session -> fake audio pipeline bootstrap akisini calistirdi.
 
 ## Kesin Sonraki Asama
 
-Bir sonraki uygulama asamasi `FullAtlasImplementationPlan.md` icindeki Phase 7:
-memory ve kisisellestirme.
+Bir sonraki uygulama asamasi `FullAtlasImplementationPlan.md` icindeki Phase 8:
+tray UI ve ayarlar.

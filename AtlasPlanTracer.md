@@ -7,12 +7,14 @@ Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 
 ## Mevcut Asama
 
-Phase 6 tamamlandi ve dogrulandi. Proje artik OpenAI Realtime WebSocket adapter
+Phase 7 tamamlandi ve dogrulandi. Proje artik OpenAI Realtime WebSocket adapter
 mimarisine, fake-first ses giris/cikis pipeline'ina, opsiyonel offline wake word
 provider sinirina, conversation orchestration katmanina ve derinlestirilmis
 guvenli tool implementasyon sinirlarina ek olarak deterministic confirmation
-lifecycle, audit event formati ve hassas veri maskeleme katmanina sahip;
-default davranis hala mock/dev guvenli moddur.
+lifecycle, audit event formati, hassas veri maskeleme katmani, SQLite
+migration'li memory store, preferences, command history, deterministic
+conversation summary ve memory privacy kontrollerine sahip; default davranis
+hala mock/dev guvenli moddur.
 
 ## Son Yapilanlar
 
@@ -117,17 +119,70 @@ default davranis hala mock/dev guvenli moddur.
   degerleri eklendi.
 - Phase 6 fake tests audit masking, confirmation UI state, approve/cancel/
   timeout ve masked Realtime result eventlerini kapsar.
+- Phase 7'de `SQLiteStore`, `schema_migrations` tablosu ve
+  `PRAGMA user_version=1` ile idempotent migration stratejisine tasindi.
+- Legacy `preferences(key, value)` ve `command_history(id, command, created_at)`
+  tablolari veri kaybetmeden genisletilmis Phase 7 schema'sina migrate edilir.
+- Yeni memory tablolari: `memory_settings`, genisletilmis `preferences`,
+  genisletilmis `command_history` ve `conversation_summaries`.
+- `AtlasMemory`, config enable ve persisted store enable durumlarini birlikte
+  degerlendiren effective memory status servisidir.
+- Config'e `ATLAS_MEMORY_ENABLED`, `ATLAS_MEMORY_PATH`,
+  `ATLAS_MEMORY_RECORD_COMMAND_HISTORY` ve
+  `ATLAS_MEMORY_RECORD_CONVERSATION_SUMMARIES` eklendi.
+- Preference yazimi allowlist ile sinirlandi:
+  `preferred_language`, `response_style`, `user_name`, `timezone`,
+  `accessibility_notes`, `favorite_apps`, `favorite_websites`.
+- Stored preferences Realtime instructions icine yalnizca guvenli
+  personalization context'i olarak eklenir; safety, confirmation, audit veya
+  tool restriction davranislari gevsemez.
+- Orchestrator user text ve Realtime transcriptlerini command history'ye yazar;
+  session kapanisinda API kullanmadan deterministic conversation summary
+  olusturur.
+- `memory.manage` tool'u status/view, set_preference, delete/clear/delete_all ve
+  enable/disable action'larini ekledi.
+- Memory view result'lari full free-text yerine preview + length + truncated
+  formatini kullanir.
+- Memory delete/clear/disable HIGH risk confirmation sinirindadir; set_preference
+  ve enable MEDIUM risk olarak loglanir.
+- `HeadlessMemoryUI`, Phase 8 tray/settings UI icin memory view,
+  enable/disable ve delete event state sozlesmesini tutar.
+- Phase 7 fake tests SQLite migration, memory write/read/delete/disable,
+  ToolBridge confirmation, audit masking, personalized Realtime instructions ve
+  orchestrator persistence davranislarini kapsar.
 
 ## Aktif Durum
 
-Phase 6 dogrulamasi tamamlandi.
+Phase 7 dogrulamasi tamamlandi.
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili.
-- `python -m pytest` basarili; 78 test gecti.
+- `python -m pytest` basarili; 84 test gecti.
 - `python -m atlas.app.main --mock-trigger` basarili.
 
 Degisen ana dosyalar:
+
+- `atlas/memory/sqlite_store.py`
+- `atlas/memory/service.py`
+- `atlas/memory/preferences.py`
+- `atlas/memory/command_history.py`
+- `atlas/memory/conversation_summary.py`
+- `atlas/memory/personalization.py`
+- `atlas/tools/memory.py`
+- `atlas/ui/memory.py`
+- `atlas/app/orchestration.py`
+- `atlas/realtime/client.py`
+- `atlas/app/config.py`
+- `atlas/app/main.py`
+- `atlas/tests/test_phase7_memory.py`
+- `atlas/tests/test_config_model.py`
+- `.env.example`
+- `README.md`
+- `CurrentState.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+
+Onceki Phase 6 ana dosyalari:
 
 - `atlas/safety/audit.py`
 - `atlas/safety/masking.py`
@@ -154,16 +209,17 @@ Degisen ana dosyalar:
 
 ## Kesin Sonraki Asama
 
-Phase 7: Memory ve kisisellestirme.
+Phase 8: Tray UI ve ayarlar.
 
 Siradaki net adimlar:
 
-1. SQLite schema migration stratejisini tanimla.
-2. Preferences akisini config ve assistant davranisina bagla.
-3. Command history ve conversation summary kaydini genislet.
-4. Kullaniciya hafizayi gosterme, silme ve devre disi birakma kontrollerini
-   planla.
-5. Memory testlerini gercek API, cihaz veya desktop automation gerektirmeden
+1. Windows tray icon, lifecycle status indicator ve quick actions ekle.
+2. Wake word listening, active session, sleeping ve error durumlarini UI state
+   modeliyle senkron tut.
+3. Settings UI icinde model, provider, devices, memory ve confirmation policy
+   ayarlarini bagla.
+4. Log ve diagnostic export sinirini tasarla.
+5. UI testlerini gercek API, cihaz veya desktop automation gerektirmeden
    deterministic fake akista tut.
 
 ## Karar Kaydi
@@ -222,6 +278,22 @@ Siradaki net adimlar:
   preview + length + truncated, URL query content/secret parametreleri masked.
 - WhatsApp draft stratejisi: mesajli URL result icinde tutulmaz; gercek send
   onaydan sonra bile disabled kalir.
+- Memory schema stratejisi: `schema_migrations` + `PRAGMA user_version`; Phase 7
+  schema version `1`.
+- Memory default path: `ATLAS_MEMORY_PATH=atlas_memory.sqlite3`; SQLite dosyalari
+  `.gitignore` ile takip disi.
+- Memory effective enable: config enable ve persisted store enable birlikte true
+  olmali; disable mevcut store'u silmez, sadece yeni yazmalari durdurur.
+- Preference allowlist: `preferred_language`, `response_style`, `user_name`,
+  `timezone`, `accessibility_notes`, `favorite_apps`, `favorite_websites`.
+- Preferences, Realtime instructions icinde guvenli personalization context'i
+  olarak kullanilir; safety/audit/confirmation/tool policy degistirmez.
+- Memory delete/clear/disable: HIGH risk confirmation sinirinda.
+- Memory set_preference ve enable: MEDIUM risk, audit/log kapsaminda.
+- Command history ve summary: secret pattern'leri sanitize edilerek SQLite'a
+  yazilir; view result'lari preview + length + truncated formatindadir.
+- Conversation summary: API/model kullanmadan deterministic sayaclar ve son
+  user/assistant preview'lari ile uretilir.
 
 ## Yeni Sohbet Baslangic Checklist'i
 
@@ -230,8 +302,9 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 7 memory ve kisisellestirme'ye basla.
+6. Aktif sonraki is olarak Phase 8 tray UI ve ayarlar'a basla.
 
 ## Acik Sorular
 
-- Phase 7 memory icin ilk kalici kullanici tercihleri hangileri olacak?
+- Phase 8 settings UI icinde memory privacy kontrolleri hangi ilk ekranda
+  gorunmeli?

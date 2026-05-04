@@ -11,8 +11,10 @@ from atlas.audio.wake_word import (
     FallbackWakeWordProvider,
     MockWakeWordProvider,
     OptionalOpenWakeWordProvider,
+    VoskWakeWordProvider,
     WakeWordEvent,
     WakeWordListener,
+    WindowsSpeechWakeWordProvider,
     create_wake_word_provider,
 )
 
@@ -90,6 +92,29 @@ class FailingWakeWordProvider:
 
     def listen(self, callback) -> None:
         self.callback = callback
+
+
+class FakeVoskRecognizer:
+    def __init__(self, partial_result: str) -> None:
+        self.partial_result = partial_result
+        self.seen_audio: list[bytes] = []
+        self.reset_count = 0
+
+    def AcceptWaveform(self, data: bytes) -> bool:
+        self.seen_audio.append(data)
+        return False
+
+    def PartialResult(self) -> str:
+        return self.partial_result
+
+    def Result(self) -> str:
+        return self.partial_result
+
+    def SetWords(self, enabled: bool) -> None:
+        self.words_enabled = enabled
+
+    def Reset(self) -> None:
+        self.reset_count += 1
 
 
 def create_fake_openwakeword_provider(
@@ -261,6 +286,32 @@ def test_openwakeword_provider_processes_fake_microphone_frames(tmp_path: Path) 
     assert len(models[0].seen_samples) == 2
 
 
+def test_vosk_provider_processes_fake_microphone_phrase(tmp_path: Path) -> None:
+    model_path = tmp_path / "vosk-model"
+    model_path.mkdir()
+    microphone = FakeMicrophoneInput([make_openwakeword_frame()])
+    recognizer = FakeVoskRecognizer('{"partial": "hey atlas"}')
+    provider = VoskWakeWordProvider(
+        "hey atlas",
+        model_path=model_path,
+        microphone=microphone,
+        model_factory=lambda path: {"path": path},
+        recognizer_factory=lambda model, sample_rate, grammar: recognizer,
+        auto_listen=False,
+    )
+    events: list[WakeWordEvent] = []
+    provider.listen(events.append)
+
+    provider.start()
+    processed = provider.process_pending_frames()
+
+    assert processed == 1
+    assert len(events) == 1
+    assert events[0].phrase == "hey atlas"
+    assert events[0].provider == "vosk"
+    assert recognizer.reset_count == 1
+
+
 def test_openwakeword_provider_event_flows_through_listener_lifecycle(tmp_path: Path) -> None:
     model_path = tmp_path / "hey_atlas.onnx"
     model_path.write_bytes(b"fake model")
@@ -334,6 +385,24 @@ def test_openwakeword_factory_falls_back_to_mock_when_model_file_is_missing(
         "openwakeword",
         "hey atlas",
         model_path=tmp_path / "missing.onnx",
+        allow_mock_fallback=True,
+    )
+
+    assert isinstance(provider, MockWakeWordProvider)
+
+
+def test_windows_speech_factory_uses_real_voice_provider_boundary() -> None:
+    provider = create_wake_word_provider("windows_speech", "hey atlas")
+
+    assert isinstance(provider, WindowsSpeechWakeWordProvider)
+    assert provider.provider_name == "windows_speech"
+
+
+def test_vosk_factory_falls_back_to_mock_when_model_path_is_missing() -> None:
+    provider = create_wake_word_provider(
+        "vosk",
+        "hey atlas",
+        model_path=None,
         allow_mock_fallback=True,
     )
 

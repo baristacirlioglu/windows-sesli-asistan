@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import logging
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any, Protocol
 from urllib.parse import urlencode
 
@@ -192,11 +192,13 @@ class RealtimeClient:
         registry: ToolRegistry | None = None,
         tool_bridge: ToolBridge | None = None,
         transport: RealtimeTransport | None = None,
+        instructions_provider: Callable[[], str] | None = None,
     ) -> None:
         self.config = config
         self.registry = registry or ToolRegistry()
         self.tool_bridge = tool_bridge
         self.transport = transport
+        self.instructions_provider = instructions_provider or (lambda: REALTIME_SYSTEM_INSTRUCTIONS)
         self.session: RealtimeSession | None = None
         self.sent_events: list[dict[str, Any]] = []
 
@@ -230,9 +232,11 @@ class RealtimeClient:
         self._require_connected_transport()
         tools = self.registry.realtime_schemas()
         event = build_session_update_event(
-            instructions=REALTIME_SYSTEM_INSTRUCTIONS,
+            model=self.config.model,
+            instructions=self.instructions_provider(),
             tools=tools,
-            output_modalities=["text"],
+            output_modalities=["audio"],
+            audio_sample_rate=self.config.audio_sample_rate,
         )
         self._send_event(event)
         if self.session:

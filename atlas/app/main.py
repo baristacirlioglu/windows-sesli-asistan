@@ -7,7 +7,10 @@ from collections.abc import Sequence
 from atlas.app.config import load_config
 from atlas.app.lifecycle import AtlasLifecycle
 from atlas.app.logging_config import setup_logging
-from atlas.audio.wake_word import MockWakeWordProvider, WakeWordListener, create_wake_word_provider
+from atlas.audio.wake_word import (
+    WakeWordListener,
+    create_wake_word_provider_from_config,
+)
 from atlas.realtime.client import RealtimeClient
 from atlas.realtime.tool_bridge import ToolBridge
 from atlas.safety.confirmation import ConfirmationManager
@@ -62,7 +65,7 @@ def build_realtime_client(
 
 def build_wake_word_listener(lifecycle: AtlasLifecycle) -> WakeWordListener:
     config = load_config()
-    provider = create_wake_word_provider(config.wake_word_provider, config.wake_word)
+    provider = create_wake_word_provider_from_config(config)
     return WakeWordListener(config=config, provider=provider, lifecycle=lifecycle)
 
 
@@ -72,7 +75,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     setup_logging(config.log_level)
 
     lifecycle = AtlasLifecycle()
-    provider = create_wake_word_provider(config.wake_word_provider, config.wake_word)
+    provider = create_wake_word_provider_from_config(config)
     wake_word_listener = WakeWordListener(config=config, provider=provider, lifecycle=lifecycle)
     wake_word_listener.start()
 
@@ -96,11 +99,16 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def run_mock_wake_word_demo(provider: object, lifecycle: AtlasLifecycle) -> None:
-    if not isinstance(provider, MockWakeWordProvider):
-        logger.warning("mock_wake_word_demo_skipped_non_mock_provider")
+    trigger = getattr(provider, "trigger", None)
+    if not callable(trigger):
+        logger.warning("mock_wake_word_demo_skipped_non_triggerable_provider")
         return
 
-    provider.trigger()
+    event = trigger()
+    if event is None:
+        logger.warning("mock_wake_word_demo_skipped_provider_did_not_emit")
+        return
+
     logger.info("mock_wake_word_demo_completed", extra={"state": lifecycle.state})
 
 

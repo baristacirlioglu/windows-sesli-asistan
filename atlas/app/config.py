@@ -18,6 +18,9 @@ class AtlasConfig:
     wake_word_confidence_threshold: float
     log_level: str
     confirm_high_risk: bool
+    wake_word_model_path: str | None = None
+    wake_word_inference_framework: str = "onnx"
+    wake_word_allow_mock_fallback: bool = True
     realtime_enabled: bool = False
     realtime_url: str = "wss://api.openai.com/v1/realtime"
     realtime_connect_timeout_seconds: float = 10.0
@@ -49,6 +52,14 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
         wake_word_confidence_threshold=_parse_float(
             _get_value("ATLAS_WAKE_WORD_CONFIDENCE_THRESHOLD", file_values),
             default=0.5,
+        ),
+        wake_word_model_path=_get_value("ATLAS_WAKE_WORD_MODEL_PATH", file_values) or None,
+        wake_word_inference_framework=(
+            _get_value("ATLAS_WAKE_WORD_INFERENCE_FRAMEWORK", file_values) or "onnx"
+        ).casefold(),
+        wake_word_allow_mock_fallback=_parse_bool(
+            _get_value("ATLAS_WAKE_WORD_ALLOW_MOCK_FALLBACK", file_values),
+            default=True,
         ),
         log_level=(_get_value("ATLAS_LOG_LEVEL", file_values) or "INFO").upper(),
         confirm_high_risk=_parse_bool(

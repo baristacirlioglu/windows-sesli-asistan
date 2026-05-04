@@ -134,7 +134,7 @@ Tamamlanan ciktilar:
 
 ## Phase 3 - Gercek Wake Word Provider
 
-Durum: Siradaki kesin asama.
+Durum: Tamamlandi.
 
 Kapsam:
 
@@ -149,6 +149,31 @@ Kabul kriteri:
 - Mock provider testleri korunur.
 - Gercek provider yoksa mock fallback calisir.
 - `Hey Atlas` algilandiginda lifecycle `active` state'e gecer.
+
+Tamamlanan ciktilar:
+
+- Offline provider karari `openWakeWord` olarak verildi.
+- openWakeWord default dependency yapilmadi; `wake-word` optional dependency
+  grubu icine alindi.
+- Windows uyumlulugu icin varsayilan inference framework `onnx` olarak
+  belirlendi.
+- `OptionalOpenWakeWordProvider`, lazy import yapan gercek adapter sinirina
+  donusturuldu.
+- Gercek provider, custom model path gerektirir; `Hey Atlas` modeli repo'ya
+  gomulmez ve testte indirilmez.
+- Adapter 16 kHz mono 16-bit PCM fake/real microphone frame'lerini
+  `Model.predict(...)` sinirina verir.
+- `FallbackWakeWordProvider`, paket/model/cihaz baslatma hatasinda mock provider
+  fallback'ini korur.
+- Config'e `ATLAS_WAKE_WORD_MODEL_PATH`,
+  `ATLAS_WAKE_WORD_INFERENCE_FRAMEWORK` ve
+  `ATLAS_WAKE_WORD_ALLOW_MOCK_FALLBACK` eklendi.
+- Mevcut `ATLAS_WAKE_WORD`, `ATLAS_WAKE_WORD_PROVIDER`,
+  `ATLAS_WAKE_WORD_CONFIDENCE_THRESHOLD` ve cooldown davranisi korundu.
+- Fake microphone ve fake model factory ile deterministic wake word testleri
+  eklendi.
+- Gercek mikrofon, gercek model dosyasi ve gercek audio cihazi testlerde
+  gerekmez.
 
 ## Phase 4 - Conversation Orchestration
 

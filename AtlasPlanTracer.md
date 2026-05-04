@@ -7,9 +7,10 @@ Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 
 ## Mevcut Asama
 
-Phase 2 tamamlandi ve dogrulandi. Proje artik OpenAI Realtime WebSocket adapter
-mimarisine ek olarak fake-first ses giris/cikis pipeline'ina sahip; default
-davranis hala mock/dev guvenli moddur.
+Phase 3 tamamlandi ve dogrulandi. Proje artik OpenAI Realtime WebSocket adapter
+mimarisine ve fake-first ses giris/cikis pipeline'ina ek olarak opsiyonel
+offline wake word provider sinirina sahip; default davranis hala mock/dev
+guvenli moddur.
 
 ## Son Yapilanlar
 
@@ -44,49 +45,55 @@ davranis hala mock/dev guvenli moddur.
 - Gercek Windows audio dependency karari `sounddevice` oldu ve
   `pyproject.toml` icine eklendi.
 - README Phase 2 audio mimarisi ve sonraki Phase 3 bilgisiyle guncellendi.
+- Phase 3'te offline wake word provider karari `openWakeWord` oldu.
+- `openwakeword>=0.6.0`, `wake-word` optional dependency grubuna eklendi;
+  default kurulumda zorunlu degil.
+- `OptionalOpenWakeWordProvider`, lazy import yapan, custom model path ile
+  openWakeWord `Model.predict(...)` sinirina 16 kHz mono 16-bit PCM frame
+  veren adaptere donusturuldu.
+- `FallbackWakeWordProvider`, paket/model/cihaz baslatma hatasinda mock
+  provider'a duser.
+- Config'e `ATLAS_WAKE_WORD_MODEL_PATH`,
+  `ATLAS_WAKE_WORD_INFERENCE_FRAMEWORK` ve
+  `ATLAS_WAKE_WORD_ALLOW_MOCK_FALLBACK` eklendi.
+- Fake microphone ve fake model factory ile deterministic wake word testleri
+  eklendi; gercek mikrofon, gercek model veya gercek audio cihazi gerekmez.
 
 ## Aktif Durum
 
-Phase 2 dogrulamasi tamamlandi.
+Phase 3 dogrulamasi tamamlandi.
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili.
-- `python -m pytest` basarili; 45 test gecti.
+- `python -m pytest` basarili; 52 test gecti.
 - `python -m atlas.app.main --mock-trigger` basarili.
 
 Degisen ana dosyalar:
 
-- `atlas/audio/microphone.py`
-- `atlas/audio/speaker.py`
-- `atlas/audio/pipeline.py`
+- `atlas/audio/wake_word.py`
 - `atlas/app/config.py`
-- `atlas/realtime/client.py`
-- `atlas/realtime/events.py`
 - `.env.example`
 - `pyproject.toml`
 - `README.md`
 - `CurrentState.md`
 - `FullAtlasImplementationPlan.md`
 - `AtlasPlanTracer.md`
-- `atlas/tests/test_audio_microphone.py`
-- `atlas/tests/test_audio_speaker.py`
-- `atlas/tests/test_audio_pipeline.py`
-- `atlas/tests/test_config_audio.py`
-- `atlas/tests/test_app_main.py`
+- `atlas/tests/test_wake_word.py`
+- `atlas/tests/test_config_wake_word.py`
 
 ## Kesin Sonraki Asama
 
-Phase 3: Gercek offline wake word provider entegrasyonu implemente edilecek.
+Phase 4: Conversation orchestration implemente edilecek.
 
 Siradaki net adimlar:
 
-1. Offline wake word provider secimini netlestir.
-2. `OptionalOpenWakeWordProvider` skeletonunu gercek inference pipeline'ina
-   bagla.
-3. `Hey Atlas` modeli veya phrase tabanli stratejiyi belirle.
-4. Confidence threshold, cooldown ve phrase normalization davranisini koru.
-5. Mock provider fallback'ini cihazsiz ve modelsiz testlerde koru.
-6. Wake word algilama ile lifecycle `active` state gecisini genislet.
+1. Wake word -> Realtime session baslatma akislarini orchestration katmaninda
+   birlestir.
+2. User audio/text, assistant audio/text ve tool result eventlerini tek akista
+   koordine et.
+3. `uyku moduna gec` komutunda session'i kapatip wake word dinlemeye don.
+4. `kendini kapat` komutunda uygulamayi temiz kapat.
+5. Error/retry stratejisini lifecycle state'leriyle uyumlu hale getir.
 
 ## Karar Kaydi
 
@@ -98,6 +105,13 @@ Siradaki net adimlar:
 - Realtime test transport: `FakeRealtimeTransport`, gercek network kullanmaz.
 - Windows audio adapter: `sounddevice`, lazy import ile fake adapterlerin
   arkasinda opsiyonel gercek cihaz entegrasyonu olarak tutulur.
+- Wake word provider: `openWakeWord`, lazy import ve optional dependency olarak
+  tutulur.
+- Wake word inference framework: Windows uyumlulugu icin varsayilan `onnx`.
+- `Hey Atlas` gercek modda custom model path ister; repo model dosyasi
+  barindirmaz.
+- Wake word fallback: Paket, model veya cihaz/audio baslatma sorunu varsa ve
+  `ATLAS_WAKE_WORD_ALLOW_MOCK_FALLBACK=true` ise mock provider kullanilir.
 - Realtime audio input event'i: `input_audio_buffer.append` ve Base64 encoded
   audio bytes.
 - Realtime audio output event'i: guncel GA adi `response.output_audio.delta`;
@@ -112,10 +126,8 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 3 gercek offline wake word provider
-   entegrasyonuna basla.
+6. Aktif sonraki is olarak Phase 4 conversation orchestration'a basla.
 
 ## Acik Sorular
 
-- Gercek wake word icin openWakeWord mu, farkli offline provider mi kullanilacak?
 - Confirmation UI once tray uzerinden mi, ayrik pencere uzerinden mi gelecek?

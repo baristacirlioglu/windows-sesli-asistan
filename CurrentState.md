@@ -21,18 +21,17 @@ Atlas, Windows uzerinde calisacak, sesle uyanan, OpenAI Realtime oturumu ile
 konusan, yerel bilgisayar islemlerini guvenli tool sinirlari icinde yapan bir
 masaustu asistani olarak tasarlaniyor.
 
-Mevcut kod tabani bilerek gercek Realtime API baglantisi, gercek mikrofon
-pipeline'i, gercek wake word modeli, WhatsApp gonderimi, PowerShell calistirma
-ve ekran kontrolu yapmaz. Su anki hedef temiz, test edilebilir ve guvenli
-adapter sinirlari olan mimari iskeleti koruyarak bu parcalari asama asama
-doldurmaktir.
+Mevcut kod tabani varsayilan olarak gercek Realtime API baglantisi, gercek
+mikrofon pipeline'i, gercek wake word modeli, WhatsApp gonderimi, PowerShell
+calistirma ve ekran kontrolu yapmaz. Phase 1 ile Realtime WebSocket adapter'i
+eklendi, ancak default akis mock/dev guvenli modda kalir.
 
 ## Mevcut Mimari
 
 - `atlas/app`: config yukleme, logging, uygulama lifecycle'i ve bootstrap.
 - `atlas/audio`: wake word katmani, mikrofon ve hoparlor adapter arayuzleri.
-- `atlas/realtime`: Realtime client/session/event/instructions/tool bridge
-  skeletonlari.
+- `atlas/realtime`: Realtime WebSocket/fake transport, client/session/event,
+  instructions ve tool bridge katmani.
 - `atlas/tools`: BaseTool, ToolRegistry, tool schema ve ilk tool implementasyonlari.
 - `atlas/safety`: risk seviyeleri, safety policy ve confirmation yonetimi.
 - `atlas/memory`: SQLite tabanli hafiza, tercih ve komut gecmisi skeletonlari.
@@ -58,8 +57,14 @@ doldurmaktir.
   kontrollerini yapiyor.
 - Mock provider mikrofon gerektirmeden test ve lokal deneme sagliyor.
 - Realtime tarafinda `RealtimeClient`, `RealtimeSession`, `RealtimeEvent`,
-  `REALTIME_SYSTEM_INSTRUCTIONS` ve `ToolBridge` skeletonlari mevcut.
+  `REALTIME_SYSTEM_INSTRUCTIONS` ve `ToolBridge` mevcut.
 - Realtime system instructions Atlas kimligiyle guncellendi.
+- Realtime Phase 1 tamamlandi: sync WebSocket transport adapter, fake transport,
+  session update, instructions/tools gonderimi, event normalizer, tool-call
+  bridge entegrasyonu ve graceful close akislari eklendi.
+- WebSocket dependency karari `websocket-client` olarak verildi.
+- API key yoksa Realtime fake/mock transport modunda kalir ve crash etmez.
+- `--connect-realtime` CLI flag'i gercek Realtime bootstrap denemesi icin eklendi.
 - Tool sistemi `BaseTool`, `ToolRegistry`, `ToolResult` ve Realtime schema
   uretimi ile hazirlandi.
 - Mevcut tool'lar: `app.launch`, `browser.open_url`, `youtube.search`,
@@ -69,13 +74,14 @@ doldurmaktir.
 - HIGH risk islemler confirmation olmadan calismiyor.
 - Memory tarafinda SQLite store, preferences ve command history skeletonlari var.
 - UI tarafinda tray/status placeholderlari var.
-- Testler tool registry, risk policy, app launcher, browser ve wake word
-  davranislarini kapsiyor.
+- Testler tool registry, risk policy, app launcher, browser, wake word ve
+  Realtime fake transport/client/event/tool-call davranislarini kapsiyor.
 - Paket klasoru ve butun importlar eski paket adindan `atlas` adina tasindi.
 
 ## Bilinen Eksikler
 
-- Gercek OpenAI Realtime WebSocket baglantisi henuz yok.
+- Gercek OpenAI Realtime WebSocket adapter'i var; default dev modda gercek
+  network'e baglanmaz.
 - Gercek mikrofon input pipeline'i henuz yok.
 - Gercek speaker/audio output pipeline'i henuz yok.
 - Offline `Hey Atlas` wake word modeli henuz entegre degil.
@@ -98,17 +104,17 @@ python -m atlas.app.main --mock-trigger
 
 2026-05-04 tarihinde:
 
-- `python -m ruff format .` calisti; 43 dosya degismeden kaldi.
+- `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest` basarili oldu; 17 test gecti.
+- `python -m pytest` basarili oldu; 33 test gecti.
 - `python -m atlas.app.main --mock-trigger` mock wake word akisini calistirdi.
 - Eski isim taramasi bos dondu.
 
 ## Kesin Sonraki Asama
 
-Bir sonraki uygulama asamasi `FullAtlasImplementationPlan.md` icindeki Phase 1:
-gercek OpenAI Realtime client connection adapter'ini eklemek.
+Bir sonraki uygulama asamasi `FullAtlasImplementationPlan.md` icindeki Phase 2:
+ses giris/cikis pipeline'ini eklemek.
 
-Phase 1'e baslarken resmi ve guncel OpenAI Realtime dokumantasyonu kontrol
-edilmeli, sonra `atlas/realtime/client.py`, `atlas/realtime/session.py`,
-`atlas/app/main.py` ve ilgili testler bu baglanti akisina gore guncellenmelidir.
+Phase 2'ye baslarken Windows mikrofon capture, speaker output, fake audio
+adapterleri, Realtime audio frame gonderimi ve gelen audio playback davranisi
+tasarlanmalidir.

@@ -7,7 +7,8 @@ Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 
 ## Mevcut Asama
 
-Phase 0 tamamlandi ve dogrulandi. Proje artik Atlas ismiyle devam ediyor.
+Phase 1 tamamlandi ve dogrulandi. Proje artik OpenAI Realtime WebSocket adapter
+mimarisine sahip; default davranis hala mock/dev guvenli moddur.
 
 ## Son Yapilanlar
 
@@ -21,30 +22,36 @@ Phase 0 tamamlandi ve dogrulandi. Proje artik Atlas ismiyle devam ediyor.
 - CLI entrypoint `atlas-assistant` olarak degistirildi.
 - Proje takip dosyalari olusturuldu:
   `CurrentState.md`, `FullAtlasImplementationPlan.md`, `AtlasPlanTracer.md`.
+- Phase 1'de `RealtimeTransport`, `WebSocketRealtimeTransport`,
+  `FakeRealtimeTransport` ve `RealtimeClient` eklendi.
+- `session.update` instructions ve tool schema gonderimi yapiliyor.
+- Realtime event normalizer ve tool-call -> `ToolBridge` -> tool result event
+  akisi eklendi.
+- `websocket-client` dependency'si secildi.
+- `--connect-realtime` flag'i eklendi.
 
 ## Aktif Durum
 
-Phase 0 dogrulamasi tamamlandi.
+Phase 1 dogrulamasi tamamlandi.
 
 - `python -m ruff check .` basarili.
-- `python -m pytest` basarili; 17 test gecti.
+- `python -m pytest` basarili; 33 test gecti.
 - `python -m atlas.app.main --mock-trigger` basarili.
 - Eski isim taramasi bos dondu.
 
 ## Kesin Sonraki Asama
 
-Phase 1: OpenAI Realtime client connection adapter'i implemente edilecek.
+Phase 2: Ses giris/cikis pipeline'i implemente edilecek.
 
 Siradaki net adimlar:
 
-1. Resmi ve guncel OpenAI Realtime dokumantasyonunu kontrol et.
-2. Bagimlilik kararini ver ve `pyproject.toml` icine ekle.
-3. `atlas/realtime/client.py` icinde gercek connection/transport katmanini ekle.
-4. `atlas/realtime/session.py` ve event modellerini gercek oturum akisina gore
-   genislet.
-5. Tool schema gonderimi ve tool call handling akisini `ToolBridge` ile bagla.
-6. API key yokken mock/skeleton modun korunmasini test et.
-7. Fake transport ile unit testleri ekle.
+1. Windows mikrofon capture adapter secimini yap.
+2. Speaker/audio output adapter secimini yap.
+3. Fake microphone ve fake speaker test adapterlerini ekle.
+4. Realtime audio frame gonderimi icin adapter sinirini tasarla.
+5. Gelen audio playback ve backpressure davranisini belirle.
+6. Device selection, sample rate ve buffer ayarlarini config'e al.
+7. Barge-in/interrupt davranisini planla.
 8. README, `CurrentState.md` ve bu tracer'i guncelle.
 
 ## Karar Kaydi
@@ -53,6 +60,8 @@ Siradaki net adimlar:
 - Wake phrase: `Hey Atlas`.
 - Config prefix: `ATLAS_`.
 - Paket adi: `atlas`.
+- Realtime transport: sync WebSocket adapter icin `websocket-client`.
+- Realtime test transport: `FakeRealtimeTransport`, gercek network kullanmaz.
 - Real API, real audio ve real desktop automation isleri adapter sinirlari
   tamamlanmadan dogrudan eklenmeyecek.
 
@@ -63,11 +72,10 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 1 Realtime client connection'a basla.
+6. Aktif sonraki is olarak Phase 2 ses giris/cikis pipeline'ina basla.
 
 ## Acik Sorular
 
-- Realtime entegrasyonunda hangi resmi client/transport yaklasimi secilecek?
 - Gercek wake word icin openWakeWord mu, farkli offline provider mi kullanilacak?
 - Windows audio pipeline'i icin hangi kutuphane tercih edilecek?
 - Confirmation UI once tray uzerinden mi, ayrik pencere uzerinden mi gelecek?

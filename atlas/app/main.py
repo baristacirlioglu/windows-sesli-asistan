@@ -8,6 +8,7 @@ from atlas.app.config import load_config
 from atlas.app.lifecycle import AtlasLifecycle
 from atlas.app.logging_config import setup_logging
 from atlas.audio.wake_word import MockWakeWordProvider, WakeWordListener, create_wake_word_provider
+from atlas.realtime.client import RealtimeClient
 from atlas.realtime.tool_bridge import ToolBridge
 from atlas.safety.confirmation import ConfirmationManager
 from atlas.safety.policies import SafetyPolicy
@@ -47,6 +48,18 @@ def build_tool_bridge(registry: ToolRegistry | None = None) -> ToolBridge:
     )
 
 
+def build_realtime_client(
+    registry: ToolRegistry | None = None,
+    tool_bridge: ToolBridge | None = None,
+) -> RealtimeClient:
+    active_registry = registry or build_default_registry()
+    return RealtimeClient(
+        config=load_config(),
+        registry=active_registry,
+        tool_bridge=tool_bridge or build_tool_bridge(active_registry),
+    )
+
+
 def build_wake_word_listener(lifecycle: AtlasLifecycle) -> WakeWordListener:
     config = load_config()
     provider = create_wake_word_provider(config.wake_word_provider, config.wake_word)
@@ -73,6 +86,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.mock_trigger:
         run_mock_wake_word_demo(provider, lifecycle)
 
+    if args.connect_realtime:
+        realtime_client = build_realtime_client(registry=registry)
+        realtime_client.connect(force_real_transport=True)
+        realtime_client.close_session()
+
     wake_word_listener.stop()
     return 0
 
@@ -92,6 +110,11 @@ def _parse_args(argv: Sequence[str] | None) -> Namespace:
         "--mock-trigger",
         action="store_true",
         help="Trigger the mock wake word once and log the lifecycle transition.",
+    )
+    parser.add_argument(
+        "--connect-realtime",
+        action="store_true",
+        help="Try one realtime WebSocket bootstrap when OPENAI_API_KEY is available.",
     )
     return parser.parse_args(argv)
 

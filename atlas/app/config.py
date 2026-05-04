@@ -18,6 +18,8 @@ class AtlasConfig:
     wake_word_confidence_threshold: float
     log_level: str
     confirm_high_risk: bool
+    confirmation_timeout_seconds: float = 30.0
+    audit_log_path: str | None = None
     wake_word_model_path: str | None = None
     wake_word_inference_framework: str = "onnx"
     wake_word_allow_mock_fallback: bool = True
@@ -66,6 +68,11 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
             _get_value("ATLAS_CONFIRM_HIGH_RISK", file_values),
             default=True,
         ),
+        confirmation_timeout_seconds=_parse_float(
+            _get_value("ATLAS_CONFIRMATION_TIMEOUT_SECONDS", file_values),
+            default=30.0,
+        ),
+        audit_log_path=_get_value("ATLAS_AUDIT_LOG_PATH", file_values) or None,
         realtime_enabled=_parse_bool(
             _get_value("ATLAS_REALTIME_ENABLED", file_values),
             default=False,

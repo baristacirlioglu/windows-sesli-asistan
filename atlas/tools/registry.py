@@ -4,6 +4,7 @@ import logging
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from atlas.safety.masking import mask_sensitive_data, sanitize_text
 from atlas.tools.base import BaseTool
 from atlas.tools.schemas import ToolResult
 
@@ -52,9 +53,10 @@ class ToolRegistry:
     def execute(self, tool_name: str, args: Mapping[str, Any]) -> ToolResult:
         tool = self.get(tool_name)
         risk_level = tool.get_risk_level(args)
+        safe_args = mask_sensitive_data(dict(args))
         logger.info(
             "tool_call_started",
-            extra={"tool_name": tool.name, "risk_level": risk_level.value, "tool_args": dict(args)},
+            extra={"tool_name": tool.name, "risk_level": risk_level.value, "tool_args": safe_args},
         )
 
         try:
@@ -65,15 +67,21 @@ class ToolRegistry:
                 extra={
                     "tool_name": tool.name,
                     "risk_level": risk_level.value,
-                    "tool_args": dict(args),
+                    "tool_args": safe_args,
                 },
             )
             return ToolResult(
                 success=False,
                 message="Tool execution failed.",
-                error=str(exc),
+                error=sanitize_text(str(exc)),
                 data={"tool_name": tool.name},
             )
+
+        safe_result_data = mask_sensitive_data(result.data)
+        result.data = safe_result_data if isinstance(safe_result_data, dict) else {}
+        result.message = sanitize_text(result.message)
+        if result.error:
+            result.error = sanitize_text(result.error)
 
         if result.success:
             logger.info(
@@ -81,7 +89,7 @@ class ToolRegistry:
                 extra={
                     "tool_name": tool.name,
                     "risk_level": risk_level.value,
-                    "tool_args": dict(args),
+                    "tool_args": safe_args,
                 },
             )
         else:
@@ -90,8 +98,8 @@ class ToolRegistry:
                 extra={
                     "tool_name": tool.name,
                     "risk_level": risk_level.value,
-                    "tool_args": dict(args),
-                    "error": result.error,
+                    "tool_args": safe_args,
+                    "error": sanitize_text(result.error) if result.error else None,
                 },
             )
         return result

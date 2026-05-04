@@ -33,6 +33,8 @@ eklendi.
 Phase 5 ile tool implementasyonlari daha belirgin guvenli adapter sinirlari,
 validation, whitelist, safe path policy ve deterministic ToolResult davranislari
 ile derinlestirildi.
+Phase 6 ile HIGH risk confirmation lifecycle'i, headless/tray UI placeholder
+state'i, audit event formati ve hassas veri maskeleme katmani eklendi.
 
 ## Mevcut Mimari
 
@@ -43,9 +45,10 @@ ile derinlestirildi.
 - `atlas/realtime`: Realtime WebSocket/fake transport, client/session/event,
   instructions ve tool bridge katmani.
 - `atlas/tools`: BaseTool, ToolRegistry, tool schema ve ilk tool implementasyonlari.
-- `atlas/safety`: risk seviyeleri, safety policy ve confirmation yonetimi.
+- `atlas/safety`: risk seviyeleri, safety policy, confirmation yonetimi, audit
+  eventleri ve masking.
 - `atlas/memory`: SQLite tabanli hafiza, tercih ve komut gecmisi skeletonlari.
-- `atlas/ui`: tray ve status placeholder modulleri.
+- `atlas/ui`: tray, status ve confirmation placeholder modulleri.
 - `atlas/tests`: pytest testleri.
 
 ## Tamamlanan Isler
@@ -143,8 +146,30 @@ ile derinlestirildi.
     allowlist/confirmation stratejisi icin tanimlandi, ancak execution yoktur.
   - `screen.placeholder`, passive action'lari MEDIUM, control action'lari HIGH
     risk olarak modeller; gercek screenshot/OCR/click/type/hotkey yoktur.
-  - Tool schema, dynamic risk level, ToolResult data ve failure davranislari
-    deterministic fake tests ile kapsandi.
+- Tool schema, dynamic risk level, ToolResult data ve failure davranislari
+  deterministic fake tests ile kapsandi.
+- Phase 6 safety/audit/confirmation UI tamamlandi:
+  - `AuditLogger`, `AuditEvent`, `LoggingAuditSink`, `JsonlAuditSink` ve
+    `InMemoryAuditSink` ile `atlas.audit.v1` JSON audit event formati tanimlandi.
+  - `mask_sensitive_data`, API key/token/secret/password benzeri alanlari ve
+    metin icindeki `sk-...`, `Bearer ...`, `token=...` benzeri degerleri
+    maskeler.
+  - `message`, `text`, `body`, `content` ve `command` alanlari audit/result
+    serilestirmesinde preview + length + truncated formatina cevrilir.
+  - URL query icindeki content ve secret parametreleri maskelenir.
+  - `ToolResult.to_dict()` default olarak safe/masked result uretir.
+  - `ToolRegistry` ve `ToolBridge`, tool args/result/error eventlerini masked
+    sekilde log/audit sinirina verir.
+  - `ConfirmationManager`, pending/approved/cancelled/timed_out lifecycle'ini
+    deterministic hale getirdi; timeout sonrasi approve tool calistirmaz.
+  - `HeadlessConfirmationUI` ve derinlestirilmis `TrayApp`, pending
+    confirmation view model state'ini tutar; gercek tray/window dependency'si
+    eklenmedi.
+  - HIGH risk tool cagrilari UI/manager pending action onayi olmadan calismaz.
+  - WhatsApp draft result'i mesajli URL dondurmez; preview/length ve
+    `draft_url_contains_message=false` stratejisi kullanir.
+  - Audit ve confirmation testleri fake sink, fake clock/id ve fake tool ile
+    gercek API, cihaz veya desktop automation gerektirmeden calisir.
 - Audio config degerleri `.env.example` ve `AtlasConfig` icine eklendi:
   sample rate, channel count, sample width, frame duration, buffer frames,
   input/output device ve fake mode.
@@ -156,9 +181,9 @@ ile derinlestirildi.
   `filesystem.open_folder`, `whatsapp.message`, `powershell.disabled`,
   `screen.placeholder`.
 - Safety modeli `LOW`, `MEDIUM`, `HIGH` risk seviyeleri uzerinden calisiyor.
-- HIGH risk islemler confirmation olmadan calismiyor.
+- HIGH risk islemler pending confirmation UI/manager onayi olmadan calismiyor.
 - Memory tarafinda SQLite store, preferences ve command history skeletonlari var.
-- UI tarafinda tray/status placeholderlari var.
+- UI tarafinda tray/status ve headless confirmation placeholderlari var.
 - Testler tool registry, risk policy, app launcher, browser, wake word ve
   Realtime fake transport/client/event/tool-call davranislarini kapsiyor.
 - Paket klasoru ve butun importlar eski paket adindan `atlas` adina tasindi.
@@ -172,7 +197,8 @@ ile derinlestirildi.
 - Barge-in/interrupt orchestration henuz yok.
 - Offline wake word adapter siniri var, ancak repo'ya gomulu `Hey Atlas` model
   dosyasi yok; gercek kullanim icin custom ONNX model path gerekir.
-- Tray UI, confirmation UI ve status gostergeleri placeholder durumda.
+- Gercek Windows tray/window UI henuz yoktur; Phase 6 headless/tray placeholder
+  confirmation state sozlesmesini ekledi.
 - Tool'larin tehlikeli bolumleri guvenlik nedeniyle disabled durumda:
   WhatsApp send, PowerShell execution ve screen control gercek calismaz.
 - Memory katmani kalici kullanici tercihleri ve konusma ozetleri icin henuz
@@ -190,7 +216,32 @@ python -m atlas.app.main --mock-trigger
 
 ## Son Degisen Dosyalar
 
-Phase 5 kapsaminda degisen ana dosyalar:
+Phase 6 kapsaminda degisen ana dosyalar:
+
+- `atlas/safety/audit.py`
+- `atlas/safety/masking.py`
+- `atlas/safety/confirmation.py`
+- `atlas/safety/policies.py`
+- `atlas/ui/confirmation.py`
+- `atlas/ui/tray.py`
+- `atlas/ui/status.py`
+- `atlas/tools/schemas.py`
+- `atlas/tools/registry.py`
+- `atlas/tools/whatsapp.py`
+- `atlas/realtime/tool_bridge.py`
+- `atlas/realtime/client.py`
+- `atlas/app/config.py`
+- `atlas/app/main.py`
+- `atlas/tests/test_phase6_safety_audit.py`
+- `atlas/tests/test_phase5_tools.py`
+- `atlas/tests/test_config_model.py`
+- `.env.example`
+- `README.md`
+- `CurrentState.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+
+Onceki Phase 5 kapsaminda degisen ana dosyalar:
 
 - `atlas/tools/app_launcher.py`
 - `atlas/tools/browser.py`
@@ -235,15 +286,15 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-04 tarihinde Phase 5 sonunda:
+2026-05-04 tarihinde Phase 6 sonunda:
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest` basarili oldu; 71 test gecti.
+- `python -m pytest` basarili oldu; 78 test gecti.
 - `python -m atlas.app.main --mock-trigger` mock wake word -> fake Realtime
   session -> fake audio pipeline bootstrap akisini calistirdi.
 
 ## Kesin Sonraki Asama
 
-Bir sonraki uygulama asamasi `FullAtlasImplementationPlan.md` icindeki Phase 6:
-safety, audit ve confirmation UI.
+Bir sonraki uygulama asamasi `FullAtlasImplementationPlan.md` icindeki Phase 7:
+memory ve kisisellestirme.

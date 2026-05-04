@@ -117,6 +117,8 @@ def test_whatsapp_draft_is_medium_risk_and_does_not_send() -> None:
     assert result.data["sent"] is False
     assert result.data["real_send_enabled"] is False
     assert result.data["draft_url"].startswith("https://wa.me/905551112233?")
+    assert "Merhaba" not in result.data["draft_url"]
+    assert result.data["draft_url_contains_message"] is False
 
 
 def test_whatsapp_send_requires_confirmation_and_stays_disabled_after_confirmation() -> None:

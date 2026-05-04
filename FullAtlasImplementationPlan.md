@@ -274,6 +274,8 @@ Tamamlanan ciktilar:
 
 ## Phase 6 - Safety, Audit ve Confirmation UI
 
+Durum: Tamamlandi.
+
 Kapsam:
 
 - Pending confirmations icin tray veya desktop UI ekle.
@@ -285,6 +287,37 @@ Kabul kriteri:
 
 - Confirmation UI olmadan HIGH risk islem calismaz.
 - Audit log testleri deterministic olur.
+
+Tamamlanan ciktilar:
+
+- `atlas.audit.v1` JSON audit event formati tanimlandi:
+  `schema_version`, `event_id`, `timestamp_utc`, `event_type`, `severity`,
+  `tool_name`, `risk_level`, `confirmation_id`, `call_id`, `outcome`, `data`
+  ve `error`.
+- `AuditLogger`, default logging sink, opsiyonel JSONL sink ve deterministic
+  testler icin `InMemoryAuditSink` eklendi.
+- `mask_sensitive_data`, API key/token/secret/password/authorization/cookie
+  alanlarini ve metin icindeki OpenAI key, bearer token ve secret assignment
+  patternlerini maskeler.
+- Tool args/result/error eventleri audit ve Realtime result serilestirmesinde
+  safe hale getirildi; WhatsApp/message/text/command benzeri kullanici icerigi
+  preview + length + truncated olarak tutulur.
+- `ToolResult.to_dict()` default safe/masked payload uretir.
+- `ConfirmationManager`, pending/approved/cancelled/timed_out lifecycle'ini
+  explicit `ConfirmationDecision` ve timeout kontrolleriyle deterministik hale
+  getirdi.
+- `HeadlessConfirmationUI` ve minimal `TrayApp` confirmation state sozlesmesi
+  eklendi; gercek Windows tray/window kutuphanesi eklenmedi.
+- `ToolBridge`, HIGH risk tool cagrilarini pending confirmation olmadan
+  calistirmiyor; approve/cancel/timeout resultleri deterministic.
+- WhatsApp draft flow mesajli URL dondurmeyecek sekilde guncellendi;
+  `message_preview`, `message_length` ve `draft_url_contains_message=false`
+  kullaniliyor.
+- `ATLAS_CONFIRMATION_TIMEOUT_SECONDS` ve `ATLAS_AUDIT_LOG_PATH` config
+  degerleri eklendi.
+- Fake tests confirmation UI state, masked audit payload, approve/cancel/timeout
+  ve masked Realtime tool result eventlerini kapsar; gercek API, mikrofon,
+  speaker, wake word modeli veya desktop automation gerekmez.
 
 ## Phase 7 - Memory ve Kisisellestirme
 

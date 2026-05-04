@@ -1,4 +1,4 @@
-# Windows Sesli Asistan
+# Atlas Windows Masaustu Asistani
 
 Bu repo, Windows uzerinde calisacak kisisel bir "Atlas" masaustu asistani icin
 temiz ve test edilebilir mimari iskeleti icerir.
@@ -10,9 +10,10 @@ WebSocket adapter mimarisi, Phase 2 ile fake-first ses giris/cikis pipeline'i,
 Phase 3 ile opsiyonel offline wake word provider siniri, Phase 4 ile wake word,
 Realtime session, audio pipeline, tool result ve sleep/shutdown akislarini
 baglayan conversation orchestration katmani, Phase 5 ile de tool
-implementasyonlari icin daha belirgin guvenli adapter sinirlari eklendi.
-Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
-denenir.
+implementasyonlari icin daha belirgin guvenli adapter sinirlari, Phase 6 ile
+confirmation UI placeholder, audit event formati ve hassas veri maskeleme
+eklendi. Gercek Realtime baglanti sadece `--connect-realtime` ve
+`OPENAI_API_KEY` ile denenir.
 
 ## Proje Hafizasi
 
@@ -30,9 +31,10 @@ Yeni bir calismaya baslamadan once su dosyalari oku:
   adapterleri.
 - `atlas/realtime`: OpenAI Realtime API icin client/session/event/tool bridge skeletonlari.
 - `atlas/tools`: BaseTool, ToolRegistry ve ilk guvenli tool implementasyonlari.
-- `atlas/safety`: risk seviyeleri, safety policy ve confirmation yonetimi.
+- `atlas/safety`: risk seviyeleri, safety policy, confirmation yonetimi, audit
+  eventleri ve masking.
 - `atlas/memory`: SQLite tabanli hafiza skeletonlari.
-- `atlas/ui`: tray/status placeholder modulleri.
+- `atlas/ui`: tray/status ve confirmation UI placeholder modulleri.
 - `atlas/tests`: pytest testleri.
 
 ## Tool Sistemi
@@ -49,11 +51,12 @@ Tum tool'lar `BaseTool` sinifindan turer ve sunlari saglar:
 formatina yakin JSON schema listesi uretir ve bilinmeyen tool adlarinda
 `UnknownToolError` ile kontrollu hata verir.
 
-Tool calisma sonucu `ToolResult` ile doner. Phase 5 itibariyla tool result
-verisi daha audit-friendly tutulur: `tool_name`, normalize edilmis input,
-policy/source bilgisi, `opened`/`sent`/`execution_enabled` gibi boolean alanlar
-ve hata durumunda deterministik `error` mesaji doner. Testler gercek desktop
-automation kullanmadan bu result sozlesmesini dogrular.
+Tool calisma sonucu `ToolResult` ile doner. Phase 6 itibariyla Realtime'a
+serilestirilen result default olarak maskelenir: API key, token, secret ve
+password benzeri alanlar `[REDACTED]` olur; mesaj/text/command gibi kullanici
+icerikleri preview + length formatina cevrilir; URL query icindeki `text` ve
+secret parametreleri de maskelenir. Testler gercek desktop automation
+kullanmadan bu result sozlesmesini dogrular.
 
 ## Guvenlik Modeli
 
@@ -63,9 +66,20 @@ Risk seviyeleri:
 - `MEDIUM`: calisabilir, loglanir ve kullaniciya aciklama tasir.
 - `HIGH`: confirmation olmadan calismaz.
 
-`ConfirmationManager`, pending action olusturur, onay ve iptal akislarini tutar.
-High risk islem onaylansa bile bu branch'te tehlikeli gercek implementasyonlar
-aktif degildir.
+`ConfirmationManager`, pending action olusturur ve lifecycle'i deterministik
+tutar:
+
+- `pending`: HIGH risk tool cagrisi UI state'ine eklenir, tool calismaz.
+- `approved`: sadece pending id onaylanirsa tool execution sinirina gecilir.
+- `cancelled`: pending id kapatilir, tool calismaz.
+- `timed_out`: timeout dolduysa pending id kapatilir, sonradan approve calismaz.
+
+`atlas/ui/confirmation.py` icindeki `HeadlessConfirmationUI` test ve default
+dev akisi icin pending confirmation state'i tutar. `atlas/ui/tray.py` ayni
+sozlesmeyi uygulayan minimal tray placeholder olarak derinlestirildi; gercek
+Windows tray kutuphanesi bu branch'te eklenmedi. High risk islem onaylansa bile
+WhatsApp send, PowerShell execution ve screen control gibi tehlikeli gercek
+implementasyonlar aktif degildir.
 
 ## Kurulum
 
@@ -81,6 +95,18 @@ icin mock/fake transport modunda kalir, crash etmez ve sadece warning loglar.
 Bu test branch'inde varsayilan Realtime model `gpt-realtime-mini` olarak
 ayarlidir. Production'a yakin denemelerde `.env` icinde
 `ATLAS_MODEL=gpt-realtime-1.5` kullanilabilir.
+
+Phase 6 safety/audit ayarlari:
+
+```dotenv
+ATLAS_CONFIRM_HIGH_RISK=true
+ATLAS_CONFIRMATION_TIMEOUT_SECONDS=30
+ATLAS_AUDIT_LOG_PATH=
+```
+
+`ATLAS_AUDIT_LOG_PATH` bos kalirsa audit eventleri structured JSON string
+olarak normal logger'a yazilir. Path verilirse JSONL formatinda dosyaya append
+edilir.
 
 Gercek openWakeWord adapterini denemek icin opsiyonel dependency grubu
 kurulabilir:
@@ -363,7 +389,8 @@ Tool davranis sinirlari:
   `documents` ve `downloads` alias'lari desteklenir. Dosya, olmayan klasor,
   home disi path ve destructive filesystem islemleri reddedilir.
 - `whatsapp.message`: `draft_message` sadece manuel inceleme icin draft bilgisi
-  ve draft URL'si hazirlar; mesaj gondermez. `send_message` HIGH risk olarak
+  ve mesaji query icinde tasimayan safe draft URL'si hazirlar; mesaj gondermez.
+  `send_message` HIGH risk olarak
   confirmation ister ve onaydan sonra bile bu branch'te disabled result doner.
 - `powershell.disabled`: Gercek PowerShell execution yoktur. Tool HIGH risk
   kalir; gelecekteki adapter icin `command_id`/structured `arguments`
@@ -384,8 +411,73 @@ Fake-first/test stratejisi:
 
 Gercek desktop automation, gercek WhatsApp gonderimi, gercek PowerShell
 execution, gercek screen control, gercek API, gercek mikrofon/speaker ve gercek
-wake word modeli bu phase'te kapsam disidir. Sonraki net phase Phase 6: safety,
-audit ve confirmation UI.
+wake word modeli bu phase'te kapsam disidir.
+
+## Phase 6 Safety, Audit ve Confirmation UI
+
+Phase 6, HIGH risk tool cagrilarinin calisma oncesi UI/manager onayina
+baglanmasini, audit-friendly event formatini ve hassas veri maskelemesini
+kurar.
+
+Confirmation akisi:
+
+1. `ToolBridge` Realtime veya test eventinden tool adini ve argumentleri
+   normalize eder.
+2. `SafetyPolicy` risk seviyesini degerlendirir. LOW/MEDIUM tool'lar mevcut
+   policy ile calisir; HIGH tool'lar `pending` doner.
+3. `ConfirmationManager`, timeout'lu `PendingAction` olusturur ve
+   `ConfirmationUI.show_confirmation(...)` ile headless/tray UI state'ine
+   ekler.
+4. `confirm_pending(id)` sadece pending ve timeout dolmamis action'i calistirir.
+   `cancel_pending(id)` ve `timeout_pending(id)` tool'u calistirmadan kapatir.
+5. Timeout sonrasi approve denemesi deterministic olarak `timed_out` result
+   doner.
+
+Audit log formati `atlas.audit.v1` JSON object olarak tanimlidir. Her event su
+alanlari tasir: `schema_version`, `event_id`, `timestamp_utc`, `event_type`,
+`severity`, `tool_name`, `risk_level`, `confirmation_id`, `call_id`, `outcome`,
+`data` ve `error`. Default sink bu eventleri structured JSON string olarak
+logger'a yazar; `ATLAS_AUDIT_LOG_PATH` verilirse JSONL sink dosyaya append eder.
+
+Kaydedilen event tipleri:
+
+- `tool_call.received`
+- `tool_call.invalid`
+- `tool_call.blocked`
+- `tool_call.result`
+- `confirmation.pending`
+- `confirmation.approved`
+- `confirmation.cancelled`
+- `confirmation.timed_out`
+
+Masking stratejisi:
+
+- `api_key`, `token`, `secret`, `password`, `authorization`, `cookie` gibi key
+  degerleri `[REDACTED]` olur.
+- Metin icinde OpenAI key benzeri `sk-...`, `Bearer ...` ve
+  `token=...`/`password=...` atamalari maskelenir.
+- `message`, `text`, `body`, `content` ve shell `command` alanlari tam metin
+  yerine preview + length + truncated bilgisiyle tutulur.
+- URL query icindeki `text`, `message`, `token`, `secret`, `password` gibi
+  degerler audit/result serilestirmesinde maskelenir.
+- WhatsApp draft result'i mesaji ayri full payload veya mesajli draft URL olarak
+  dondurmez; `message_preview`, `message_length` ve
+  `draft_url_contains_message=false` kullanir.
+
+Fake-first/test stratejisi:
+
+- Confirmation UI icin `HeadlessConfirmationUI` kullanilir; gercek pencere veya
+  tray dependency'si gerekmez.
+- Audit testleri `InMemoryAuditSink`, fake clock ve fake id factory ile
+  deterministic calisir.
+- HIGH risk approve/cancel/timeout senaryolari fake tool ile dogrulanir.
+- Realtime tool result eventleri `FakeRealtimeTransport` ile serilestirilir ve
+  hicbir test gercek OpenAI API, mikrofon, speaker, wake word modeli veya
+  desktop automation kullanmaz.
+
+Kapsam disi kalan gercek islemler degismedi: WhatsApp send, PowerShell
+execution, screen screenshot/OCR/click/type/hotkey ve destructive filesystem
+action'lar hala yoktur.
 
 ## Mevcut Tool'lar
 
@@ -394,13 +486,13 @@ audit ve confirmation UI.
 - `youtube.search`: YouTube search veya canonical video watch URL akisi.
 - `filesystem.open_folder`: User-home altindaki mevcut klasoru acma; dosya
   silme/tasima/yazma yok.
-- `whatsapp.message`: Manuel draft hazirlar; gercek send disabled ve HIGH risk.
+- `whatsapp.message`: Manuel draft bilgisi hazirlar; gercek send disabled ve HIGH risk.
 - `powershell.disabled`: Allowlist/confirmation adapter plani var, execution yok.
 - `screen.placeholder`: Passive/control action risk modeli var, screen access yok.
 
 ## Sonraki Branch Plani
 
-1. Phase 6 safety, audit ve confirmation UI.
-2. UI tray kontrolu ve durum gostergeleri.
-3. Tool'lar icin kullanici onayi, audit log ve hassas veri maskeleme.
-4. Hafiza katmani icin tercih ve komut gecmisi akislarinin tamamlanmasi.
+1. Phase 7 memory ve kisisellestirme.
+2. SQLite migration stratejisi.
+3. Preferences akisini config ve assistant davranisina baglama.
+4. Command history ve conversation summary kaydi.

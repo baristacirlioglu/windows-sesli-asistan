@@ -17,6 +17,7 @@ from atlas.audio.wake_word import (
 )
 from atlas.realtime.client import RealtimeClient
 from atlas.realtime.tool_bridge import ToolBridge
+from atlas.safety.audit import AuditLogger, JsonlAuditSink
 from atlas.safety.confirmation import ConfirmationManager
 from atlas.safety.policies import SafetyPolicy
 from atlas.tools.app_launcher import AppLauncherTool
@@ -51,10 +52,20 @@ def build_tool_bridge(
     config: AtlasConfig | None = None,
 ) -> ToolBridge:
     active_config = config or load_config()
+    audit_logger = AuditLogger(
+        JsonlAuditSink(active_config.audit_log_path) if active_config.audit_log_path else None
+    )
     return ToolBridge(
         registry=registry or build_default_registry(),
-        safety_policy=SafetyPolicy(confirm_high_risk=active_config.confirm_high_risk),
-        confirmation_manager=ConfirmationManager(),
+        safety_policy=SafetyPolicy(
+            confirm_high_risk=active_config.confirm_high_risk,
+            high_risk_confirmation_timeout_seconds=active_config.confirmation_timeout_seconds,
+        ),
+        confirmation_manager=ConfirmationManager(
+            audit_logger=audit_logger,
+            default_timeout_seconds=active_config.confirmation_timeout_seconds,
+        ),
+        audit_logger=audit_logger,
     )
 
 

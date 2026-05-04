@@ -337,6 +337,13 @@ class RealtimeClient:
             request = normalize_tool_call_event(event.raw_event)
         except (ValueError, json.JSONDecodeError) as exc:
             logger.warning("realtime_tool_call_invalid", extra={"error": str(exc)})
+            self.tool_bridge.audit_logger.record(
+                "tool_call.invalid",
+                severity="WARNING",
+                outcome="error",
+                data={"event": dict(event.raw_event)},
+                error=str(exc),
+            )
             request = None
             fallback_call_id = _extract_call_id(event.raw_event)
             result = ToolResult(success=False, message="Invalid tool call.", error=str(exc))

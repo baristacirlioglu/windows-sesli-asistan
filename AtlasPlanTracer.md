@@ -7,11 +7,12 @@ Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 
 ## Mevcut Asama
 
-Phase 5 tamamlandi ve dogrulandi. Proje artik OpenAI Realtime WebSocket adapter
+Phase 6 tamamlandi ve dogrulandi. Proje artik OpenAI Realtime WebSocket adapter
 mimarisine, fake-first ses giris/cikis pipeline'ina, opsiyonel offline wake word
 provider sinirina, conversation orchestration katmanina ve derinlestirilmis
-guvenli tool implementasyon sinirlarina sahip; default davranis hala mock/dev
-guvenli moddur.
+guvenli tool implementasyon sinirlarina ek olarak deterministic confirmation
+lifecycle, audit event formati ve hassas veri maskeleme katmanina sahip;
+default davranis hala mock/dev guvenli moddur.
 
 ## Son Yapilanlar
 
@@ -94,28 +95,58 @@ guvenli moddur.
   olarak modeller; gercek screenshot/OCR/click/type/hotkey yoktur.
 - Tool schema, dynamic risk level, ToolResult data ve failure davranislari
   deterministic fake tests ile kapsandi.
+- Phase 6'da `atlas.audit.v1` JSON audit event formati tanimlandi.
+- `AuditLogger`, `LoggingAuditSink`, `JsonlAuditSink` ve deterministic testler
+  icin `InMemoryAuditSink` eklendi.
+- `mask_sensitive_data`, API key/token/secret/password/authorization/cookie
+  alanlarini ve metin icindeki secret patternlerini maskeler.
+- `ToolResult.to_dict()` default safe/masked payload uretir; Realtime tool
+  result eventleri bu safe payload'i kullanir.
+- `ToolRegistry` ve `ToolBridge`, tool args/result/error eventlerini masked
+  audit/log sinirina verir.
+- `ConfirmationManager`, `ConfirmationDecision` ve `ConfirmationStatus` ile
+  pending/approved/cancelled/timed_out lifecycle'ini deterministic hale getirdi.
+- Timeout dolduktan sonra approve denemesi tool execution yapmadan timed_out
+  result doner.
+- `HeadlessConfirmationUI` ve minimal `TrayApp`, pending confirmation view
+  model state'ini tutar; gercek Windows tray/window dependency'si eklenmedi.
+- HIGH risk tool cagrilari UI/manager pending action onayi olmadan calismaz.
+- WhatsApp draft result'i mesajli URL dondurmez; preview/length stratejisi
+  kullanir.
+- `ATLAS_CONFIRMATION_TIMEOUT_SECONDS` ve `ATLAS_AUDIT_LOG_PATH` config
+  degerleri eklendi.
+- Phase 6 fake tests audit masking, confirmation UI state, approve/cancel/
+  timeout ve masked Realtime result eventlerini kapsar.
 
 ## Aktif Durum
 
-Phase 5 dogrulamasi tamamlandi.
+Phase 6 dogrulamasi tamamlandi.
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili.
-- `python -m pytest` basarili; 71 test gecti.
+- `python -m pytest` basarili; 78 test gecti.
 - `python -m atlas.app.main --mock-trigger` basarili.
 
 Degisen ana dosyalar:
 
-- `atlas/tools/app_launcher.py`
-- `atlas/tools/browser.py`
-- `atlas/tools/youtube.py`
-- `atlas/tools/filesystem.py`
+- `atlas/safety/audit.py`
+- `atlas/safety/masking.py`
+- `atlas/safety/confirmation.py`
+- `atlas/safety/policies.py`
+- `atlas/ui/confirmation.py`
+- `atlas/ui/tray.py`
+- `atlas/ui/status.py`
+- `atlas/tools/schemas.py`
+- `atlas/tools/registry.py`
 - `atlas/tools/whatsapp.py`
-- `atlas/tools/powershell.py`
-- `atlas/tools/screen.py`
-- `atlas/tests/test_app_launcher.py`
-- `atlas/tests/test_browser_tool.py`
+- `atlas/realtime/tool_bridge.py`
+- `atlas/realtime/client.py`
+- `atlas/app/config.py`
+- `atlas/app/main.py`
+- `atlas/tests/test_phase6_safety_audit.py`
 - `atlas/tests/test_phase5_tools.py`
+- `atlas/tests/test_config_model.py`
+- `.env.example`
 - `README.md`
 - `CurrentState.md`
 - `FullAtlasImplementationPlan.md`
@@ -123,16 +154,17 @@ Degisen ana dosyalar:
 
 ## Kesin Sonraki Asama
 
-Phase 6: Safety, audit ve confirmation UI.
+Phase 7: Memory ve kisisellestirme.
 
 Siradaki net adimlar:
 
-1. Pending confirmations icin tray veya desktop UI kararini ver.
-2. Audit log formatini ve ToolResult/audit event maskeleme kurallarini tanimla.
-3. HIGH risk tool onay, iptal ve timeout akislarini UI'a bagla.
-4. Kullanici onayi olmadan WhatsApp send, PowerShell execution ve screen control
-   gibi gercek riskli adapterleri kapali tut.
-5. Confirmation UI olmadan HIGH risk islem calismadigini testlerle genislet.
+1. SQLite schema migration stratejisini tanimla.
+2. Preferences akisini config ve assistant davranisina bagla.
+3. Command history ve conversation summary kaydini genislet.
+4. Kullaniciya hafizayi gosterme, silme ve devre disi birakma kontrollerini
+   planla.
+5. Memory testlerini gercek API, cihaz veya desktop automation gerektirmeden
+   deterministic fake akista tut.
 
 ## Karar Kaydi
 
@@ -180,6 +212,16 @@ Siradaki net adimlar:
   eklenmedi.
 - Real API, real audio ve real desktop automation isleri adapter sinirlari ve
   kullanici onayi tamamlanmadan dogrudan eklenmeyecek.
+- Phase 6 audit formati: `atlas.audit.v1` JSON eventleri; default logger sink,
+  opsiyonel `ATLAS_AUDIT_LOG_PATH` JSONL sink.
+- Confirmation timeout default: `ATLAS_CONFIRMATION_TIMEOUT_SECONDS=30`.
+- Confirmation UI stratejisi: default `HeadlessConfirmationUI`, minimal
+  `TrayApp` state placeholder; gercek Windows tray/window entegrasyonu sonraki
+  UI phase'lerine kalir.
+- Masking stratejisi: secret-like keyler `[REDACTED]`, kullanici metinleri
+  preview + length + truncated, URL query content/secret parametreleri masked.
+- WhatsApp draft stratejisi: mesajli URL result icinde tutulmaz; gercek send
+  onaydan sonra bile disabled kalir.
 
 ## Yeni Sohbet Baslangic Checklist'i
 
@@ -188,8 +230,8 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 6 safety, audit ve confirmation UI'a basla.
+6. Aktif sonraki is olarak Phase 7 memory ve kisisellestirme'ye basla.
 
 ## Acik Sorular
 
-- Confirmation UI once tray uzerinden mi, ayrik pencere uzerinden mi gelecek?
+- Phase 7 memory icin ilk kalici kullanici tercihleri hangileri olacak?

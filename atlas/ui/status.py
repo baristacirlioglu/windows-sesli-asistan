@@ -9,3 +9,5 @@ from atlas.app.lifecycle import AtlasState
 class StatusModel:
     state: AtlasState
     message: str = ""
+    pending_confirmation_count: int = 0
+    audit_enabled: bool = True

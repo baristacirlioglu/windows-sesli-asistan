@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from typing import Any, ClassVar
 from urllib.parse import urlencode
 
+from atlas.safety.masking import preview_text
 from atlas.safety.risk import RiskLevel
 from atlas.tools.base import BaseTool
 from atlas.tools.schemas import ToolResult
@@ -62,7 +63,7 @@ class WhatsAppTool(BaseTool):
                         "draft_created": False,
                     },
                 )
-            draft_url = _build_manual_draft_url(recipient=recipient, message=message)
+            safe_draft_url = _build_manual_draft_url(recipient=recipient, message="")
             return ToolResult(
                 success=True,
                 message="WhatsApp draft prepared for manual review. No message was sent.",
@@ -72,7 +73,8 @@ class WhatsAppTool(BaseTool):
                     "recipient": recipient,
                     "message_preview": _message_preview(message),
                     "message_length": len(message),
-                    "draft_url": draft_url,
+                    "draft_url": safe_draft_url,
+                    "draft_url_contains_message": False,
                     "draft_created": True,
                     "manual_review_required": True,
                     "sent": False,
@@ -106,9 +108,7 @@ class WhatsAppTool(BaseTool):
 
 
 def _message_preview(message: str, limit: int = 80) -> str:
-    if len(message) <= limit:
-        return message
-    return f"{message[:limit]}..."
+    return preview_text(message, limit=limit)
 
 
 def _build_manual_draft_url(*, recipient: str, message: str) -> str:

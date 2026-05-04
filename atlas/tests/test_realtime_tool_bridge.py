@@ -77,7 +77,7 @@ def test_low_risk_tool_call_runs_and_sends_tool_result_event() -> None:
         {
             "type": "response.function_call_arguments.done",
             "call_id": "call_1",
-            "name": "test.low",
+            "name": "test_low",
             "arguments": '{"value": "ok"}',
         }
     )
@@ -97,7 +97,7 @@ def test_high_risk_tool_call_returns_pending_confirmation_result() -> None:
         {
             "type": "response.function_call_arguments.done",
             "call_id": "call_2",
-            "name": "test.high",
+            "name": "test_high",
             "arguments": "{}",
         }
     )
@@ -116,7 +116,7 @@ def test_invalid_arguments_json_returns_controlled_tool_result() -> None:
         {
             "type": "response.function_call_arguments.done",
             "call_id": "call_3",
-            "name": "test.low",
+            "name": "test_low",
             "arguments": "{invalid",
         }
     )

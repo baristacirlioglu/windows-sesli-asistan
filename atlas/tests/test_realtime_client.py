@@ -86,9 +86,13 @@ def test_client_sends_session_update_with_instructions_and_tool_schemas() -> Non
 
     session_update = transport.sent_events[0]
     assert session_update["type"] == "session.update"
+    assert session_update["session"]["type"] == "realtime"
+    assert session_update["session"]["model"] == "gpt-realtime-mini"
     assert "You are Atlas" in session_update["session"]["instructions"]
-    assert session_update["session"]["tools"][0]["name"] == "test.low"
-    assert session_update["session"]["output_modalities"] == ["text"]
+    assert session_update["session"]["tools"][0]["name"] == "test_low"
+    assert session_update["session"]["output_modalities"] == ["audio"]
+    assert session_update["session"]["audio"]["input"]["format"]["rate"] == 24000
+    assert session_update["session"]["audio"]["output"]["voice"] == "marin"
 
 
 def test_client_send_user_text_sends_message_and_response_create() -> None:

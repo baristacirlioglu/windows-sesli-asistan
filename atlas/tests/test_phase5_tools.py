@@ -27,15 +27,15 @@ def test_phase5_tool_schemas_and_risk_levels_are_explicit() -> None:
 
     schemas = {schema["name"]: schema for schema in registry.realtime_schemas()}
 
-    assert schemas["youtube.search"]["parameters"]["properties"]["action"]["enum"] == [
+    assert schemas["youtube_search"]["parameters"]["properties"]["action"]["enum"] == [
         "search",
         "play_video",
     ]
-    assert schemas["whatsapp.message"]["parameters"]["properties"]["action"]["enum"] == [
+    assert schemas["whatsapp_message"]["parameters"]["properties"]["action"]["enum"] == [
         "draft_message",
         "send_message",
     ]
-    assert schemas["powershell.disabled"]["parameters"]["additionalProperties"] is False
+    assert schemas["powershell_disabled"]["parameters"]["additionalProperties"] is False
     assert WhatsAppTool().get_risk_level({"action": "send_message"}) is RiskLevel.HIGH
     assert ScreenTool().get_risk_level({"action": "type_text"}) is RiskLevel.HIGH
     assert PowerShellTool().risk_level is RiskLevel.HIGH

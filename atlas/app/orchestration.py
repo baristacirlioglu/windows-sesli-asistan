@@ -16,9 +16,11 @@ from atlas.audio.pipeline import (
     AudioPipeline,
 )
 from atlas.audio.wake_word import WakeWordEvent, WakeWordListener
+from atlas.memory.service import AtlasMemory
 from atlas.realtime.client import RealtimeClient
 from atlas.realtime.events import RealtimeEvent, normalize_realtime_event
 from atlas.realtime.session import RealtimeSessionState
+from atlas.safety.masking import preview_text
 
 logger = logging.getLogger(__name__)
 
@@ -53,15 +55,18 @@ class AtlasConversationOrchestrator:
         wake_word_listener: WakeWordListener,
         realtime_client: RealtimeClient,
         audio_pipeline: AudioPipeline | None = None,
+        memory: AtlasMemory | None = None,
     ) -> None:
         self.config = config
         self.lifecycle = lifecycle
         self.wake_word_listener = wake_word_listener
         self.realtime_client = realtime_client
         self.audio_pipeline = audio_pipeline
+        self.memory = memory
         self.last_error: str | None = None
         self._history: list[ConversationRecord] = []
         self._wake_callback_registered = False
+        self._active_session_start_index: int | None = None
 
     @property
     def history(self) -> list[ConversationRecord]:
@@ -297,6 +302,82 @@ class AtlasConversationOrchestrator:
 
     def _record(self, kind: ConversationRecordKind, **payload: Any) -> None:
         self._history.append(ConversationRecord(kind=kind, payload=dict(payload)))
+        self._persist_record(kind, payload)
+
+    def _persist_record(self, kind: ConversationRecordKind, payload: Mapping[str, Any]) -> None:
+        if kind is ConversationRecordKind.SESSION_STARTED:
+            self._active_session_start_index = len(self._history) - 1
+
+        if not self.memory:
+            return
+
+        try:
+            if kind is ConversationRecordKind.USER_TEXT:
+                text = payload.get("text")
+                if isinstance(text, str):
+                    self.memory.record_command(
+                        text,
+                        source=str(payload.get("source") or "local"),
+                        metadata={"record_kind": kind.value},
+                    )
+            elif kind is ConversationRecordKind.SESSION_CLOSED:
+                self._persist_conversation_summary()
+        except Exception:
+            logger.exception("conversation_memory_persist_failed", extra={"record_kind": kind})
+
+    def _persist_conversation_summary(self) -> None:
+        if not self.memory or self._active_session_start_index is None:
+            return
+
+        records = self._history[self._active_session_start_index :]
+        counts = {
+            ConversationRecordKind.USER_TEXT.value: _count_records(
+                records,
+                ConversationRecordKind.USER_TEXT,
+            ),
+            ConversationRecordKind.ASSISTANT_TEXT.value: _count_records(
+                records,
+                ConversationRecordKind.ASSISTANT_TEXT,
+            ),
+            ConversationRecordKind.USER_AUDIO.value: _count_records(
+                records,
+                ConversationRecordKind.USER_AUDIO,
+            ),
+            ConversationRecordKind.ASSISTANT_AUDIO.value: _count_records(
+                records,
+                ConversationRecordKind.ASSISTANT_AUDIO,
+            ),
+            ConversationRecordKind.TOOL_RESULT.value: _count_records(
+                records,
+                ConversationRecordKind.TOOL_RESULT,
+            ),
+        }
+        message_count = sum(counts.values())
+        if message_count == 0:
+            self._active_session_start_index = None
+            return
+
+        parts = [
+            f"user_text={counts[ConversationRecordKind.USER_TEXT.value]}",
+            f"assistant_text={counts[ConversationRecordKind.ASSISTANT_TEXT.value]}",
+            f"user_audio={counts[ConversationRecordKind.USER_AUDIO.value]}",
+            f"assistant_audio={counts[ConversationRecordKind.ASSISTANT_AUDIO.value]}",
+            f"tool_result={counts[ConversationRecordKind.TOOL_RESULT.value]}",
+        ]
+        last_user_text = _last_text(records, ConversationRecordKind.USER_TEXT)
+        last_assistant_text = _last_text(records, ConversationRecordKind.ASSISTANT_TEXT)
+        if last_user_text:
+            parts.append(f"last_user={preview_text(last_user_text, limit=48)}")
+        if last_assistant_text:
+            parts.append(f"last_assistant={preview_text(last_assistant_text, limit=48)}")
+
+        self.memory.record_conversation_summary(
+            "Session summary: " + "; ".join(parts),
+            source="deterministic",
+            message_count=message_count,
+            metadata=counts,
+        )
+        self._active_session_start_index = None
 
 
 def _classify_control_command(text: str) -> str | None:
@@ -385,3 +466,23 @@ def _encoded_audio_byte_count(value: Any) -> int | None:
         return len(base64.b64decode(value, validate=True))
     except (binascii.Error, ValueError):
         return None
+
+
+def _count_records(
+    records: list[ConversationRecord],
+    kind: ConversationRecordKind,
+) -> int:
+    return sum(1 for record in records if record.kind is kind)
+
+
+def _last_text(
+    records: list[ConversationRecord],
+    kind: ConversationRecordKind,
+) -> str | None:
+    for record in reversed(records):
+        if record.kind is not kind:
+            continue
+        text = record.payload.get("text")
+        if isinstance(text, str) and text.strip():
+            return text.strip()
+    return None

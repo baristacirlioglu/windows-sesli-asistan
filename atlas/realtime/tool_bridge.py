@@ -44,7 +44,8 @@ class ToolBridge:
     def handle_tool_call(self, event: Mapping[str, Any]) -> ToolResult:
         try:
             request = normalize_tool_call_event(event)
-            tool = self.registry.get(request.name)
+            resolved_tool_name = self.registry.resolve_tool_name(request.name)
+            tool = self.registry.get(resolved_tool_name)
         except (UnknownToolError, ValueError, json.JSONDecodeError) as exc:
             self.audit_logger.record(
                 "tool_call.invalid",

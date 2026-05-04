@@ -32,7 +32,8 @@ def test_tool_registry_registers_tool() -> None:
     registry.register(tool)
 
     assert registry.get("dummy.tool") is tool
-    assert registry.realtime_schemas()[0]["name"] == "dummy.tool"
+    assert registry.realtime_schemas()[0]["name"] == "dummy_tool"
+    assert registry.resolve_tool_name("dummy_tool") == "dummy.tool"
 
 
 def test_tool_registry_unknown_tool_raises_controlled_error() -> None:

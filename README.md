@@ -12,6 +12,8 @@ Realtime session, audio pipeline, tool result ve sleep/shutdown akislarini
 baglayan conversation orchestration katmani, Phase 5 ile de tool
 implementasyonlari icin daha belirgin guvenli adapter sinirlari, Phase 6 ile
 confirmation UI placeholder, audit event formati ve hassas veri maskeleme
+eklendi. Phase 7 ile SQLite migration'li memory store, preferences, command
+history, deterministic conversation summary ve memory privacy kontrolleri
 eklendi. Gercek Realtime baglanti sadece `--connect-realtime` ve
 `OPENAI_API_KEY` ile denenir.
 
@@ -33,7 +35,8 @@ Yeni bir calismaya baslamadan once su dosyalari oku:
 - `atlas/tools`: BaseTool, ToolRegistry ve ilk guvenli tool implementasyonlari.
 - `atlas/safety`: risk seviyeleri, safety policy, confirmation yonetimi, audit
   eventleri ve masking.
-- `atlas/memory`: SQLite tabanli hafiza skeletonlari.
+- `atlas/memory`: SQLite migration'li memory store, preferences, command history
+  ve conversation summary servisleri.
 - `atlas/ui`: tray/status ve confirmation UI placeholder modulleri.
 - `atlas/tests`: pytest testleri.
 
@@ -81,6 +84,11 @@ Windows tray kutuphanesi bu branch'te eklenmedi. High risk islem onaylansa bile
 WhatsApp send, PowerShell execution ve screen control gibi tehlikeli gercek
 implementasyonlar aktif degildir.
 
+Memory tarafinda `memory.manage` tool'u kullanilir. Memory view/status LOW risk
+kalir; preference yazma ve memory enable MEDIUM risk olarak loglanir; memory
+delete/clear/disable HIGH risk olup confirmation lifecycle'ina girer. Tool
+result ve audit payload'lari Phase 6 masking katmanindan gecmeye devam eder.
+
 ## Kurulum
 
 ```powershell
@@ -108,11 +116,26 @@ ATLAS_AUDIT_LOG_PATH=
 olarak normal logger'a yazilir. Path verilirse JSONL formatinda dosyaya append
 edilir.
 
+Phase 7 memory ayarlari:
+
+```dotenv
+ATLAS_MEMORY_ENABLED=true
+ATLAS_MEMORY_PATH=atlas_memory.sqlite3
+ATLAS_MEMORY_RECORD_COMMAND_HISTORY=true
+ATLAS_MEMORY_RECORD_CONVERSATION_SUMMARIES=true
+```
+
+`ATLAS_MEMORY_PATH` altindaki SQLite dosyalari `.gitignore` ile takip disidir.
+`ATLAS_MEMORY_ENABLED=false` yazma davranisini devre disi birakir; mevcut store
+silinmez. Silme/clear islemleri `memory.manage` uzerinden HIGH risk confirmation
+sinirindan gecer.
+
 Gercek openWakeWord adapterini denemek icin opsiyonel dependency grubu
-kurulabilir:
+kurulabilir. Offline Vosk speech provider icin `speech` extra kullanilir:
 
 ```powershell
 python -m pip install -e ".[dev,wake-word]"
+python -m pip install -e ".[dev,speech]"
 ```
 
 ## Test ve Kalite
@@ -283,6 +306,28 @@ state'e gectigini loglarda gosterir. Normal bootstrap kontrolu icin:
 ```powershell
 python -m atlas.app.main
 ```
+
+Windows uzerinde gercek sesle tek seferlik wake word testi icin iki offline
+provider yolu vardir. Windows `System.Speech` recognizer kuruluysa
+`windows_speech` kullanilabilir; recognizer yoksa `vosk` provider lokal model
+klasoruyle calisir:
+
+```dotenv
+ATLAS_WAKE_WORD_PROVIDER=vosk
+ATLAS_WAKE_WORD_MODEL_PATH=C:/Users/<user>/AppData/Local/Atlas/models/vosk-model-small-en-us-0.15
+ATLAS_AUDIO_FAKE_MODE=true
+ATLAS_REALTIME_ENABLED=false
+ATLAS_REALTIME_MOCK_MODE=true
+```
+
+```powershell
+python -m atlas.app.main --live-wake-word --live-wake-word-timeout-seconds 120
+```
+
+Bu mod Windows'un yerel `System.Speech` recognizer'ini kullanir, OpenAI API'ye
+veya Vosk'un lokal modeline baglanir, OpenAI API'ye baglanmaz ve wake word kabul
+edilince Realtime/audio tarafinda fake-safe akisa gecer. Vosk modeli repo disinda
+kullanici-local cache altinda tutulmalidir.
 
 Wake word config degerleri:
 
@@ -479,6 +524,78 @@ Kapsam disi kalan gercek islemler degismedi: WhatsApp send, PowerShell
 execution, screen screenshot/OCR/click/type/hotkey ve destructive filesystem
 action'lar hala yoktur.
 
+## Phase 7 Memory ve Kisisellestirme
+
+Phase 7, memory katmanini uygulama akisina fake-first ve privacy-first sekilde
+baglar. SQLite store artik explicit migration stratejisi kullanir:
+
+- `schema_migrations` tablosu her migration'in version/name/applied_at kaydini
+  tutar.
+- `PRAGMA user_version` guncel schema version'i `1` olarak isaretler.
+- Legacy `preferences(key, value)` ve `command_history(id, command, created_at)`
+  tablolarina eksik kolonlar `ALTER TABLE ADD COLUMN` ile eklenir.
+- Yeni tablolar: `memory_settings`, `preferences`, `command_history` ve
+  `conversation_summaries`.
+- Migration idempotenttir; ayni store yeniden acildiginda veri korunur ve
+  migration tekrar uygulanmaz.
+
+Memory servis akisi:
+
+- `AtlasMemory`, `SQLiteStore` uzerinde effective enable durumunu hesaplar:
+  config enable ve store enable birlikte true ise yazma yapilir.
+- Preference key'leri allowlist ile sinirli tutulur:
+  `preferred_language`, `response_style`, `user_name`, `timezone`,
+  `accessibility_notes`, `favorite_apps`, `favorite_websites`.
+- Secret benzeri key/value'lar preference olarak kaydedilmez; command ve summary
+  metinleri `sanitize_text` ile secret pattern'lerinden arindirilerek store'a
+  yazilir.
+- `RealtimeClient` session update instructions'i memory servisinden alabilir.
+  Stored preferences sadece dil, ton ve erisilebilirlik gibi guvenli
+  kisisellestirme icin kullanilir; safety, audit, confirmation veya tool
+  restriction davranisini asla gevsetmez.
+- `AtlasConversationOrchestrator`, user text ve Realtime transcript kayitlarini
+  command history'ye yazar. Session kapanirken API kullanmadan deterministic
+  summary olusturur: user/assistant text, audio ve tool result sayilari ile son
+  user/assistant preview'lari kaydedilir.
+
+Memory privacy ve kullanici kontrolleri:
+
+- `memory.manage` action'lari:
+  - `status` ve `view`: memory durumunu ve preview tabanli snapshot'i verir.
+  - `set_preference`: allowlist'li preference yazar.
+  - `delete_preference`, `clear_preferences`, `clear_command_history`,
+    `delete_conversation_summary`, `clear_conversation_summaries`, `delete_all`:
+    persistent SQLite store'da silme uygular.
+  - `disable` ve `enable`: store seviyesinde memory yazma durumunu degistirir.
+- View result'lari full free-text yerine preview + length + truncated formatini
+  kullanir.
+- Delete/clear/disable HIGH risk oldugu icin Realtime tool call akisi
+  confirmation olmadan store'u degistirmez.
+- `HeadlessMemoryUI`, Phase 8 gercek tray/settings UI icin memory view,
+  enable/disable ve delete event state sozlesmesini tutar; bu phase'te gercek
+  Windows UI dependency'si eklenmedi.
+
+Fake-first/test stratejisi:
+
+- SQLite migration testleri legacy schema'dan Phase 7 schema'sina gecisi
+  `tmp_path` ve deterministic clock ile dogrular.
+- Memory write/read/delete/disable testleri `:memory:` veya temp SQLite store
+  kullanir.
+- `memory.manage` tests, `ToolBridge`, `SafetyPolicy`, `ConfirmationManager`,
+  `InMemoryAuditSink` ve `HeadlessMemoryUI` ile HIGH risk confirmation ve audit
+  masking davranisini dogrular.
+- Realtime personalization testi `FakeRealtimeTransport` kullanir; session
+  update instructions icinde preference context'i gorulur ama gercek network
+  yoktur.
+- Orchestrator persistence testi `MockWakeWordProvider`, `FakeRealtimeTransport`,
+  `FakeMicrophoneInput` ve `FakeSpeakerOutput` ile command history ve summary
+  kaydini dogrular.
+
+Gercek OpenAI API, gercek mikrofon/speaker, gercek wake word modeli, gercek
+desktop automation, gercek WhatsApp send, gercek PowerShell execution, gercek
+screen control ve destructive filesystem action'lar Phase 7 kapsaminda hala
+yoktur.
+
 ## Mevcut Tool'lar
 
 - `app.launch`: Whitelist + Windows/PATH discovery ile sinirli app acma.
@@ -489,10 +606,12 @@ action'lar hala yoktur.
 - `whatsapp.message`: Manuel draft bilgisi hazirlar; gercek send disabled ve HIGH risk.
 - `powershell.disabled`: Allowlist/confirmation adapter plani var, execution yok.
 - `screen.placeholder`: Passive/control action risk modeli var, screen access yok.
+- `memory.manage`: SQLite memory status/view, allowlist'li preference yazma,
+  command history/summary snapshot'i, delete/clear ve enable/disable kontrolleri.
 
 ## Sonraki Branch Plani
 
-1. Phase 7 memory ve kisisellestirme.
-2. SQLite migration stratejisi.
-3. Preferences akisini config ve assistant davranisina baglama.
-4. Command history ve conversation summary kaydi.
+1. Phase 8 tray UI ve ayarlar.
+2. Windows tray icon, lifecycle status ve quick actions.
+3. Settings UI: model/provider/devices/memory/confirmation policy.
+4. Log ve diagnostic export.

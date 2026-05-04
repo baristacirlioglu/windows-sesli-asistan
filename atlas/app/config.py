@@ -36,6 +36,10 @@ class AtlasConfig:
     audio_input_device: str | None = None
     audio_output_device: str | None = None
     audio_fake_mode: bool = True
+    memory_enabled: bool = True
+    memory_path: str = "atlas_memory.sqlite3"
+    memory_record_command_history: bool = True
+    memory_record_conversation_summaries: bool = True
 
 
 def load_config(env_file: str | Path | None = None) -> AtlasConfig:
@@ -115,6 +119,19 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
         audio_output_device=_get_value("ATLAS_AUDIO_OUTPUT_DEVICE", file_values) or None,
         audio_fake_mode=_parse_bool(
             _get_value("ATLAS_AUDIO_FAKE_MODE", file_values),
+            default=True,
+        ),
+        memory_enabled=_parse_bool(
+            _get_value("ATLAS_MEMORY_ENABLED", file_values),
+            default=True,
+        ),
+        memory_path=_get_value("ATLAS_MEMORY_PATH", file_values) or "atlas_memory.sqlite3",
+        memory_record_command_history=_parse_bool(
+            _get_value("ATLAS_MEMORY_RECORD_COMMAND_HISTORY", file_values),
+            default=True,
+        ),
+        memory_record_conversation_summaries=_parse_bool(
+            _get_value("ATLAS_MEMORY_RECORD_CONVERSATION_SUMMARIES", file_values),
             default=True,
         ),
     )

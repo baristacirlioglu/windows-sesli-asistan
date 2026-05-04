@@ -81,15 +81,39 @@ def build_session_update_event(
     *,
     instructions: str,
     tools: list[dict[str, Any]] | None = None,
+    model: str | None = None,
     output_modalities: list[str] | None = None,
     tool_choice: str = "auto",
+    voice: str = "marin",
+    audio_sample_rate: int = 24000,
 ) -> dict[str, Any]:
     session: dict[str, Any] = {
         "type": "realtime",
+        "model": model,
         "instructions": instructions,
-        "output_modalities": output_modalities or ["text"],
+        "output_modalities": output_modalities or ["audio"],
         "tool_choice": tool_choice,
+        "audio": {
+            "input": {
+                "format": {
+                    "type": "audio/pcm",
+                    "rate": audio_sample_rate,
+                },
+                "turn_detection": {
+                    "type": "semantic_vad",
+                },
+            },
+            "output": {
+                "format": {
+                    "type": "audio/pcm",
+                    "rate": audio_sample_rate,
+                },
+                "voice": voice,
+            },
+        },
     }
+    if not model:
+        session.pop("model")
     if tools is not None:
         session["tools"] = tools
 

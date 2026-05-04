@@ -125,6 +125,7 @@ def test_wake_word_starts_realtime_session_and_audio_pipeline() -> None:
     assert pipeline.is_running
     assert not listener.is_running
     assert transport.sent_events[0]["type"] == "session.update"
+    assert transport.sent_events[0]["session"]["output_modalities"] == ["audio"]
     assert ConversationRecordKind.WAKE_WORD in record_kinds(orchestrator)
     assert ConversationRecordKind.SESSION_STARTED in record_kinds(orchestrator)
 

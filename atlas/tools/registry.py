@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -30,13 +31,19 @@ class DuplicateToolError(ToolRegistryError):
 class ToolRegistry:
     def __init__(self, tools: Iterable[BaseTool] | None = None) -> None:
         self._tools: dict[str, BaseTool] = {}
+        self._realtime_name_map: dict[str, str] = {}
         for tool in tools or ():
             self.register(tool)
 
     def register(self, tool: BaseTool) -> None:
         if tool.name in self._tools:
             raise DuplicateToolError(tool.name)
+        realtime_name = _normalize_realtime_tool_name(tool.name)
+        existing_tool_name = self._realtime_name_map.get(realtime_name)
+        if existing_tool_name and existing_tool_name != tool.name:
+            raise DuplicateToolError(realtime_name)
         self._tools[tool.name] = tool
+        self._realtime_name_map[realtime_name] = tool.name
 
     def get(self, tool_name: str) -> BaseTool:
         try:
@@ -44,11 +51,21 @@ class ToolRegistry:
         except KeyError as exc:
             raise UnknownToolError(tool_name) from exc
 
+    def resolve_tool_name(self, tool_name: str) -> str:
+        if tool_name in self._tools:
+            return tool_name
+        return self._realtime_name_map.get(tool_name, tool_name)
+
     def list_tools(self) -> list[BaseTool]:
         return list(self._tools.values())
 
     def realtime_schemas(self) -> list[dict[str, Any]]:
-        return [tool.realtime_schema() for tool in self.list_tools()]
+        schemas: list[dict[str, Any]] = []
+        for tool in self.list_tools():
+            schema = dict(tool.realtime_schema())
+            schema["name"] = _normalize_realtime_tool_name(tool.name)
+            schemas.append(schema)
+        return schemas
 
     def execute(self, tool_name: str, args: Mapping[str, Any]) -> ToolResult:
         tool = self.get(tool_name)
@@ -103,3 +120,8 @@ class ToolRegistry:
                 },
             )
         return result
+
+
+def _normalize_realtime_tool_name(tool_name: str) -> str:
+    normalized = re.sub(r"[^a-zA-Z0-9_-]+", "_", tool_name.strip())
+    return normalized.strip("_") or "tool"

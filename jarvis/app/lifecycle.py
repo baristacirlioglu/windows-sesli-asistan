@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from enum import StrEnum
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -23,10 +24,33 @@ class JarvisLifecycle:
             self._transition(JarvisState.LISTENING)
         return self.state
 
-    def on_wake_word_detected(self) -> JarvisState:
+    def wake_word_detected(self, event: Any | None = None) -> JarvisState:
+        phrase = getattr(event, "phrase", None)
+        confidence = getattr(event, "confidence", None)
+
+        if self.state is JarvisState.SHUTTING_DOWN:
+            logger.info(
+                "wake_word_ignored_shutting_down",
+                extra={"phrase": phrase, "confidence": confidence},
+            )
+            return self.state
+
         if self.state in {JarvisState.IDLE, JarvisState.LISTENING, JarvisState.SLEEPING}:
+            logger.info(
+                "wake_word_detected",
+                extra={"phrase": phrase, "confidence": confidence, "state": self.state},
+            )
             self._transition(JarvisState.ACTIVE)
+            return self.state
+
+        logger.info(
+            "wake_word_ignored_already_active",
+            extra={"phrase": phrase, "confidence": confidence},
+        )
         return self.state
+
+    def on_wake_word_detected(self) -> JarvisState:
+        return self.wake_word_detected()
 
     def handle_user_text(self, text: str) -> JarvisState:
         normalized = _normalize_turkish_command(text)

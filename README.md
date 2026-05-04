@@ -64,6 +64,36 @@ python -m ruff check .
 python -m pytest
 ```
 
+## Wake Word Mimarisi
+
+Wake word katmani `jarvis/audio/wake_word.py` icindedir:
+
+- `WakeWordProvider`: provider protokolu. `start`, `stop`, `listen` ve `is_running`
+  sozlesmesini tanimlar.
+- `WakeWordEvent`: algilanan phrase, confidence, timestamp, provider ve opsiyonel raw
+  payload tasir.
+- `MockWakeWordProvider`: test ve lokal gelistirme icin mikrofon istemeyen provider.
+- `WakeWordListener`: config'teki phrase, confidence threshold ve cooldown ayarlarini
+  uygular; kabul edilen event'i lifecycle'a bildirir.
+- `OptionalOpenWakeWordProvider`: openWakeWord icin ileride doldurulacak skeleton.
+
+Mock provider defaulttur ve gercek mikrofon gerektirmez. Manuel tetikleme icin:
+
+```powershell
+python -m jarvis.app.main --mock-trigger
+```
+
+Bu komut mock provider ile `hey jarvis` event'i uretir ve lifecycle'in `active`
+state'e gectigini loglarda gosterir. Normal bootstrap kontrolu icin:
+
+```powershell
+python -m jarvis.app.main
+```
+
+Gercek provider bu branch'te zorunlu degildir. openWakeWord ve Windows mikrofon
+pipeline'i agir bagimlilik ve cihaz erisimi gerektirdigi icin sonraki branch'e
+birakildi; CI/test ortami mikrofon veya ses cihazi istemez.
+
 ## Mevcut Tool'lar
 
 - `app.launch`: Chrome, VS Code, Spotify ve Steam icin whitelist tabanli app acma.
@@ -76,8 +106,8 @@ python -m pytest
 
 ## Sonraki Branch Plani
 
-1. Gercek offline wake word entegrasyonu.
-2. OpenAI Realtime WebSocket adapter implementasyonu.
+1. `realtime-client-connection`: OpenAI Realtime WebSocket adapter implementasyonu.
+2. Gercek offline wake word provider entegrasyonu.
 3. Ses giris/cikis pipeline'i.
 4. UI tray kontrolu ve durum gostergeleri.
 5. Tool'lar icin daha zengin schema, audit log ve kullanici confirmation UI'i.

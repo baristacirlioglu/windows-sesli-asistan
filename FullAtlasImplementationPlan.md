@@ -87,7 +87,7 @@ Tamamlanan ciktilar:
 
 ## Phase 2 - Ses Giris/Cikis Pipeline'i
 
-Durum: Siradaki kesin asama.
+Durum: Tamamlandi.
 
 Kapsam:
 
@@ -105,7 +105,36 @@ Kabul kriteri:
 - Gercek cihaz yokken testler calisir.
 - Audio pipeline Realtime client'tan ayrik adapter sinirinda kalir.
 
+Tamamlanan ciktilar:
+
+- `AudioFrame` metadata modeli eklendi: bytes, sample rate, channel count,
+  sample width ve timestamp.
+- `MicrophoneInput` ve `SpeakerOutput` protokolleri `start`, `stop`,
+  frame read/write ve `is_running` sinirlariyla tanimlandi.
+- `FakeMicrophoneInput` queued frame okuma ile deterministic test adapteri
+  sagliyor.
+- `FakeSpeakerOutput` yazilan frameleri kaydediyor ve cihaz gerektirmiyor.
+- Gercek Windows audio karari `sounddevice` olarak verildi; adapterler
+  `SoundDeviceMicrophoneInput` ve `SoundDeviceSpeakerOutput` icinde lazy import
+  ile tutuluyor.
+- `AudioPipeline`, mikrofon frame'ini Base64 encoded
+  `input_audio_buffer.append` event'ine cevirip `send_event` sozlesmesini
+  saglayan Realtime client/transport'a gonderebiliyor.
+- Gelen `response.output_audio.delta` eventleri Base64 decode edilip
+  `SpeakerOutput` tarafina `AudioFrame` olarak yaziliyor; legacy
+  `response.audio.delta` toleransli destekleniyor.
+- Unknown/unsupported audio eventler crash ettirmeden ignore ediliyor.
+- Config'e `ATLAS_AUDIO_SAMPLE_RATE`, `ATLAS_AUDIO_CHANNELS`,
+  `ATLAS_AUDIO_SAMPLE_WIDTH`, `ATLAS_AUDIO_FRAME_DURATION_MS`,
+  `ATLAS_AUDIO_BUFFER_FRAMES`, `ATLAS_AUDIO_INPUT_DEVICE`,
+  `ATLAS_AUDIO_OUTPUT_DEVICE` ve `ATLAS_AUDIO_FAKE_MODE` eklendi.
+- README, audio mimarisi, fake adapter amaci, `sounddevice` karari ve Phase 3
+  sonraki asama bilgisiyle guncellendi.
+- 45 test geciyor.
+
 ## Phase 3 - Gercek Wake Word Provider
+
+Durum: Siradaki kesin asama.
 
 Kapsam:
 

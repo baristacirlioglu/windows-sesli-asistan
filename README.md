@@ -4,10 +4,11 @@ Bu repo, Windows uzerinde calisacak kisisel bir "Atlas" masaustu asistani icin
 temiz ve test edilebilir mimari iskeleti icerir.
 
 Bu branch varsayilan olarak gercek Realtime API baglantisi, gercek wake word
-modeli, WhatsApp gonderimi, PowerShell komut calistirma ve ekran kontrolu yapmaz.
-Phase 1 ile OpenAI Realtime WebSocket adapter mimarisi eklendi; gercek baglanti
-sadece `--connect-realtime` ve `OPENAI_API_KEY` ile denenir. Amac, sonraki
-branch'lerde bu parcalari guvenli adapter sinirlari icinde doldurabilmek.
+modeli, gercek audio cihaz zorunlulugu, WhatsApp gonderimi, PowerShell komut
+calistirma ve ekran kontrolu yapmaz. Phase 1 ile OpenAI Realtime WebSocket
+adapter mimarisi eklendi; Phase 2 ile fake-first ses giris/cikis pipeline'i
+kuruldu. Gercek Realtime baglanti sadece `--connect-realtime` ve
+`OPENAI_API_KEY` ile denenir.
 
 ## Proje Hafizasi
 
@@ -20,7 +21,8 @@ Yeni bir calismaya baslamadan once su dosyalari oku:
 ## Mimari
 
 - `atlas/app`: config, logging ve uygulama yasam dongusu.
-- `atlas/audio`: wake word, mikrofon ve hoparlor adapter arayuzleri.
+- `atlas/audio`: wake word, mikrofon, hoparlor ve Realtime audio pipeline
+  adapterleri.
 - `atlas/realtime`: OpenAI Realtime API icin client/session/event/tool bridge skeletonlari.
 - `atlas/tools`: BaseTool, ToolRegistry ve ilk guvenli tool implementasyonlari.
 - `atlas/safety`: risk seviyeleri, safety policy ve confirmation yonetimi.
@@ -130,9 +132,72 @@ Testlerde `FakeRealtimeTransport` kullanilir. Bu sayede `session.created`,
 `session.updated`, function call, invalid JSON ve unknown tool senaryolari
 gercek OpenAI network'una baglanmadan dogrulanir.
 
-Ses pipeline'i bu phase'in disindadir. Mikrofon frame gonderimi,
-Base64 audio buffer, gelen audio playback, device selection ve barge-in davranisi
-Phase 2'de ele alinacak.
+## Phase 2 Ses Giris/Cikis Pipeline'i
+
+Phase 2, gercek cihaz entegrasyonunu adapter arkasinda tutarak test edilebilir
+audio pipeline'i kurar. Lokal gelistirme ve CI default olarak fake audio ile
+calisir; mikrofon veya hoparlor cihazina ihtiyac yoktur.
+
+Audio katmani:
+
+- `atlas/audio/microphone.py`
+  - `AudioFrame`: raw PCM bytes, sample rate, channel count, sample width ve
+    timestamp metadata'sini tasir.
+  - `MicrophoneInput`: `start`, `stop`, `read_frame` ve `is_running`
+    sozlesmesi.
+  - `FakeMicrophoneInput`: deterministic queued frame okuma saglar.
+  - `SoundDeviceMicrophoneInput`: gercek cihaz icin lazy `sounddevice`
+    adapteridir.
+- `atlas/audio/speaker.py`
+  - `SpeakerOutput`: `start`, `stop`, `write_frame` ve `is_running`
+    sozlesmesi.
+  - `FakeSpeakerOutput`: yazilan frameleri test icin kaydeder.
+  - `SoundDeviceSpeakerOutput`: gercek cikis cihazini lazy `sounddevice`
+    adapteriyle sarar.
+- `atlas/audio/pipeline.py`
+  - `AudioPipeline`, `MicrophoneInput`tan tek frame okuyup `send_event`
+    sozlesmesini saglayan bir Realtime client veya transport'a
+    `input_audio_buffer.append` event'i gonderir.
+  - Event builder raw frame bytes'ini Base64 encode eder:
+    `{"type": "input_audio_buffer.append", "audio": "..."}`.
+  - Playback handler, guncel GA Realtime audio cikis eventi olan
+    `response.output_audio.delta` icindeki Base64 delta'yi decode edip
+    `SpeakerOutput.write_frame` ile cikarir. Legacy `response.audio.delta`
+    toleransli olarak desteklenir.
+  - Bilinmeyen veya unsupported audio eventleri frame yazmadan ignore edilir ve
+    crash ettirmez.
+
+OpenAI Realtime dokumani WebSocket uzerinden audio input icin
+[`input_audio_buffer.append`](https://developers.openai.com/api/docs/guides/realtime-conversations#streaming-audio-input-to-the-server)
+event'inde Base64-encoded audio bytes kullanildigini belirtir. Server audio
+output icin guncel GA event adi
+[`response.output_audio.delta`](https://developers.openai.com/api/docs/guides/realtime-conversations#working-with-audio-output-from-a-websocket)
+olarak kullanilir; beta migration dokumani eski `response.audio.delta` adinin
+`response.output_audio.delta` olarak degistigini soyler.
+
+Gercek Windows audio dependency'si olarak `sounddevice` secildi. Sebep:
+PortAudio tabanli, Windows/macOS/Linux destekli, sync/callback tabanli stream
+API'si bu projenin adapter sinirina iyi oturuyor ve `RawInputStream` /
+`RawOutputStream` ile raw PCM bytes kullanilabildigi icin fake adapterlerle ayni
+`AudioFrame` modeline baglanabiliyor. Import lazy yapilir; fake audio testleri
+`sounddevice`, PortAudio, mikrofon veya hoparlor gerektirmez.
+
+Audio config degerleri:
+
+```dotenv
+ATLAS_AUDIO_SAMPLE_RATE=24000
+ATLAS_AUDIO_CHANNELS=1
+ATLAS_AUDIO_SAMPLE_WIDTH=2
+ATLAS_AUDIO_FRAME_DURATION_MS=20
+ATLAS_AUDIO_BUFFER_FRAMES=50
+ATLAS_AUDIO_INPUT_DEVICE=
+ATLAS_AUDIO_OUTPUT_DEVICE=
+ATLAS_AUDIO_FAKE_MODE=true
+```
+
+Bu phase'te gercek wake word modeli, desktop automation, WhatsApp gonderimi,
+PowerShell execution ve screen control kapsam disidir. Sonraki net asama Phase
+3: gercek offline wake word provider entegrasyonudur.
 
 ## Wake Word Mimarisi
 
@@ -160,9 +225,9 @@ state'e gectigini loglarda gosterir. Normal bootstrap kontrolu icin:
 python -m atlas.app.main
 ```
 
-Gercek provider bu branch'te zorunlu degildir. openWakeWord ve Windows mikrofon
-pipeline'i agir bagimlilik ve cihaz erisimi gerektirdigi icin sonraki branch'e
-birakildi; CI/test ortami mikrofon veya ses cihazi istemez.
+Gercek provider bu branch'te zorunlu degildir. openWakeWord inference ve wake
+word model entegrasyonu sonraki branch'e birakildi; CI/test ortami mikrofon veya
+ses cihazi istemez.
 
 ## Mevcut Tool'lar
 
@@ -176,9 +241,8 @@ birakildi; CI/test ortami mikrofon veya ses cihazi istemez.
 
 ## Sonraki Branch Plani
 
-1. Ses giris/cikis pipeline'i.
-2. Gercek offline wake word provider entegrasyonu.
-3. Conversation orchestration.
-4. UI tray kontrolu ve durum gostergeleri.
-5. Tool'lar icin daha zengin schema, audit log ve kullanici confirmation UI'i.
-6. Hafiza katmani icin tercih ve komut gecmisi akislarinin tamamlanmasi.
+1. Gercek offline wake word provider entegrasyonu.
+2. Conversation orchestration.
+3. UI tray kontrolu ve durum gostergeleri.
+4. Tool'lar icin daha zengin schema, audit log ve kullanici confirmation UI'i.
+5. Hafiza katmani icin tercih ve komut gecmisi akislarinin tamamlanmasi.

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "windows-sesli-asistan"
 version = "0.1.0"
-description = "Windows-first personal Jarvis assistant architecture skeleton."
+description = "Windows-first personal Atlas assistant architecture skeleton."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
@@ -17,11 +17,11 @@ dev = [
 ]
 
 [project.scripts]
-jarvis-assistant = "jarvis.app.main:main"
+atlas-assistant = "atlas.app.main:main"
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
-testpaths = ["jarvis/tests"]
+testpaths = ["atlas/tests"]
 
 [tool.ruff]
 line-length = 100

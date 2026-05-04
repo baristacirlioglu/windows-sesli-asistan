@@ -1,0 +1,219 @@
+# FullAtlasImplementationPlan
+
+Son guncelleme: 2026-05-04
+
+Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
+ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
+
+## Urun Hedefi
+
+Atlas; Windows'ta calisan, `Hey Atlas` ile uyanan, OpenAI Realtime uzerinden
+sesli konusan, yerel bilgisayar islemlerini guvenli tool'larla yapan ve
+kullanici tercihlerini hatirlayan masaustu asistanidir.
+
+## Temel Ilkeler
+
+- Once guvenli adapter sinirlari, sonra gercek entegrasyon.
+- Her high risk islem explicit confirmation gerektirir.
+- Mikrofon, hoparlor, ekran, dosya sistemi ve shell islemleri test edilebilir
+  protokoller arkasinda tutulur.
+- Lokal gelistirme ve CI mikrofon, ses cihazi veya gercek API zorunlulugu
+  olmadan calisabilmelidir.
+- Her asama sonunda test ve tracer guncellenmelidir.
+
+## Phase 0 - Isimlendirme ve Mimari Iskelet
+
+Durum: Tamamlandi.
+
+Kapsam:
+
+- Eski asistan isimlendirmesini Atlas'a tasima.
+- `atlas` paket klasoru, `AtlasConfig`, `AtlasLifecycle`, `AtlasState`.
+- Varsayilan wake word: `hey atlas`.
+- Env prefix: `ATLAS_`.
+- Mock wake word provider ve lifecycle testleri.
+- Tool registry, safety policy, confirmation manager ve placeholder tool'lar.
+- Proje takip dosyalari: `CurrentState.md`,
+  `FullAtlasImplementationPlan.md`, `AtlasPlanTracer.md`.
+
+Kabul kriteri:
+
+- Kodda eski asistan adinin hicbir izi kalmamalidir.
+- `python -m atlas.app.main --mock-trigger` mock wake word akisiyla active
+  state'e gecmelidir.
+- Testler gecmelidir.
+
+## Phase 1 - OpenAI Realtime Client Connection
+
+Durum: Siradaki kesin asama.
+
+Kapsam:
+
+- Resmi ve guncel OpenAI Realtime dokumantasyonunu kontrol et.
+- Gerekli bagimlilikleri `pyproject.toml` icine ekle.
+- `RealtimeClient.connect()` icinde gercek session connection akisini kur.
+- Auth, model, instructions ve tool schema gonderimini destekle.
+- Server eventlerini normalize edip `RealtimeEvent` veya typed event yapisina
+  tasiyan adapter ekle.
+- Tool call eventlerini `ToolBridge` uzerinden calistir.
+- Baglanti kopmasi, reconnect, graceful close ve timeout davranislarini tanimla.
+- API anahtari yoksa skeleton/mock modda kalma davranisini koru.
+- Unit testlerde gercek network yerine fake transport kullan.
+
+Kabul kriteri:
+
+- API key yokken uygulama crash etmez.
+- Fake transport ile session create, instruction send, event receive ve tool call
+  akislari test edilir.
+- Realtime client tool schemasini registry'den alir.
+- Sleep/shutdown niyetleri lifecycle ile uyumlu kapanis akisina hazir olur.
+
+## Phase 2 - Ses Giris/Cikis Pipeline'i
+
+Kapsam:
+
+- Windows mikrofon capture adapter'i ekle.
+- Speaker/audio output adapter'i ekle.
+- Realtime'a audio frame gonderme ve gelen audio'yu oynatma akislarini kur.
+- Device selection, sample rate, buffer size ve backpressure davranislarini
+  ayarla.
+- Konusma kesme/barge-in davranisini planla.
+- Lokal testler icin fake microphone ve fake speaker kullan.
+
+Kabul kriteri:
+
+- Fake audio ile input/output pipeline test edilir.
+- Gercek cihaz yokken testler calisir.
+- Audio pipeline Realtime client'tan ayrik adapter sinirinda kalir.
+
+## Phase 3 - Gercek Wake Word Provider
+
+Kapsam:
+
+- Offline wake word provider secimini netlestir.
+- `Hey Atlas` modeli veya phrase tabanli algilama stratejisini belirle.
+- `OptionalOpenWakeWordProvider` skeletonunu gercek inference pipeline'ina bagla.
+- Confidence threshold, cooldown ve phrase normalization davranisini koru.
+- Wake word dinleme ile active session baslatma akislarini entegre et.
+
+Kabul kriteri:
+
+- Mock provider testleri korunur.
+- Gercek provider yoksa mock fallback calisir.
+- `Hey Atlas` algilandiginda lifecycle `active` state'e gecer.
+
+## Phase 4 - Conversation Orchestration
+
+Kapsam:
+
+- Wake word -> Realtime session -> tool calls -> sleep/idle state akislarini
+  tek orchestration katmaninda birlestir.
+- User text/audio, assistant text/audio ve tool result eventlerini kaydet.
+- `uyku moduna gec` komutu session'i kapatip wake word dinlemeyi surdurur.
+- `kendini kapat` komutu uygulamayi temiz kapatir.
+- Error state ve retry stratejisi ekle.
+
+Kabul kriteri:
+
+- Lifecycle state transition testleri genisletilir.
+- Session kapanis ve yeniden uyanma akislari deterministik test edilir.
+
+## Phase 5 - Tool Implementasyonlarini Derinlestirme
+
+Kapsam:
+
+- `app.launch`: Windows app discovery ve whitelist genisletme.
+- `browser.open_url`: default browser ile acma, URL validation ve audit log.
+- `youtube.search`: arama ve oynatma akislarini netlestirme.
+- `filesystem.open_folder`: safe path policy ve user home sinirlari.
+- `whatsapp.message`: draft/send ayrimi, HIGH risk confirmation ve UI onayi.
+- `powershell.disabled`: sadece explicit allowlist ve confirmation ile sinirli
+  komut calistirma.
+- `screen.placeholder`: screenshot, OCR ve kontrollu UI automation planini
+  adapter arkasina alma.
+
+Kabul kriteri:
+
+- Her tool icin risk seviyesi ve schema testleri vardir.
+- HIGH risk tool confirmation olmadan calismaz.
+- Destructive filesystem ve shell operasyonlari default kapali kalir.
+
+## Phase 6 - Safety, Audit ve Confirmation UI
+
+Kapsam:
+
+- Pending confirmations icin tray veya desktop UI ekle.
+- Audit log formatini tanimla.
+- Tool argumanlari icin hassas veri maskeleme ekle.
+- User consent ve iptal akislarini dogrudan UI'a bagla.
+
+Kabul kriteri:
+
+- Confirmation UI olmadan HIGH risk islem calismaz.
+- Audit log testleri deterministic olur.
+
+## Phase 7 - Memory ve Kisisellestirme
+
+Kapsam:
+
+- SQLite schema migration stratejisi ekle.
+- Preferences akisini uygulama config ve assistant davranisina bagla.
+- Command history ve conversation summary kaydi ekle.
+- Kullaniciya hafizayi gosterme, silme ve devre disi birakma kontrolleri ekle.
+
+Kabul kriteri:
+
+- Memory yazma/okuma testleri var.
+- Kullanici silme istegi kalici store'da uygulanir.
+
+## Phase 8 - Tray UI ve Ayarlar
+
+Kapsam:
+
+- Windows tray icon, status indicator ve quick actions.
+- Wake word listening, active session, sleeping ve error durumlari.
+- Settings UI: model, provider, devices, confirmation policy.
+- Log ve diagnostic export.
+
+Kabul kriteri:
+
+- UI state modeli lifecycle ile senkron kalir.
+- Ayarlar restart sonrasi korunur.
+
+## Phase 9 - Windows Paketleme ve Startup
+
+Kapsam:
+
+- PyInstaller veya uygun paketleme stratejisini sec.
+- Windows startup shortcut veya scheduled task akisini ekle.
+- `.env`/settings dosyasi konumunu netlestir.
+- Release build ve local dev modlarini ayir.
+
+Kabul kriteri:
+
+- Temiz Windows ortaminda kurulum adimlari dokumante edilir.
+- Paketlenmis uygulama mock modda acilir.
+
+## Phase 10 - QA, Observability ve Stabilizasyon
+
+Kapsam:
+
+- Unit, integration ve smoke testleri genislet.
+- Structured logging ve hata raporlama.
+- Long-running session stabilite testleri.
+- Permission, privacy ve recovery senaryolari.
+
+Kabul kriteri:
+
+- Kritik akislarda test coverage vardir.
+- Kullaniciya zarar verebilecek tool davranislari default guvenli kalir.
+- README ve plan/tracer dosyalari guncel tutulur.
+
+## Surekli Handoff Kurali
+
+Her calisma sonunda:
+
+- `CurrentState.md` guncel proje ozetiyle revize edilir.
+- `AtlasPlanTracer.md` icinde son yapilan is ve kesin sonraki asama yazilir.
+- Yeni bir phase'e gecildiyse bu dosyadaki durumlar guncellenir.
+- Test/format komutlarinin sonucu final mesaja eklenir.

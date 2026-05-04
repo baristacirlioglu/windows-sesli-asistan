@@ -1,22 +1,30 @@
 # Windows Sesli Asistan
 
-Bu repo, Windows uzerinde calisacak kisisel bir "Jarvis" masaustu asistani icin
+Bu repo, Windows uzerinde calisacak kisisel bir "Atlas" masaustu asistani icin
 temiz ve test edilebilir mimari iskeleti icerir.
 
 Bu branch bilincli olarak gercek Realtime API baglantisi, gercek wake word modeli,
 WhatsApp gonderimi, PowerShell komut calistirma ve ekran kontrolu yapmaz. Amac,
 sonraki branch'lerde bu parcalari guvenli adapter sinirlari icinde doldurabilmek.
 
+## Proje Hafizasi
+
+Yeni bir calismaya baslamadan once su dosyalari oku:
+
+- `CurrentState.md`: projenin guncel ozeti.
+- `FullAtlasImplementationPlan.md`: tam Atlas implementation plani.
+- `AtlasPlanTracer.md`: son yapilan is, mevcut asama ve kesin sonraki adim.
+
 ## Mimari
 
-- `jarvis/app`: config, logging ve uygulama yasam dongusu.
-- `jarvis/audio`: wake word, mikrofon ve hoparlor adapter arayuzleri.
-- `jarvis/realtime`: OpenAI Realtime API icin client/session/event/tool bridge skeletonlari.
-- `jarvis/tools`: BaseTool, ToolRegistry ve ilk guvenli tool implementasyonlari.
-- `jarvis/safety`: risk seviyeleri, safety policy ve confirmation yonetimi.
-- `jarvis/memory`: SQLite tabanli hafiza skeletonlari.
-- `jarvis/ui`: tray/status placeholder modulleri.
-- `jarvis/tests`: pytest testleri.
+- `atlas/app`: config, logging ve uygulama yasam dongusu.
+- `atlas/audio`: wake word, mikrofon ve hoparlor adapter arayuzleri.
+- `atlas/realtime`: OpenAI Realtime API icin client/session/event/tool bridge skeletonlari.
+- `atlas/tools`: BaseTool, ToolRegistry ve ilk guvenli tool implementasyonlari.
+- `atlas/safety`: risk seviyeleri, safety policy ve confirmation yonetimi.
+- `atlas/memory`: SQLite tabanli hafiza skeletonlari.
+- `atlas/ui`: tray/status placeholder modulleri.
+- `atlas/tests`: pytest testleri.
 
 ## Tool Sistemi
 
@@ -66,7 +74,7 @@ python -m pytest
 
 ## Wake Word Mimarisi
 
-Wake word katmani `jarvis/audio/wake_word.py` icindedir:
+Wake word katmani `atlas/audio/wake_word.py` icindedir:
 
 - `WakeWordProvider`: provider protokolu. `start`, `stop`, `listen` ve `is_running`
   sozlesmesini tanimlar.
@@ -80,14 +88,14 @@ Wake word katmani `jarvis/audio/wake_word.py` icindedir:
 Mock provider defaulttur ve gercek mikrofon gerektirmez. Manuel tetikleme icin:
 
 ```powershell
-python -m jarvis.app.main --mock-trigger
+python -m atlas.app.main --mock-trigger
 ```
 
-Bu komut mock provider ile `hey jarvis` event'i uretir ve lifecycle'in `active`
+Bu komut mock provider ile `hey atlas` event'i uretir ve lifecycle'in `active`
 state'e gectigini loglarda gosterir. Normal bootstrap kontrolu icin:
 
 ```powershell
-python -m jarvis.app.main
+python -m atlas.app.main
 ```
 
 Gercek provider bu branch'te zorunlu degildir. openWakeWord ve Windows mikrofon

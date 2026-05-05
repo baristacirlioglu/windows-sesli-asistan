@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -43,6 +44,29 @@ class SettingsViewModel:
     audio_input_devices: tuple[AudioDeviceViewModel, ...] = field(default_factory=tuple)
     audio_output_devices: tuple[AudioDeviceViewModel, ...] = field(default_factory=tuple)
     audio_device_error: str | None = None
+
+
+@dataclass(frozen=True)
+class SettingsShellControl:
+    control_id: str
+    label: str
+    control_type: str
+    value: Any
+    options: tuple[tuple[str, str], ...] = field(default_factory=tuple)
+    enabled: bool = True
+
+
+@dataclass(frozen=True)
+class SettingsShellTab:
+    tab_id: str
+    label: str
+    controls: tuple[SettingsShellControl, ...] = field(default_factory=tuple)
+
+
+@dataclass(frozen=True)
+class SettingsShellLayout:
+    tabs: tuple[SettingsShellTab, ...]
+    active_tab_id: str = "general"
 
 
 @dataclass(frozen=True)
@@ -185,6 +209,247 @@ def settings_view_from_values(
         if value is not None:
             merged[key] = value
     return SettingsViewModel(**merged)
+
+
+def build_settings_shell_layout(view: SettingsViewModel) -> SettingsShellLayout:
+    return SettingsShellLayout(
+        tabs=(
+            SettingsShellTab(
+                tab_id="general",
+                label="General",
+                controls=(
+                    SettingsShellControl("model", "Model", "text", view.model),
+                    SettingsShellControl(
+                        "wake_word",
+                        "Wake phrase",
+                        "text",
+                        view.wake_word,
+                    ),
+                    SettingsShellControl(
+                        "wake_word_provider",
+                        "Wake provider",
+                        "select",
+                        view.wake_word_provider,
+                        options=tuple(
+                            (provider, provider) for provider in view.available_wake_word_providers
+                        ),
+                    ),
+                    SettingsShellControl(
+                        "audio_fake_mode",
+                        "Fake audio mode",
+                        "checkbox",
+                        view.audio_fake_mode,
+                    ),
+                ),
+            ),
+            SettingsShellTab(
+                tab_id="devices",
+                label="Devices",
+                controls=(
+                    SettingsShellControl(
+                        "audio_input_device",
+                        "Input device",
+                        "select",
+                        view.audio_input_device or "",
+                        options=_device_options(view.audio_input_devices),
+                    ),
+                    SettingsShellControl(
+                        "audio_output_device",
+                        "Output device",
+                        "select",
+                        view.audio_output_device or "",
+                        options=_device_options(view.audio_output_devices),
+                    ),
+                ),
+            ),
+            SettingsShellTab(
+                tab_id="memory_privacy",
+                label="Memory Privacy",
+                controls=(
+                    SettingsShellControl(
+                        "memory_enabled",
+                        "Memory enabled",
+                        "checkbox",
+                        view.memory_enabled,
+                    ),
+                    SettingsShellControl(
+                        "memory_record_command_history",
+                        "Command history",
+                        "checkbox",
+                        view.memory_record_command_history,
+                        enabled=view.memory_enabled,
+                    ),
+                    SettingsShellControl(
+                        "memory_record_conversation_summaries",
+                        "Conversation summaries",
+                        "checkbox",
+                        view.memory_record_conversation_summaries,
+                        enabled=view.memory_enabled,
+                    ),
+                ),
+            ),
+            SettingsShellTab(
+                tab_id="safety",
+                label="Safety",
+                controls=(
+                    SettingsShellControl(
+                        "confirm_high_risk",
+                        "Confirm high risk actions",
+                        "checkbox",
+                        view.confirm_high_risk,
+                    ),
+                    SettingsShellControl(
+                        "confirmation_timeout_seconds",
+                        "Confirmation timeout",
+                        "number",
+                        view.confirmation_timeout_seconds,
+                    ),
+                ),
+            ),
+            SettingsShellTab(
+                tab_id="diagnostics",
+                label="Diagnostics",
+                controls=(
+                    SettingsShellControl(
+                        "diagnostic_export_path",
+                        "Export folder",
+                        "text",
+                        view.diagnostic_export_path,
+                    ),
+                    SettingsShellControl(
+                        "diagnostic_max_files",
+                        "Max log files",
+                        "number",
+                        view.diagnostic_max_files,
+                    ),
+                    SettingsShellControl(
+                        "diagnostic_max_file_bytes",
+                        "Max bytes per file",
+                        "number",
+                        view.diagnostic_max_file_bytes,
+                    ),
+                    SettingsShellControl(
+                        "diagnostic_max_total_bytes",
+                        "Max total bytes",
+                        "number",
+                        view.diagnostic_max_total_bytes,
+                    ),
+                ),
+            ),
+        )
+    )
+
+
+def render_settings_shell_html(view: SettingsViewModel) -> str:
+    layout = build_settings_shell_layout(view)
+    nav = "\n".join(
+        f'<button type="button" data-tab="{_escape(tab.tab_id)}">{_escape(tab.label)}</button>'
+        for tab in layout.tabs
+    )
+    sections = "\n".join(_render_tab(tab) for tab in layout.tabs)
+    audio_error = (
+        f'<p class="error">{_escape(view.audio_device_error)}</p>'
+        if view.audio_device_error
+        else ""
+    )
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atlas Settings</title>
+  <style>
+    body {{ margin: 0; font-family: Segoe UI, Arial, sans-serif; color: #202124; }}
+    header {{ padding: 16px 20px; border-bottom: 1px solid #d8dde6; }}
+    nav {{ display: flex; gap: 6px; padding: 12px 20px; border-bottom: 1px solid #d8dde6; }}
+    button {{
+      border: 1px solid #b8c1cc;
+      background: #f8fafc;
+      padding: 7px 10px;
+      border-radius: 6px;
+    }}
+    main {{ padding: 8px 20px 24px; }}
+    section {{ margin: 18px 0 22px; }}
+    .field {{
+      display: grid;
+      grid-template-columns: minmax(180px, 240px) minmax(240px, 1fr);
+      gap: 12px;
+      align-items: center;
+      margin: 10px 0;
+    }}
+    input, select {{
+      min-height: 32px;
+      border: 1px solid #b8c1cc;
+      border-radius: 6px;
+      padding: 4px 8px;
+    }}
+    input[type="checkbox"] {{ width: 18px; min-height: 18px; }}
+    .error {{ color: #9f1239; }}
+  </style>
+</head>
+<body>
+  <header><h1>Atlas Settings</h1></header>
+  <nav aria-label="Settings tabs">{nav}</nav>
+  <main>{audio_error}{sections}</main>
+</body>
+</html>
+"""
+
+
+def _device_options(devices: tuple[AudioDeviceViewModel, ...]) -> tuple[tuple[str, str], ...]:
+    options = [("", "System default")]
+    for device in devices:
+        label = device.name
+        if device.host_api:
+            label = f"{label} ({device.host_api})"
+        if device.is_default and device.device_id:
+            label = f"{label} - default"
+        options.append((device.device_id, label))
+    return tuple(options)
+
+
+def _render_tab(tab: SettingsShellTab) -> str:
+    controls = "\n".join(_render_control(control) for control in tab.controls)
+    return (
+        f'<section data-tab-panel="{_escape(tab.tab_id)}">'
+        f"<h2>{_escape(tab.label)}</h2>{controls}</section>"
+    )
+
+
+def _render_control(control: SettingsShellControl) -> str:
+    label = f'<label for="{_escape(control.control_id)}">{_escape(control.label)}</label>'
+    disabled = " disabled" if not control.enabled else ""
+    if control.control_type == "select":
+        options = "\n".join(
+            _render_option(value, option_label, selected=value == str(control.value))
+            for value, option_label in control.options
+        )
+        field = (
+            f'<select id="{_escape(control.control_id)}" name="{_escape(control.control_id)}"'
+            f"{disabled}>{options}</select>"
+        )
+    elif control.control_type == "checkbox":
+        checked = " checked" if bool(control.value) else ""
+        field = (
+            f'<input id="{_escape(control.control_id)}" name="{_escape(control.control_id)}"'
+            f' type="checkbox"{checked}{disabled}>'
+        )
+    else:
+        input_type = "number" if control.control_type == "number" else "text"
+        field = (
+            f'<input id="{_escape(control.control_id)}" name="{_escape(control.control_id)}"'
+            f' type="{input_type}" value="{_escape(str(control.value))}"{disabled}>'
+        )
+    return f'<div class="field">{label}{field}</div>'
+
+
+def _render_option(value: str, label: str, *, selected: bool) -> str:
+    selected_attr = " selected" if selected else ""
+    return f'<option value="{_escape(value)}"{selected_attr}>{_escape(label)}</option>'
+
+
+def _escape(value: str) -> str:
+    return html.escape(value, quote=True)
 
 
 def _list_audio_devices_for(enumerator: AudioDeviceEnumerator) -> AudioDeviceCatalog:

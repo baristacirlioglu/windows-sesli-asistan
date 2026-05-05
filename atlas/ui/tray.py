@@ -2,11 +2,18 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
 
 from atlas.app.config import AtlasConfig
 from atlas.app.lifecycle import AtlasLifecycle, AtlasState
 from atlas.ui.confirmation import ConfirmationViewModel
-from atlas.ui.diagnostics import DiagnosticExportResult
+from atlas.ui.diagnostics import (
+    DiagnosticExporter,
+    DiagnosticExportPlan,
+    DiagnosticExportResult,
+    export_runtime_diagnostics,
+)
 from atlas.ui.settings import HeadlessSettingsUI, SettingsViewModel, settings_view_from_config
 from atlas.ui.shell import DesktopShellAdapter, HeadlessDesktopShellAdapter
 from atlas.ui.status import (
@@ -36,6 +43,13 @@ class TrayApp:
     quick_action_events: list[TrayQuickActionEvent] = field(default_factory=list)
     settings_ui: HeadlessSettingsUI = field(default_factory=HeadlessSettingsUI)
     shell_adapter: DesktopShellAdapter = field(default_factory=HeadlessDesktopShellAdapter)
+    diagnostic_export_plans: list[DiagnosticExportPlan] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        binder = getattr(self.shell_adapter, "bind_quick_action_handler", None)
+        existing_handler = getattr(self.shell_adapter, "quick_action_handler", None)
+        if callable(binder) and existing_handler is None:
+            binder(self.trigger_quick_action)
 
     def start(self) -> None:
         self.running = True
@@ -112,6 +126,54 @@ class TrayApp:
             if result.success
             else f"Diagnostics export failed: {result.error}"
         )
+
+    def handle_quick_action(
+        self,
+        action_id: str,
+        *,
+        config: AtlasConfig | None = None,
+        settings_view: SettingsViewModel | None = None,
+        extra_log_paths: list[str | Path] | tuple[str | Path, ...] = (),
+        clock: Callable[[], datetime] | None = None,
+        exporter: DiagnosticExporter | None = None,
+    ) -> TrayQuickActionEvent:
+        event = self.trigger_quick_action(action_id)
+        if not event.accepted or config is None:
+            return event
+
+        if action_id == TrayQuickAction.OPEN_SETTINGS.value:
+            self.show_settings(config)
+        elif action_id == TrayQuickAction.EXPORT_DIAGNOSTICS.value:
+            self.export_diagnostics(
+                config,
+                settings_view=settings_view,
+                extra_log_paths=extra_log_paths,
+                clock=clock,
+                exporter=exporter,
+            )
+        return event
+
+    def export_diagnostics(
+        self,
+        config: AtlasConfig,
+        *,
+        settings_view: SettingsViewModel | None = None,
+        extra_log_paths: list[str | Path] | tuple[str | Path, ...] = (),
+        clock: Callable[[], datetime] | None = None,
+        exporter: DiagnosticExporter | None = None,
+    ) -> DiagnosticExportResult:
+        active_settings = settings_view or settings_view_from_config(config)
+        plan, result = export_runtime_diagnostics(
+            config,
+            status=self.status,
+            settings=active_settings,
+            extra_log_paths=extra_log_paths,
+            clock=clock,
+            exporter=exporter,
+        )
+        self.diagnostic_export_plans.append(plan)
+        self.show_diagnostic_export_result(result)
+        return result
 
     def bind_lifecycle(
         self,

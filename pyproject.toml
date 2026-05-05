@@ -24,6 +24,10 @@ wake-word = [
 speech = [
     "vosk>=0.3.45",
 ]
+desktop = [
+    "pystray",
+    "pywebview",
+]
 
 [project.scripts]
 atlas-assistant = "atlas.app.main:main"

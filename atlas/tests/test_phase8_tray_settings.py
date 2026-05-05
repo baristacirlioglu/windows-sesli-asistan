@@ -15,16 +15,23 @@ from atlas.audio.devices import (
 from atlas.ui.diagnostics import (
     DiagnosticExporter,
     DiagnosticExportLimits,
+    DiagnosticExportResult,
     build_diagnostic_export_plan,
 )
-from atlas.ui.settings import HeadlessSettingsUI, SettingsController
+from atlas.ui.settings import (
+    HeadlessSettingsUI,
+    SettingsController,
+    build_settings_shell_layout,
+    render_settings_shell_html,
+)
 from atlas.ui.shell import (
     PHASE8_DESKTOP_SHELL_DECISION,
     DesktopShellBackend,
     HeadlessDesktopShellAdapter,
+    OptionalWindowsDesktopShellAdapter,
     create_desktop_shell_adapter,
 )
-from atlas.ui.status import TrayIndicator, TrayQuickAction
+from atlas.ui.status import TrayIndicator, TrayQuickAction, build_status_model
 from atlas.ui.tray import TrayApp
 
 
@@ -40,6 +47,86 @@ def make_config(settings_path: str = "atlas_settings.json") -> AtlasConfig:
         confirm_high_risk=True,
         settings_path=settings_path,
     )
+
+
+class FakePystrayModule:
+    def __init__(self) -> None:
+        self.icons = []
+        module = self
+
+        class Menu(tuple):
+            def __new__(cls, *items):
+                return super().__new__(cls, items)
+
+        class MenuItem:
+            def __init__(
+                self,
+                text,
+                action=None,
+                *,
+                enabled=True,
+                default=False,
+            ) -> None:
+                self.text = text
+                self.action = action
+                self.enabled = enabled
+                self.default = default
+
+        class Icon:
+            def __init__(self, name, icon, title, menu) -> None:
+                self.name = name
+                self.icon = icon
+                self.title = title
+                self.menu = menu
+                self.detached = False
+                self.stopped = False
+                self.menu_updates = 0
+                self.notifications = []
+                module.icons.append(self)
+
+            def run_detached(self) -> None:
+                self.detached = True
+
+            def stop(self) -> None:
+                self.stopped = True
+
+            def update_menu(self) -> None:
+                self.menu_updates += 1
+
+            def notify(self, message, *, title=None) -> None:
+                self.notifications.append((title, message))
+
+        self.Menu = Menu
+        self.MenuItem = MenuItem
+        self.Icon = Icon
+
+
+class FakeWindow:
+    def __init__(self, title: str, html: str, width: int, height: int) -> None:
+        self.title = title
+        self.html = html
+        self.width = width
+        self.height = height
+        self.loaded_html = []
+
+    def load_html(self, html: str) -> None:
+        self.loaded_html.append(html)
+        self.html = html
+
+
+class FakeWebviewModule:
+    def __init__(self) -> None:
+        self.windows = []
+        self.starts = 0
+
+    def create_window(self, title, *, html, width, height):
+        window = FakeWindow(title, html, width, height)
+        self.windows.append(window)
+        return window
+
+    def start(self, *, debug=False) -> None:
+        self.starts += 1
+        self.debug = debug
 
 
 def test_persisted_settings_override_dotenv_but_not_process_env(tmp_path, monkeypatch) -> None:
@@ -141,6 +228,47 @@ def test_settings_view_includes_deterministic_audio_device_catalog(tmp_path) -> 
     assert view.audio_device_error is None
 
 
+def test_settings_shell_layout_exposes_devices_and_memory_privacy_tabs(tmp_path) -> None:
+    catalog = AudioDeviceCatalog(
+        input_devices=(
+            AudioDeviceViewModel(
+                device_id="mic-1",
+                name="Studio Mic",
+                direction=AudioDeviceDirection.INPUT,
+                max_input_channels=1,
+                is_default=True,
+            ),
+        ),
+        output_devices=(
+            AudioDeviceViewModel(
+                device_id="speaker-1",
+                name="Desk Speakers",
+                direction=AudioDeviceDirection.OUTPUT,
+                max_output_channels=2,
+            ),
+        ),
+    )
+    controller = SettingsController(
+        make_config(str(tmp_path / "atlas_settings.json")),
+        device_enumerator=HeadlessAudioDeviceEnumerator(catalog),
+    )
+
+    view = controller.load_view()
+    layout = build_settings_shell_layout(view)
+    html = render_settings_shell_html(view)
+
+    assert [tab.tab_id for tab in layout.tabs] == [
+        "general",
+        "devices",
+        "memory_privacy",
+        "safety",
+        "diagnostics",
+    ]
+    assert "Studio Mic" in html
+    assert "Desk Speakers" in html
+    assert 'data-tab-panel="memory_privacy"' in html
+
+
 def test_settings_controller_rejects_unknown_provider_without_writing(tmp_path) -> None:
     settings_path = tmp_path / "atlas_settings.json"
     controller = SettingsController(make_config(str(settings_path)))
@@ -199,6 +327,98 @@ def test_desktop_shell_boundary_stays_headless_until_optional_windows_adapter() 
 
     assert shell.running is False
     assert shell.status_snapshots[-1].indicator is TrayIndicator.LISTENING
+
+
+def test_optional_windows_adapter_syncs_status_and_quick_action_menu() -> None:
+    pystray = FakePystrayModule()
+    webview = FakeWebviewModule()
+    requested_actions = []
+    adapter = OptionalWindowsDesktopShellAdapter(
+        quick_action_handler=requested_actions.append,
+        pystray_module=pystray,
+        webview_module=webview,
+        icon_image_factory=lambda _status: object(),
+        start_webview_threaded=False,
+    )
+
+    adapter.start()
+    status = build_status_model(
+        state=AtlasState.LISTENING,
+        wake_word="hey atlas",
+        wake_word_listening=True,
+    )
+    adapter.sync_status(status)
+    icon = pystray.icons[0]
+
+    assert adapter.running is True
+    assert icon.detached is True
+    assert icon.title == "Atlas - Listening for 'hey atlas'"
+    assert icon.menu_updates == 1
+
+    sleep_item = next(item for item in icon.menu if item.text == "Sleep")
+    wake_item = next(item for item in icon.menu if item.text == "Wake")
+
+    assert sleep_item.enabled is True
+    assert wake_item.enabled is False
+
+    sleep_item.action(icon, sleep_item)
+
+    assert requested_actions == [TrayQuickAction.SLEEP.value]
+
+    adapter.stop()
+
+    assert icon.stopped is True
+    assert adapter.running is False
+
+
+def test_optional_windows_adapter_limits_settings_and_diagnostic_windows(tmp_path) -> None:
+    pystray = FakePystrayModule()
+    webview = FakeWebviewModule()
+    adapter = OptionalWindowsDesktopShellAdapter(
+        pystray_module=pystray,
+        webview_module=webview,
+        icon_image_factory=lambda _status: object(),
+        start_webview_threaded=False,
+    )
+    view = SettingsController(make_config(str(tmp_path / "atlas_settings.json"))).load_view()
+
+    adapter.start()
+    adapter.show_settings(view)
+    adapter.show_settings(view)
+
+    assert webview.starts == 1
+    assert len(webview.windows) == 1
+    assert webview.windows[0].title == "Atlas Settings"
+    assert len(webview.windows[0].loaded_html) == 1
+    assert "memory_privacy" in webview.windows[0].html
+
+    result = adapter.show_diagnostic_export_result
+    result(
+        DiagnosticExportResult(
+            success=True,
+            export_path=str(tmp_path / "bundle.json"),
+            package_location=str(tmp_path),
+            log_count=1,
+            included_bytes=20,
+            truncated=False,
+        )
+    )
+    result(
+        DiagnosticExportResult(
+            success=False,
+            export_path=str(tmp_path / "bundle.json"),
+            package_location=str(tmp_path),
+            log_count=0,
+            included_bytes=0,
+            truncated=False,
+            error="write failed",
+        )
+    )
+
+    assert len(webview.windows) == 2
+    assert webview.windows[1].title == "Atlas Diagnostics"
+    assert len(webview.windows[1].loaded_html) == 1
+    assert pystray.icons[0].notifications[-1][1] == "Diagnostics export failed: write failed"
 
 
 def test_diagnostic_export_is_bounded_and_masks_sensitive_log_content(tmp_path) -> None:
@@ -267,3 +487,59 @@ def test_diagnostic_plan_discovers_sources_and_uses_package_location(tmp_path) -
     assert [source.source_id for source in plan.log_sources] == ["audit_log", "extra_log_1"]
     assert result.success is True
     assert result.package_location == str(export_dir)
+
+
+def test_diagnostic_quick_action_exports_runtime_status_settings_and_logs(tmp_path) -> None:
+    audit_log = tmp_path / "atlas.audit.jsonl"
+    runtime_log = tmp_path / "atlas.log"
+    export_dir = tmp_path / "diagnostics"
+    audit_log.write_text("audit token=super-secret-value\n", encoding="utf-8")
+    runtime_log.write_text("runtime ok\n", encoding="utf-8")
+    config = AtlasConfig(
+        openai_api_key=None,
+        model="gpt-realtime-mini",
+        wake_word="hey atlas",
+        wake_word_provider="mock",
+        wake_word_cooldown_seconds=2.0,
+        wake_word_confidence_threshold=0.5,
+        log_level="INFO",
+        confirm_high_risk=True,
+        audit_log_path=str(audit_log),
+        diagnostic_export_path=str(export_dir),
+        settings_path=str(tmp_path / "atlas_settings.json"),
+    )
+    shell = HeadlessDesktopShellAdapter()
+    tray = TrayApp(shell_adapter=shell)
+    settings_view = SettingsController(config).load_view()
+    tray.sync_from_runtime(
+        state=AtlasState.ACTIVE,
+        config=config,
+        realtime_connected=True,
+        wake_word_listening=False,
+    )
+
+    event = tray.handle_quick_action(
+        TrayQuickAction.EXPORT_DIAGNOSTICS.value,
+        config=config,
+        settings_view=settings_view,
+        extra_log_paths=[runtime_log],
+        clock=lambda: datetime(2026, 5, 5, 9, 2, tzinfo=UTC),
+    )
+
+    assert event.accepted is True
+    assert tray.diagnostic_export_plans[-1].export_path.endswith(
+        "atlas-diagnostics-20260505T090200Z.json"
+    )
+    assert shell.diagnostic_results[-1].success is True
+
+    payload = json.loads((export_dir / "atlas-diagnostics-20260505T090200Z.json").read_text())
+    serialized = json.dumps(payload, sort_keys=True)
+
+    assert payload["status"]["indicator"] == TrayIndicator.ACTIVE.value
+    assert payload["status"]["realtime_connected"] is True
+    assert payload["settings"]["model"] == "gpt-realtime-mini"
+    assert [source["source_id"] for source in payload["log_sources"]] == [
+        "audit_log",
+        "extra_log_1",
+    ]
+    assert "super-secret-value" not in serialized

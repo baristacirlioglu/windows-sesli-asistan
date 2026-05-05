@@ -283,6 +283,8 @@ def discover_diagnostic_log_sources(
     extra_log_paths: list[str | Path] | tuple[str | Path, ...] = (),
 ) -> tuple[DiagnosticLogSource, ...]:
     sources: list[tuple[str, str, str | Path]] = []
+    if config.log_path:
+        sources.append(("app_log", "Application log", config.log_path))
     if config.audit_log_path:
         sources.append(("audit_log", "Audit log", config.audit_log_path))
     for index, path in enumerate(extra_log_paths, start=1):

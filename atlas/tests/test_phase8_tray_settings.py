@@ -920,9 +920,11 @@ def test_diagnostic_export_is_bounded_and_masks_sensitive_log_content(tmp_path) 
 
 
 def test_diagnostic_plan_discovers_sources_and_uses_package_location(tmp_path) -> None:
+    app_log = tmp_path / "app.log"
     audit_log = tmp_path / "atlas.audit.jsonl"
     extra_log = tmp_path / "atlas.log"
     export_dir = tmp_path / "packages"
+    app_log.write_text("app log event\n", encoding="utf-8")
     audit_log.write_text("audit event\n", encoding="utf-8")
     extra_log.write_text("runtime event\n", encoding="utf-8")
     config = AtlasConfig(
@@ -933,6 +935,7 @@ def test_diagnostic_plan_discovers_sources_and_uses_package_location(tmp_path) -
         wake_word_cooldown_seconds=2.0,
         wake_word_confidence_threshold=0.5,
         log_level="INFO",
+        log_path=str(app_log),
         confirm_high_risk=True,
         audit_log_path=str(audit_log),
         diagnostic_export_path=str(export_dir),
@@ -950,17 +953,27 @@ def test_diagnostic_plan_discovers_sources_and_uses_package_location(tmp_path) -
 
     assert plan.package_location == str(export_dir)
     assert plan.export_path.endswith("atlas-diagnostics-20260505T090100Z.json")
-    assert [source.source_id for source in plan.log_sources] == ["audit_log", "extra_log_1"]
+    assert [source.source_id for source in plan.log_sources] == [
+        "app_log",
+        "audit_log",
+        "extra_log_1",
+    ]
     assert result.success is True
     assert result.package_location == str(export_dir)
-    assert [source.source_id for source in result.source_results] == ["audit_log", "extra_log_1"]
+    assert [source.source_id for source in result.source_results] == [
+        "app_log",
+        "audit_log",
+        "extra_log_1",
+    ]
     assert result.source_results[0].included is True
 
 
 def test_diagnostic_quick_action_exports_runtime_status_settings_and_logs(tmp_path) -> None:
+    app_log = tmp_path / "app.log"
     audit_log = tmp_path / "atlas.audit.jsonl"
     runtime_log = tmp_path / "atlas.log"
     export_dir = tmp_path / "diagnostics"
+    app_log.write_text("app event\n", encoding="utf-8")
     audit_log.write_text("audit token=super-secret-value\n", encoding="utf-8")
     runtime_log.write_text("runtime ok\n", encoding="utf-8")
     config = AtlasConfig(
@@ -971,6 +984,7 @@ def test_diagnostic_quick_action_exports_runtime_status_settings_and_logs(tmp_pa
         wake_word_cooldown_seconds=2.0,
         wake_word_confidence_threshold=0.5,
         log_level="INFO",
+        log_path=str(app_log),
         confirm_high_risk=True,
         audit_log_path=str(audit_log),
         diagnostic_export_path=str(export_dir),
@@ -1007,9 +1021,14 @@ def test_diagnostic_quick_action_exports_runtime_status_settings_and_logs(tmp_pa
     assert payload["status"]["realtime_connected"] is True
     assert payload["settings"]["model"] == "gpt-realtime-mini"
     assert [source["source_id"] for source in payload["log_sources"]] == [
+        "app_log",
         "audit_log",
         "extra_log_1",
     ]
-    assert shell.diagnostic_results[-1].source_count == 2
-    assert shell.diagnostic_results[-1].included_source_ids == ("audit_log", "extra_log_1")
+    assert shell.diagnostic_results[-1].source_count == 3
+    assert shell.diagnostic_results[-1].included_source_ids == (
+        "app_log",
+        "audit_log",
+        "extra_log_1",
+    )
     assert "super-secret-value" not in serialized

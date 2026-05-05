@@ -278,6 +278,20 @@ eklendi.
 - Diagnostic export result modeli kaynak sayisi, included source id'leri ve
   missing source id'leriyle genisledi; pywebview result HTML'i bu bilgiyi
   gosterir.
+- Memory privacy view action sonucu pywebview result/detail penceresine
+  yansitilir; snapshot icinde status, preference, command history ve summary
+  preview'lari kullaniciya gosterilebilir hale geldi.
+- Memory delete/disable/delete_all gibi HIGH risk UI action'lari confirmation
+  pending olmadan SQLite store'u degistirmez; fake pywebview testleri bunu
+  disable ve delete_all akislariyla dogrular.
+- Pywebview confirmation penceresi pending confirmation'lari gosterir ve
+  approve/cancel callback'lerini runtime confirmation handler sinirina iletir.
+- Shutdown quick action artik gercek lifecycle shutdown calistirmadan once
+  explicit HIGH risk confirmation pending state'i olusturur; onay gelmeden
+  lifecycle `shutting_down` durumuna gecmez.
+- Diagnostic export result modeli truncated source id'leri ve source-level
+  included/missing/truncated/byte detaylariyla genisledi; result HTML'i export
+  path, package location ve source detaylarini tablo olarak gosterir.
 - Audio config degerleri `.env.example` ve `AtlasConfig` icine eklendi:
   sample rate, channel count, sample width, frame duration, buffer frames,
   input/output device ve fake mode.
@@ -312,9 +326,9 @@ eklendi.
   dependency'leri default kuruluma alinmadi.
 - Tool'larin tehlikeli bolumleri guvenlik nedeniyle disabled durumda:
   WhatsApp send, PowerShell execution ve screen control gercek calismaz.
-- Memory store uygulama akisina ve ilk settings/memory privacy callback sinirina
-  baglandi; snapshot/result detail gorunumu hala Phase 8 derinlestirmesine
-  kaldi.
+- Memory store uygulama akisina, settings/memory privacy callback sinirina ve
+  pywebview result/detail gorunumune baglandi; daha ileri UI polish Phase 8
+  icinde devam edebilir.
 - Paketleme, Windows startup ve installer akislarina henuz gecilmedi.
 
 ## Dogrulama Komutlari
@@ -443,18 +457,16 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-05 tarihinde Phase 8 Windows shell adapter ilk implementasyonu sonunda:
+2026-05-05 tarihinde Phase 8 Windows shell UX hardening devaminda:
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili oldu.
 - `python -m pytest atlas/tests/test_phase8_tray_settings.py` basarili oldu;
-  16 test gecti.
-- `python -m pytest` basarili oldu; 104 test gecti.
+  17 test gecti.
+- `python -m pytest` basarili oldu; 105 test gecti.
 
 ## Kesin Sonraki Asama
 
-Phase 8 devam: real shell UI ergonomisini derinlestirme; memory privacy
-gorunumunu result/detail penceresiyle kullanilabilir hale getirme, shutdown gibi
-destructive quick action'lari explicit confirmation UI sinirina tasima ve
-diagnostic export UX'ini runtime log source discovery/result gorunumuyle
-genisletmeye devam etme.
+Phase 8 devam: real shell UI ergonomisini polish etme; confirmation result
+akisini daha kullanisli hale getirme, diagnostic source discovery gorunumunu
+genisletme ve Phase 9 Windows paketleme/startup hazirligina yaklasma.

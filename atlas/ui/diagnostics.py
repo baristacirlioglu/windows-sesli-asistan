@@ -51,6 +51,20 @@ class DiagnosticLogSource:
 
 
 @dataclass(frozen=True)
+class DiagnosticSourceResult:
+    source_id: str
+    label: str
+    path: str
+    enabled: bool
+    exists: bool
+    included: bool
+    missing: bool
+    truncated: bool
+    included_bytes: int = 0
+    original_bytes: int = 0
+
+
+@dataclass(frozen=True)
 class DiagnosticExportPlan:
     export_path: str
     package_location: str
@@ -72,6 +86,8 @@ class DiagnosticExportResult:
     source_count: int = 0
     included_source_ids: tuple[str, ...] = ()
     missing_source_ids: tuple[str, ...] = ()
+    truncated_source_ids: tuple[str, ...] = ()
+    source_results: tuple[DiagnosticSourceResult, ...] = ()
 
 
 class DiagnosticExporter:
@@ -100,6 +116,12 @@ class DiagnosticExporter:
             else _sources_from_paths(tuple(log_paths or []))
         )
         logs, included_bytes, truncated = self._read_bounded_logs(sources)
+        source_results = _source_results(
+            sources,
+            logs,
+            limits=self.limits,
+            truncated_any=truncated,
+        )
         bundle = {
             "schema_version": DIAGNOSTIC_SCHEMA_VERSION,
             "created_at_utc": _format_timestamp(self.clock()),
@@ -128,6 +150,8 @@ class DiagnosticExporter:
                 source_count=len(sources),
                 included_source_ids=tuple(log.source_id for log in logs),
                 missing_source_ids=_missing_source_ids(sources),
+                truncated_source_ids=_truncated_source_ids(source_results),
+                source_results=source_results,
             )
 
         return DiagnosticExportResult(
@@ -140,6 +164,8 @@ class DiagnosticExporter:
             source_count=len(sources),
             included_source_ids=tuple(log.source_id for log in logs),
             missing_source_ids=_missing_source_ids(sources),
+            truncated_source_ids=_truncated_source_ids(source_results),
+            source_results=source_results,
         )
 
     def _read_bounded_logs(
@@ -310,6 +336,50 @@ def _missing_source_ids(sources: tuple[DiagnosticLogSource, ...]) -> tuple[str, 
         if not path.exists() or not path.is_file():
             missing.append(source.source_id)
     return tuple(missing)
+
+
+def _source_results(
+    sources: tuple[DiagnosticLogSource, ...],
+    logs: list[DiagnosticLogExport],
+    *,
+    limits: DiagnosticExportLimits,
+    truncated_any: bool,
+) -> tuple[DiagnosticSourceResult, ...]:
+    logs_by_id = {log.source_id: log for log in logs}
+    enabled_index = 0
+    results: list[DiagnosticSourceResult] = []
+    for source in sources:
+        log = logs_by_id.get(source.source_id)
+        path = Path(source.path)
+        exists = path.exists() and path.is_file()
+        over_file_limit = source.enabled and enabled_index >= limits.max_files
+        if source.enabled:
+            enabled_index += 1
+        missing = source.enabled and not exists
+        skipped_by_limit = source.enabled and exists and log is None and truncated_any
+        results.append(
+            DiagnosticSourceResult(
+                source_id=source.source_id,
+                label=source.label,
+                path=source.path,
+                enabled=source.enabled,
+                exists=exists,
+                included=log is not None,
+                missing=missing,
+                truncated=bool(log.truncated) if log else over_file_limit or skipped_by_limit,
+                included_bytes=log.included_bytes if log else 0,
+                original_bytes=log.original_bytes
+                if log
+                else (path.stat().st_size if exists else 0),
+            )
+        )
+    return tuple(results)
+
+
+def _truncated_source_ids(
+    source_results: tuple[DiagnosticSourceResult, ...],
+) -> tuple[str, ...]:
+    return tuple(source.source_id for source in source_results if source.truncated)
 
 
 def _format_timestamp(value: datetime) -> str:

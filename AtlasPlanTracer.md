@@ -222,16 +222,30 @@ hala mock/dev guvenli moddur.
   SQLite store'u degistirmez.
 - Diagnostic export result modeli source count, included source id ve missing
   source id bilgileriyle genisledi; diagnostics result HTML'i bunlari gosterir.
+- Memory privacy view action'i ayri pywebview result/detail penceresine
+  yansitildi; snapshot status, preferences, command history ve summary
+  preview'lari kullaniciya gosterilebilir oldu.
+- Memory disable ve delete_all gibi HIGH risk UI action'lari pending
+  confirmation uretir; onay gelmeden store mutasyonu yapmadigi fake pywebview
+  testleriyle dogrulandi.
+- Pywebview confirmation penceresi pending HIGH risk action'lari gosterir ve
+  approve/cancel callback'lerini runtime confirmation handler sinirina iletir.
+- Shutdown quick action explicit confirmation UI sinirina tasindi; confirmation
+  pending olmadan lifecycle shutdown calismaz, onaydan sonra `shutting_down`
+  state'i lifecycle listener'lariyla tray status'a yansir.
+- Diagnostic export result modeli truncated source id'leri ve source-level
+  included/missing/truncated/byte detaylariyla genisledi; pywebview result
+  HTML'i export path, package location ve source detaylarini gosterir.
 
 ## Aktif Durum
 
-Phase 8 shell bootstrap/config secimi ve pywebview callback siniri tamamlandi.
+Phase 8 shell UX hardening devam dilimi tamamlandi.
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili.
 - `python -m pytest atlas/tests/test_phase8_tray_settings.py` basarili;
-  16 test gecti.
-- `python -m pytest` basarili; 104 test gecti.
+  17 test gecti.
+- `python -m pytest` basarili; 105 test gecti.
 
 Degisen ana dosyalar:
 
@@ -285,13 +299,13 @@ Phase 8 devam: tray UI ve ayarlar.
 
 Siradaki net adimlar:
 
-1. Memory privacy gorunumunu snapshot/result detail penceresiyle daha
-   kullanilabilir hale getir.
-2. Shutdown gibi destructive quick action'lari explicit confirmation UI sinirina
-   tasi; confirmation olmadan gercek shutdown quick action'i calistirma.
-3. Diagnostic export UX'ini runtime log source discovery ve daha net
-   result/konum gosterimiyle genisletmeye devam et.
-4. Real shell ergonomisini fake pystray/webview test siniriyle gelistir.
+1. Confirmation result penceresi ve pending action listesi icin real shell UI
+   polish yap.
+2. Diagnostic source discovery gorunumunu filtre/ozet detaylariyla genisletmeye
+   devam et.
+3. Real shell ergonomisini fake pystray/webview test siniriyle gelistir.
+4. Phase 9 Windows paketleme/startup hazirligina gecmeden once shell smoke
+   sozlesmesini toparla.
 5. UI/test akisini gercek API, cihaz veya desktop automation gerektirmeden
    deterministic fake modda tutmaya devam et.
 
@@ -410,6 +424,16 @@ Siradaki net adimlar:
 - Memory privacy callback stratejisi: UI action'lari `memory.manage` tool'una
   ToolBridge uzerinden gider; HIGH risk delete/disable action'lari pending
   confirmation olmadan store mutasyonu yapmaz.
+- Memory privacy detail stratejisi: view result'lari pywebview result/detail
+  penceresinde snapshot preview'lariyla gosterilir; HIGH risk action result'i
+  pending confirmation id ve masked payload olarak gorunur.
+- Confirmation shell stratejisi: pywebview confirmation window approve/cancel
+  callback'lerini runtime handler'a iletir; memory tool pendingleri ToolBridge,
+  shutdown quick action pendingleri tray quick action confirmation handler
+  sinirindan gecer.
+- Diagnostic result stratejisi: export path, package location, included/missing/
+  truncated source id'leri ve source-level byte/truncation bilgisi UI'da
+  gosterilir; bundle bounded/masked kalir.
 
 ## Yeni Sohbet Baslangic Checklist'i
 
@@ -422,5 +446,5 @@ Siradaki net adimlar:
 
 ## Acik Sorular
 
-- Memory privacy result/detail gorunumu settings window icinde mi kalmali,
-  yoksa ayri pywebview window olarak mi acilmali?
+- Su anda acik urun karari yok; Phase 8 icinde confirmation ve diagnostics UI
+  polish seviyesi sonraki dilimde netlestirilebilir.

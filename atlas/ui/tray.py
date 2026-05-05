@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from atlas.app.config import AtlasConfig
 from atlas.app.lifecycle import AtlasLifecycle, AtlasState
+from atlas.safety.confirmation import ConfirmationDecision, ConfirmationManager, ConfirmationStatus
+from atlas.safety.risk import RiskLevel
+from atlas.tools.schemas import ToolResult
 from atlas.ui.confirmation import ConfirmationViewModel
 from atlas.ui.diagnostics import (
     DiagnosticExporter,
@@ -37,6 +40,8 @@ class TrayQuickActionEvent:
     action_id: str
     accepted: bool
     reason: str | None = None
+    requires_confirmation: bool = False
+    pending_confirmation_id: str | None = None
 
 
 @dataclass
@@ -53,6 +58,10 @@ class TrayApp:
     memory_ui: HeadlessMemoryUI = field(default_factory=HeadlessMemoryUI)
     settings_controller: SettingsController | None = None
     memory_action_handler: Callable[[str, dict[str, Any]], object] | None = None
+    confirmation_action_handler: Callable[[str, str], object] | None = None
+    quick_action_confirmation_handlers: dict[str, Callable[[], object]] = field(
+        default_factory=dict
+    )
     shell_adapter: DesktopShellAdapter = field(default_factory=HeadlessDesktopShellAdapter)
     diagnostic_export_plans: list[DiagnosticExportPlan] = field(default_factory=list)
 
@@ -63,6 +72,7 @@ class TrayApp:
             binder(self.trigger_quick_action)
         self._bind_shell_settings_save()
         self._bind_shell_memory_actions()
+        self._bind_shell_confirmation_actions()
 
     def start(self) -> None:
         self.running = True
@@ -76,12 +86,18 @@ class TrayApp:
         self.pending_confirmations[confirmation.action_id] = confirmation
         self.status_message = f"Pending confirmation: {confirmation.tool_name}"
         self.status.pending_confirmation_count = len(self.pending_confirmations)
+        shower = getattr(self.shell_adapter, "show_confirmation", None)
+        if callable(shower):
+            shower(confirmation)
 
     def close_confirmation(self, action_id: str, outcome: str) -> None:
         self.pending_confirmations.pop(action_id, None)
         self.closed_confirmations.append((action_id, outcome))
         self.status_message = f"Confirmation {outcome}: {action_id}"
         self.status.pending_confirmation_count = len(self.pending_confirmations)
+        closer = getattr(self.shell_adapter, "close_confirmation", None)
+        if callable(closer):
+            closer(action_id, outcome)
 
     def set_memory_enabled(self, enabled: bool) -> None:
         self.memory_enabled = enabled
@@ -156,6 +172,13 @@ class TrayApp:
         self.memory_action_handler = handler
         self._bind_shell_memory_actions()
 
+    def bind_confirmation_action_handler(
+        self,
+        handler: Callable[[str, str], object],
+    ) -> None:
+        self.confirmation_action_handler = handler
+        self._bind_shell_confirmation_actions()
+
     def handle_memory_privacy_action(
         self,
         action_id: str,
@@ -180,6 +203,105 @@ class TrayApp:
         )
         return result
 
+    def request_quick_action_confirmation(
+        self,
+        action_id: str,
+        *,
+        confirmation_manager: ConfirmationManager,
+        description: str,
+        on_approved: Callable[[], object],
+        args: dict[str, Any] | None = None,
+        timeout_seconds: float | None = None,
+    ) -> ToolResult:
+        action = self._find_quick_action(action_id)
+        if action is None or not action.enabled:
+            return ToolResult(
+                success=False,
+                message="Quick action is not available.",
+                error="Quick action is not available.",
+                data={"action": action_id},
+            )
+        if not action.requires_confirmation:
+            return ToolResult(
+                success=False,
+                message="Quick action does not require confirmation.",
+                error="Quick action does not require confirmation.",
+                data={"action": action_id},
+            )
+
+        pending = confirmation_manager.create_pending_action(
+            tool_name=f"tray.quick_action.{action_id}",
+            args={"action": action_id, **dict(args or {})},
+            risk_level=RiskLevel.HIGH,
+            description=description,
+            timeout_seconds=timeout_seconds,
+        )
+        self.quick_action_confirmation_handlers[pending.action_id] = on_approved
+        self.status_message = f"Pending confirmation: {action.label}"
+        self.status.pending_confirmation_count = len(self.pending_confirmations)
+        return ToolResult(
+            success=False,
+            message=description,
+            data={
+                "action": action_id,
+                "risk_level": RiskLevel.HIGH.value,
+                "requires_confirmation": True,
+                "confirmation_status": "pending",
+                "confirmation_expires_at": pending.expires_at.isoformat()
+                if pending.expires_at
+                else None,
+            },
+            pending_confirmation_id=pending.action_id,
+        )
+
+    def has_pending_quick_action(self, action_id: str) -> bool:
+        return action_id in self.quick_action_confirmation_handlers
+
+    def confirm_quick_action(
+        self,
+        action_id: str,
+        confirmation_manager: ConfirmationManager,
+    ) -> ToolResult:
+        callback = self.quick_action_confirmation_handlers.get(action_id)
+        decision = confirmation_manager.approve(action_id)
+        if decision.status is not ConfirmationStatus.APPROVED or not decision.pending_action:
+            if decision.status is not ConfirmationStatus.MISSING:
+                self.quick_action_confirmation_handlers.pop(action_id, None)
+            return _confirmation_decision_result(decision)
+        if callback is None:
+            return ToolResult(
+                success=False,
+                message="No pending quick action handler found.",
+                error=f"Unknown pending quick action: {action_id}",
+                data={"confirmation_status": ConfirmationStatus.MISSING.value},
+            )
+
+        self.quick_action_confirmation_handlers.pop(action_id, None)
+        callback_result = callback()
+        self.status_message = (
+            f"Quick action confirmed: {decision.pending_action.args.get('action')}"
+        )
+        return ToolResult(
+            success=True,
+            message="Quick action confirmed.",
+            data={
+                "confirmation_status": ConfirmationStatus.APPROVED.value,
+                "confirmed_action_id": action_id,
+                "action": decision.pending_action.args.get("action"),
+                "result": str(callback_result) if callback_result is not None else None,
+            },
+        )
+
+    def cancel_quick_action(
+        self,
+        action_id: str,
+        confirmation_manager: ConfirmationManager,
+    ) -> ToolResult:
+        decision = confirmation_manager.cancel(action_id)
+        if decision.status is not ConfirmationStatus.MISSING:
+            self.quick_action_confirmation_handlers.pop(action_id, None)
+        return _confirmation_decision_result(decision)
+
     def show_diagnostic_export_result(self, result: DiagnosticExportResult) -> None:
         self.shell_adapter.show_diagnostic_export_result(result)
         self.status_message = (
@@ -197,6 +319,8 @@ class TrayApp:
         extra_log_paths: list[str | Path] | tuple[str | Path, ...] = (),
         clock: Callable[[], datetime] | None = None,
         exporter: DiagnosticExporter | None = None,
+        confirmation_manager: ConfirmationManager | None = None,
+        on_shutdown_confirmed: Callable[[], object] | None = None,
     ) -> TrayQuickActionEvent:
         event = self.trigger_quick_action(action_id)
         if not event.accepted or config is None:
@@ -214,6 +338,19 @@ class TrayApp:
                 clock=clock,
                 exporter=exporter,
             )
+        elif action_id == TrayQuickAction.SHUTDOWN.value:
+            if confirmation_manager is not None and on_shutdown_confirmed is not None:
+                result = self.request_quick_action_confirmation(
+                    action_id,
+                    confirmation_manager=confirmation_manager,
+                    description="Shutdown from the tray requires explicit confirmation.",
+                    on_approved=on_shutdown_confirmed,
+                    args={"source": "tray"},
+                )
+                event = replace(event, pending_confirmation_id=result.pending_confirmation_id)
+                self.quick_action_events[-1] = event
+            else:
+                self.status_message = "Shutdown confirmation required"
         return event
 
     def export_diagnostics(
@@ -273,7 +410,11 @@ class TrayApp:
         elif not action.enabled:
             event = TrayQuickActionEvent(action_id=action_id, accepted=False, reason="disabled")
         else:
-            event = TrayQuickActionEvent(action_id=action_id, accepted=True)
+            event = TrayQuickActionEvent(
+                action_id=action_id,
+                accepted=True,
+                requires_confirmation=action.requires_confirmation,
+            )
 
         self.quick_action_events.append(event)
         self.status_message = (
@@ -304,3 +445,39 @@ class TrayApp:
         binder = getattr(self.shell_adapter, "bind_memory_action_handler", None)
         if callable(binder) and self.memory_action_handler is not None:
             binder(self.handle_memory_privacy_action)
+
+    def _bind_shell_confirmation_actions(self) -> None:
+        binder = getattr(self.shell_adapter, "bind_confirmation_action_handler", None)
+        if callable(binder) and self.confirmation_action_handler is not None:
+            binder(self.confirmation_action_handler)
+
+
+def _confirmation_decision_result(decision: ConfirmationDecision) -> ToolResult:
+    action = decision.pending_action
+    if decision.status is ConfirmationStatus.CANCELLED and action:
+        return ToolResult(
+            success=True,
+            message="Pending action cancelled.",
+            data={
+                "confirmation_status": decision.status.value,
+                "cancelled_action_id": decision.action_id,
+                "tool_name": action.tool_name,
+            },
+        )
+    if decision.status is ConfirmationStatus.TIMED_OUT and action:
+        return ToolResult(
+            success=False,
+            message="Pending action timed out.",
+            error="Confirmation timed out before approval.",
+            data={
+                "confirmation_status": decision.status.value,
+                "timed_out_action_id": decision.action_id,
+                "tool_name": action.tool_name,
+            },
+        )
+    return ToolResult(
+        success=False,
+        message="No pending action found.",
+        error=f"Unknown pending action: {decision.action_id}",
+        data={"confirmation_status": decision.status.value},
+    )

@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import threading
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, is_dataclass
 from enum import StrEnum
 from typing import Any, Protocol
 
+from atlas.ui.confirmation import ConfirmationViewModel
 from atlas.ui.diagnostics import DiagnosticExportResult
 from atlas.ui.settings import SettingsSaveResult, SettingsViewModel, render_settings_shell_html
 from atlas.ui.status import StatusModel
@@ -14,6 +16,7 @@ from atlas.ui.status import StatusModel
 QuickActionHandler = Callable[[str], object]
 SettingsSaveHandler = Callable[[dict[str, Any]], object]
 MemoryActionHandler = Callable[[str, dict[str, Any]], object]
+ConfirmationActionHandler = Callable[[str, str], object]
 
 
 class DesktopShellBackend(StrEnum):
@@ -72,7 +75,16 @@ class DesktopShellAdapter(Protocol):
     def show_settings(self, view: SettingsViewModel) -> None:
         raise NotImplementedError
 
+    def show_memory_action_result(self, action_id: str, result: dict[str, Any]) -> None:
+        raise NotImplementedError
+
     def show_diagnostic_export_result(self, result: DiagnosticExportResult) -> None:
+        raise NotImplementedError
+
+    def show_confirmation(self, confirmation: ConfirmationViewModel) -> None:
+        raise NotImplementedError
+
+    def close_confirmation(self, action_id: str, outcome: str) -> None:
         raise NotImplementedError
 
 
@@ -81,7 +93,10 @@ class HeadlessDesktopShellAdapter:
     running: bool = False
     status_snapshots: list[StatusModel] = field(default_factory=list)
     settings_views: list[SettingsViewModel] = field(default_factory=list)
+    memory_action_results: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
     diagnostic_results: list[DiagnosticExportResult] = field(default_factory=list)
+    pending_confirmations: dict[str, ConfirmationViewModel] = field(default_factory=dict)
+    closed_confirmations: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def backend_id(self) -> str:
@@ -99,8 +114,18 @@ class HeadlessDesktopShellAdapter:
     def show_settings(self, view: SettingsViewModel) -> None:
         self.settings_views.append(view)
 
+    def show_memory_action_result(self, action_id: str, result: dict[str, Any]) -> None:
+        self.memory_action_results.append((action_id, _json_safe(result)))
+
     def show_diagnostic_export_result(self, result: DiagnosticExportResult) -> None:
         self.diagnostic_results.append(result)
+
+    def show_confirmation(self, confirmation: ConfirmationViewModel) -> None:
+        self.pending_confirmations[confirmation.action_id] = confirmation
+
+    def close_confirmation(self, action_id: str, outcome: str) -> None:
+        self.pending_confirmations.pop(action_id, None)
+        self.closed_confirmations.append((action_id, outcome))
 
 
 @dataclass
@@ -109,6 +134,7 @@ class OptionalWindowsDesktopShellAdapter:
     quick_action_handler: QuickActionHandler | None = None
     settings_save_handler: SettingsSaveHandler | None = None
     memory_action_handler: MemoryActionHandler | None = None
+    confirmation_action_handler: ConfirmationActionHandler | None = None
     pystray_module: object | None = field(default=None, repr=False)
     webview_module: object | None = field(default=None, repr=False)
     icon_image_factory: Callable[[StatusModel | None], object | None] | None = field(
@@ -119,12 +145,20 @@ class OptionalWindowsDesktopShellAdapter:
     running: bool = False
     status_snapshots: list[StatusModel] = field(default_factory=list)
     settings_window_open: bool = False
+    memory_result_window_open: bool = False
     diagnostic_result_window_open: bool = False
+    confirmation_window_open: bool = False
     notification_messages: list[str] = field(default_factory=list)
+    memory_action_results: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
+    pending_confirmations: dict[str, ConfirmationViewModel] = field(default_factory=dict)
+    closed_confirmations: list[tuple[str, str]] = field(default_factory=list)
     _icon: object | None = field(default=None, init=False, repr=False)
     _settings_window: object | None = field(default=None, init=False, repr=False)
+    _memory_result_window: object | None = field(default=None, init=False, repr=False)
     _diagnostic_result_window: object | None = field(default=None, init=False, repr=False)
+    _confirmation_window: object | None = field(default=None, init=False, repr=False)
     _settings_api: object | None = field(default=None, init=False, repr=False)
+    _confirmation_api: object | None = field(default=None, init=False, repr=False)
     _latest_status: StatusModel | None = field(default=None, init=False, repr=False)
     _webview_started: bool = field(default=False, init=False, repr=False)
     _webview_thread: threading.Thread | None = field(default=None, init=False, repr=False)
@@ -168,7 +202,9 @@ class OptionalWindowsDesktopShellAdapter:
         self._icon = None
         self.running = False
         self.settings_window_open = False
+        self.memory_result_window_open = False
         self.diagnostic_result_window_open = False
+        self.confirmation_window_open = False
 
     def sync_status(self, status: StatusModel) -> None:
         self._latest_status = status
@@ -203,6 +239,27 @@ class OptionalWindowsDesktopShellAdapter:
         self._attach_closed_handler(self._settings_window, "settings")
         self._ensure_webview_started(webview)
 
+    def show_memory_action_result(self, action_id: str, result: dict[str, Any]) -> None:
+        safe_result = _json_safe(result)
+        self.memory_action_results.append((action_id, safe_result))
+        webview = self._webview()
+        html = _render_memory_action_result_html(action_id, safe_result)
+        if self.memory_result_window_open and self._memory_result_window is not None:
+            if self._load_window_html(self._memory_result_window, html):
+                return
+            return
+
+        self._memory_result_window = self._create_window(
+            webview,
+            title="Atlas Memory Privacy",
+            html=html,
+            width=760,
+            height=620,
+        )
+        self.memory_result_window_open = True
+        self._attach_closed_handler(self._memory_result_window, "memory")
+        self._ensure_webview_started(webview)
+
     def show_diagnostic_export_result(self, result: DiagnosticExportResult) -> None:
         message = (
             f"Diagnostics exported to {result.export_path}"
@@ -230,6 +287,38 @@ class OptionalWindowsDesktopShellAdapter:
         self._attach_closed_handler(self._diagnostic_result_window, "diagnostics")
         self._ensure_webview_started(webview)
 
+    def show_confirmation(self, confirmation: ConfirmationViewModel) -> None:
+        self.pending_confirmations[confirmation.action_id] = confirmation
+        webview = self._webview()
+        html = _render_confirmation_html(confirmation)
+        if self._confirmation_api is None:
+            self._confirmation_api = _ConfirmationWindowApi(self)
+        if self.confirmation_window_open and self._confirmation_window is not None:
+            if self._load_window_html(self._confirmation_window, html):
+                return
+            return
+
+        self._confirmation_window = self._create_window(
+            webview,
+            title="Atlas Confirmation",
+            html=html,
+            width=680,
+            height=480,
+            js_api=self._confirmation_api,
+        )
+        self.confirmation_window_open = True
+        self._attach_closed_handler(self._confirmation_window, "confirmation")
+        self._ensure_webview_started(webview)
+
+    def close_confirmation(self, action_id: str, outcome: str) -> None:
+        self.pending_confirmations.pop(action_id, None)
+        self.closed_confirmations.append((action_id, outcome))
+        if self._confirmation_window is not None:
+            self._load_window_html(
+                self._confirmation_window,
+                _render_confirmation_closed_html(action_id, outcome),
+            )
+
     def bind_quick_action_handler(self, handler: QuickActionHandler) -> None:
         self.quick_action_handler = handler
 
@@ -238,6 +327,9 @@ class OptionalWindowsDesktopShellAdapter:
 
     def bind_memory_action_handler(self, handler: MemoryActionHandler) -> None:
         self.memory_action_handler = handler
+
+    def bind_confirmation_action_handler(self, handler: ConfirmationActionHandler) -> None:
+        self.confirmation_action_handler = handler
 
     def _handle_settings_save(self, updates: dict[str, Any]) -> dict[str, Any]:
         if self.settings_save_handler is None:
@@ -259,6 +351,23 @@ class OptionalWindowsDesktopShellAdapter:
             }
         try:
             result = self.memory_action_handler(str(action_id), dict(payload))
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+        result_payload = _tool_result_payload(result)
+        self.show_memory_action_result(action_id, result_payload)
+        return result_payload
+
+    def _handle_confirmation_action(self, decision: str, action_id: str) -> dict[str, Any]:
+        if self.confirmation_action_handler is None:
+            return {
+                "success": False,
+                "error": "confirmation action handler is not available",
+            }
+        normalized_decision = str(decision).strip().casefold()
+        if normalized_decision not in {"approve", "cancel"}:
+            return {"success": False, "error": "confirmation decision is not supported"}
+        try:
+            result = self.confirmation_action_handler(normalized_decision, str(action_id))
         except Exception as exc:
             return {"success": False, "error": str(exc)}
         return _tool_result_payload(result)
@@ -361,9 +470,15 @@ class OptionalWindowsDesktopShellAdapter:
             if window_kind == "settings":
                 self.settings_window_open = False
                 self._settings_window = None
-            else:
+            elif window_kind == "memory":
+                self.memory_result_window_open = False
+                self._memory_result_window = None
+            elif window_kind == "diagnostics":
                 self.diagnostic_result_window_open = False
                 self._diagnostic_result_window = None
+            else:
+                self.confirmation_window_open = False
+                self._confirmation_window = None
 
         try:
             closed_event += closed
@@ -416,6 +531,21 @@ class _SettingsWindowApi:
         return self.adapter._handle_memory_action(action_id.strip(), safe_payload)
 
 
+@dataclass
+class _ConfirmationWindowApi:
+    adapter: OptionalWindowsDesktopShellAdapter
+
+    def approve_confirmation(self, action_id: str) -> dict[str, Any]:
+        if not isinstance(action_id, str) or not action_id.strip():
+            return {"success": False, "error": "confirmation id is required"}
+        return self.adapter._handle_confirmation_action("approve", action_id.strip())
+
+    def cancel_confirmation(self, action_id: str) -> dict[str, Any]:
+        if not isinstance(action_id, str) or not action_id.strip():
+            return {"success": False, "error": "confirmation id is required"}
+        return self.adapter._handle_confirmation_action("cancel", action_id.strip())
+
+
 def create_desktop_shell_adapter(
     backend: DesktopShellBackend | str = DesktopShellBackend.HEADLESS,
     *,
@@ -432,6 +562,7 @@ def create_desktop_shell_adapter(
 def _render_diagnostic_result_html(result: DiagnosticExportResult) -> str:
     status = "Exported" if result.success else "Failed"
     error = f"<p>Error: {_escape_html(result.error or 'unknown error')}</p>" if result.error else ""
+    source_rows = _render_diagnostic_source_rows(result)
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -443,6 +574,10 @@ def _render_diagnostic_result_html(result: DiagnosticExportResult) -> str:
     main {{ padding: 20px; }}
     dl {{ display: grid; grid-template-columns: 160px 1fr; gap: 8px 12px; }}
     dt {{ font-weight: 600; }}
+    table {{ width: 100%; border-collapse: collapse; margin-top: 16px; }}
+    th, td {{ border-bottom: 1px solid #d8dde6; padding: 7px 6px; text-align: left; }}
+    th {{ font-weight: 600; }}
+    td.path {{ word-break: break-all; }}
   </style>
 </head>
 <body>
@@ -456,13 +591,220 @@ def _render_diagnostic_result_html(result: DiagnosticExportResult) -> str:
       <dt>Sources</dt><dd>{result.source_count}</dd>
       <dt>Included</dt><dd>{_escape_html(_join_ids(result.included_source_ids))}</dd>
       <dt>Missing</dt><dd>{_escape_html(_join_ids(result.missing_source_ids))}</dd>
+      <dt>Truncated sources</dt><dd>{_escape_html(_join_ids(result.truncated_source_ids))}</dd>
       <dt>Included bytes</dt><dd>{result.included_bytes}</dd>
       <dt>Truncated</dt><dd>{str(result.truncated).lower()}</dd>
     </dl>
+    <table>
+      <thead>
+        <tr>
+          <th>Source</th>
+          <th>Included</th>
+          <th>Missing</th>
+          <th>Truncated</th>
+          <th>Bytes</th>
+          <th>Path</th>
+        </tr>
+      </thead>
+      <tbody>{source_rows}</tbody>
+    </table>
   </main>
 </body>
 </html>
 """
+
+
+def _render_memory_action_result_html(action_id: str, result: dict[str, Any]) -> str:
+    success = bool(result.get("success"))
+    pending_id = result.get("pending_confirmation_id")
+    data = result.get("data") if isinstance(result.get("data"), dict) else {}
+    snapshot = data.get("snapshot") if isinstance(data, dict) else None
+    snapshot_section = _render_memory_snapshot(snapshot) if isinstance(snapshot, dict) else ""
+    raw_payload = _escape_html(json.dumps(_json_safe(result), indent=2, sort_keys=True))
+    pending = _escape_html(str(pending_id)) if pending_id else "none"
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atlas Memory Privacy</title>
+  <style>
+    body {{ margin: 0; font-family: Segoe UI, Arial, sans-serif; color: #202124; }}
+    main {{ padding: 20px; }}
+    dl {{ display: grid; grid-template-columns: 160px 1fr; gap: 8px 12px; }}
+    dt {{ font-weight: 600; }}
+    section {{ margin-top: 18px; }}
+    pre {{ white-space: pre-wrap; overflow-wrap: anywhere; background: #f8fafc; padding: 12px; }}
+    ul {{ margin: 8px 0 0; padding-left: 18px; }}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Memory Privacy Result</h1>
+    <dl>
+      <dt>Action</dt><dd>{_escape_html(action_id)}</dd>
+      <dt>Status</dt><dd>{"success" if success else "pending or failed"}</dd>
+      <dt>Message</dt><dd>{_escape_html(str(result.get("message") or ""))}</dd>
+      <dt>Pending confirmation</dt><dd>{pending}</dd>
+      <dt>Error</dt><dd>{_escape_html(str(result.get("error") or "none"))}</dd>
+    </dl>
+    {snapshot_section}
+    <section>
+      <h2>Result Payload</h2>
+      <pre>{raw_payload}</pre>
+    </section>
+  </main>
+</body>
+</html>
+"""
+
+
+def _render_memory_snapshot(snapshot: dict[str, Any]) -> str:
+    status = snapshot.get("status") if isinstance(snapshot.get("status"), dict) else {}
+    effective_enabled = _escape_html(str(status.get("effective_enabled", "unknown")).lower())
+    preferences = (
+        snapshot.get("preferences") if isinstance(snapshot.get("preferences"), list) else []
+    )
+    history = (
+        snapshot.get("command_history") if isinstance(snapshot.get("command_history"), list) else []
+    )
+    summaries = (
+        snapshot.get("conversation_summaries")
+        if isinstance(snapshot.get("conversation_summaries"), list)
+        else []
+    )
+    return f"""<section>
+      <h2>Snapshot</h2>
+      <dl>
+        <dt>Effective enabled</dt><dd>{effective_enabled}</dd>
+        <dt>Preferences</dt><dd>{len(preferences)}</dd>
+        <dt>Command history</dt><dd>{len(history)}</dd>
+        <dt>Summaries</dt><dd>{len(summaries)}</dd>
+      </dl>
+      {_render_memory_items("Preferences", preferences)}
+      {_render_memory_items("Command History", history)}
+      {_render_memory_items("Conversation Summaries", summaries)}
+    </section>"""
+
+
+def _render_memory_items(title: str, items: list[Any]) -> str:
+    if not items:
+        return f"<section><h3>{_escape_html(title)}</h3><p>none</p></section>"
+    rendered_items = "\n".join(
+        f"<li>{_escape_html(json.dumps(_json_safe(item), sort_keys=True))}</li>"
+        for item in items[:10]
+    )
+    extra = len(items) - 10
+    extra_line = f"<li>{extra} more</li>" if extra > 0 else ""
+    return f"<section><h3>{_escape_html(title)}</h3><ul>{rendered_items}{extra_line}</ul></section>"
+
+
+def _render_confirmation_html(confirmation: ConfirmationViewModel) -> str:
+    args_preview = _escape_html(
+        json.dumps(_json_safe(confirmation.arguments_preview), indent=2, sort_keys=True)
+    )
+    action_id = _escape_html(confirmation.action_id)
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atlas Confirmation</title>
+  <style>
+    body {{ margin: 0; font-family: Segoe UI, Arial, sans-serif; color: #202124; }}
+    main {{ padding: 20px; }}
+    dl {{ display: grid; grid-template-columns: 150px 1fr; gap: 8px 12px; }}
+    dt {{ font-weight: 600; }}
+    pre {{ white-space: pre-wrap; overflow-wrap: anywhere; background: #f8fafc; padding: 12px; }}
+    .actions {{ display: flex; gap: 8px; margin-top: 16px; }}
+    button {{
+      border: 1px solid #b8c1cc;
+      background: #f8fafc;
+      padding: 7px 10px;
+      border-radius: 6px;
+    }}
+    button.approve {{ background: #111827; color: white; }}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>{_escape_html(confirmation.title)}</h1>
+    <dl>
+      <dt>Tool</dt><dd>{_escape_html(confirmation.tool_name)}</dd>
+      <dt>Risk</dt><dd>{_escape_html(confirmation.risk_level)}</dd>
+      <dt>Description</dt><dd>{_escape_html(confirmation.description)}</dd>
+      <dt>Expires</dt><dd>{_escape_html(confirmation.expires_at_utc or "none")}</dd>
+    </dl>
+    <section>
+      <h2>Arguments</h2>
+      <pre>{args_preview}</pre>
+    </section>
+    <div class="actions">
+      <button type="button" class="approve" id="approve">Approve</button>
+      <button type="button" id="cancel">Cancel</button>
+      <output id="result" aria-live="polite"></output>
+    </div>
+  </main>
+  <script>
+    async function callAtlasApi(method, actionId) {{
+      if (!window.pywebview || !window.pywebview.api || !window.pywebview.api[method]) {{
+        return {{ success: false, error: "desktop api unavailable" }};
+      }}
+      return await window.pywebview.api[method](actionId);
+    }}
+    const result = document.getElementById("result");
+    document.getElementById("approve").addEventListener("click", async () => {{
+      const response = await callAtlasApi("approve_confirmation", "{action_id}");
+      result.value = response && response.success ? "Approved" : "Not approved";
+    }});
+    document.getElementById("cancel").addEventListener("click", async () => {{
+      const response = await callAtlasApi("cancel_confirmation", "{action_id}");
+      result.value = response && response.success ? "Cancelled" : "Not cancelled";
+    }});
+  </script>
+</body>
+</html>
+"""
+
+
+def _render_confirmation_closed_html(action_id: str, outcome: str) -> str:
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atlas Confirmation</title>
+  <style>
+    body {{ margin: 0; font-family: Segoe UI, Arial, sans-serif; color: #202124; }}
+    main {{ padding: 20px; }}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Confirmation {_escape_html(outcome)}</h1>
+    <p>{_escape_html(action_id)}</p>
+  </main>
+</body>
+</html>
+"""
+
+
+def _render_diagnostic_source_rows(result: DiagnosticExportResult) -> str:
+    if not result.source_results:
+        return '<tr><td colspan="6">none</td></tr>'
+    rows: list[str] = []
+    for source in result.source_results:
+        rows.append(
+            "<tr>"
+            f"<td>{_escape_html(source.source_id)}</td>"
+            f"<td>{str(source.included).lower()}</td>"
+            f"<td>{str(source.missing).lower()}</td>"
+            f"<td>{str(source.truncated).lower()}</td>"
+            f"<td>{source.included_bytes}/{source.original_bytes}</td>"
+            f'<td class="path">{_escape_html(source.path)}</td>'
+            "</tr>"
+        )
+    return "\n".join(rows)
 
 
 def _settings_save_payload(result: object) -> dict[str, Any]:

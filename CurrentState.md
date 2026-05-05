@@ -304,6 +304,16 @@ eklendi.
 - Optional real shell start/status/settings/memory/diagnostics/confirmation
   smoke sozlesmesi fake pystray/webview testleriyle tek deterministik akista
   dogrulandi.
+- Settings shell save sonucu artik kaydedilen alanlari ve validation hatalarini
+  daha net result/detail metinleriyle gosterir; memory action butonlari ve
+  diagnostics limit alanlari daha okunur hale getirildi.
+- Memory privacy result/detail snapshot listeleri preference, command history ve
+  summary tablolarina ayrildi; bos listeler acik empty state metinleriyle
+  gosterilir.
+- Diagnostic result penceresi basari/hata banner'i, source summary/table ve
+  source status siniflariyla okunabilirligi koruyarak final polish aldi.
+- Secret/unsupported settings alanlari, ozellikle `OPENAI_API_KEY`, settings
+  save callback sinirinda reddedilmeye devam eder ve settings JSON'a yazilmaz.
 - Audio config degerleri `.env.example` ve `AtlasConfig` icine eklendi:
   sample rate, channel count, sample width, frame duration, buffer frames,
   input/output device ve fake mode.
@@ -339,8 +349,8 @@ eklendi.
 - Tool'larin tehlikeli bolumleri guvenlik nedeniyle disabled durumda:
   WhatsApp send, PowerShell execution ve screen control gercek calismaz.
 - Memory store uygulama akisina, settings/memory privacy callback sinirina ve
-  pywebview result/detail gorunumune baglandi; result/detail, confirmation ve
-  diagnostics gorunumlerinde Phase 8 polish devam ediyor.
+  pywebview result/detail gorunumune baglandi; Phase 8 real shell ergonomi
+  polish'i fake pystray/webview test sinirinda kapatildi.
 - Paketleme, Windows startup ve installer akislarina henuz gecilmedi.
 
 ## Dogrulama Komutlari
@@ -469,17 +479,16 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-05 tarihinde Phase 8 shell UI polish ve fake real-shell smoke
-sozlesmesi devaminda:
+2026-05-05 tarihinde Phase 8 final shell polish devaminda:
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili oldu.
 - `python -m pytest atlas/tests/test_phase8_tray_settings.py` basarili oldu;
-  19 test gecti.
-- `python -m pytest` basarili oldu; 107 test gecti.
+  20 test gecti.
+- `python -m pytest` basarili oldu; 108 test gecti.
 
 ## Kesin Sonraki Asama
 
-Phase 8 devam: settings, memory ve diagnostics real shell ergonomisini fake
-pystray/webview test sinirinda polish etmeye devam etme ve Phase 9 Windows
-paketleme/startup hazirligina yaklasma.
+Phase 9: Windows paketleme ve startup hazirligi. Ilk net adim paketleme
+stratejisini secmek, mock/headless release smoke'unu tanimlamak ve
+`.env`/settings dosyasi konumunu release modu icin netlestirmektir.

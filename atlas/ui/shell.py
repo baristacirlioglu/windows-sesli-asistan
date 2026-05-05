@@ -574,7 +574,11 @@ def create_desktop_shell_adapter(
 
 def _render_diagnostic_result_html(result: DiagnosticExportResult) -> str:
     status = "Exported" if result.success else "Failed"
-    error = f"<p>Error: {_escape_html(result.error or 'unknown error')}</p>" if result.error else ""
+    error = (
+        f'<p class="banner failed">Error: {_escape_html(result.error or "unknown error")}</p>'
+        if result.error
+        else '<p class="banner success">Diagnostic bundle is ready.</p>'
+    )
     source_summary = _render_diagnostic_source_summary(result)
     source_rows = _render_diagnostic_source_rows(result)
     return f"""<!doctype html>
@@ -589,6 +593,9 @@ def _render_diagnostic_result_html(result: DiagnosticExportResult) -> str:
     dl {{ display: grid; grid-template-columns: 160px 1fr; gap: 8px 12px; }}
     dt {{ font-weight: 600; }}
     section {{ margin-top: 18px; }}
+    .banner {{ border: 1px solid #d8dde6; border-radius: 6px; padding: 10px 12px; }}
+    .banner.success {{ background: #ecfdf5; border-color: #bbf7d0; }}
+    .banner.failed {{ background: #fff1f2; border-color: #fecdd3; }}
     .summary-grid {{
       display: grid;
       grid-template-columns: repeat(4, minmax(120px, 1fr));
@@ -610,6 +617,9 @@ def _render_diagnostic_result_html(result: DiagnosticExportResult) -> str:
     td.path {{ word-break: break-all; }}
     .muted {{ color: #6b7280; }}
     .status {{ font-weight: 600; }}
+    .status.included {{ color: #047857; }}
+    .status.missing, .status.failed {{ color: #9f1239; }}
+    .status.truncated {{ color: #9a3412; }}
   </style>
 </head>
 <body>
@@ -631,13 +641,13 @@ def _render_diagnostic_result_html(result: DiagnosticExportResult) -> str:
     <table>
       <thead>
         <tr>
-          <th>Source</th>
-          <th>Status</th>
-          <th>Included</th>
-          <th>Missing</th>
-          <th>Truncated</th>
-          <th>Bytes</th>
-          <th>Path</th>
+          <th scope="col">Source</th>
+          <th scope="col">Status</th>
+          <th scope="col">Included</th>
+          <th scope="col">Missing</th>
+          <th scope="col">Truncated</th>
+          <th scope="col">Bytes</th>
+          <th scope="col">Path</th>
         </tr>
       </thead>
       <tbody>{source_rows}</tbody>
@@ -675,7 +685,23 @@ def _render_memory_action_result_html(action_id: str, result: dict[str, Any]) ->
     .banner.success {{ background: #ecfdf5; border-color: #bbf7d0; }}
     .banner.failed {{ background: #fff1f2; border-color: #fecdd3; }}
     pre {{ white-space: pre-wrap; overflow-wrap: anywhere; background: #f8fafc; padding: 12px; }}
-    ul {{ margin: 8px 0 0; padding-left: 18px; }}
+    table {{ width: 100%; border-collapse: collapse; margin-top: 8px; }}
+    th, td {{
+      border-bottom: 1px solid #d8dde6;
+      padding: 7px 6px;
+      text-align: left;
+      vertical-align: top;
+    }}
+    th {{ font-weight: 600; }}
+    .empty {{
+      color: #6b7280;
+      background: #f8fafc;
+      border: 1px solid #d8dde6;
+      border-radius: 6px;
+      padding: 10px 12px;
+    }}
+    .preview {{ overflow-wrap: anywhere; }}
+    .meta {{ color: #6b7280; font-size: 13px; }}
   </style>
 </head>
 <body>
@@ -722,22 +748,110 @@ def _render_memory_snapshot(snapshot: dict[str, Any]) -> str:
         <dt>Command history</dt><dd>{len(history)}</dd>
         <dt>Summaries</dt><dd>{len(summaries)}</dd>
       </dl>
-      {_render_memory_items("Preferences", preferences)}
-      {_render_memory_items("Command History", history)}
-      {_render_memory_items("Conversation Summaries", summaries)}
+      {_render_memory_preferences(preferences)}
+      {_render_memory_command_history(history)}
+      {_render_memory_summaries(summaries)}
     </section>"""
 
 
-def _render_memory_items(title: str, items: list[Any]) -> str:
+def _render_memory_preferences(items: list[Any]) -> str:
     if not items:
-        return f"<section><h3>{_escape_html(title)}</h3><p>none</p></section>"
-    rendered_items = "\n".join(
-        f"<li>{_escape_html(json.dumps(_json_safe(item), sort_keys=True))}</li>"
+        return _render_memory_empty("Preferences", "No preferences saved.")
+    rows = "\n".join(
+        "<tr>"
+        f"<td>{_escape_html(str(_dict_value(item, 'key')))}</td>"
+        f'<td class="preview">{_render_preview_value(_dict_value(item, "value_preview"))}</td>'
+        f"<td>{_escape_html(str(_dict_value(item, 'source')))}</td>"
+        f"<td>{_escape_html(str(_dict_value(item, 'updated_at')))}</td>"
+        "</tr>"
         for item in items[:10]
     )
-    extra = len(items) - 10
-    extra_line = f"<li>{extra} more</li>" if extra > 0 else ""
-    return f"<section><h3>{_escape_html(title)}</h3><ul>{rendered_items}{extra_line}</ul></section>"
+    return _render_memory_table(
+        "Preferences",
+        ("Key", "Preview", "Source", "Updated"),
+        rows,
+        total_count=len(items),
+    )
+
+
+def _render_memory_command_history(items: list[Any]) -> str:
+    if not items:
+        return _render_memory_empty("Command History", "No command history saved.")
+    rows = "\n".join(
+        "<tr>"
+        f"<td>{_escape_html(str(_dict_value(item, 'id')))}</td>"
+        f'<td class="preview">{_render_preview_value(_dict_value(item, "command_preview"))}</td>'
+        f"<td>{_escape_html(str(_dict_value(item, 'source')))}</td>"
+        f"<td>{_escape_html(str(_dict_value(item, 'created_at')))}</td>"
+        "</tr>"
+        for item in items[:10]
+    )
+    return _render_memory_table(
+        "Command History",
+        ("ID", "Preview", "Source", "Created"),
+        rows,
+        total_count=len(items),
+    )
+
+
+def _render_memory_summaries(items: list[Any]) -> str:
+    if not items:
+        return _render_memory_empty("Conversation Summaries", "No conversation summaries saved.")
+    rows = "\n".join(
+        "<tr>"
+        f"<td>{_escape_html(str(_dict_value(item, 'id')))}</td>"
+        f'<td class="preview">{_render_preview_value(_dict_value(item, "summary_preview"))}</td>'
+        f"<td>{_escape_html(str(_dict_value(item, 'message_count')))}</td>"
+        f"<td>{_escape_html(str(_dict_value(item, 'created_at')))}</td>"
+        "</tr>"
+        for item in items[:10]
+    )
+    return _render_memory_table(
+        "Conversation Summaries",
+        ("ID", "Preview", "Messages", "Created"),
+        rows,
+        total_count=len(items),
+    )
+
+
+def _render_memory_empty(title: str, message: str) -> str:
+    return f"""<section>
+      <h3>{_escape_html(title)}</h3>
+      <p class="empty">{_escape_html(message)}</p>
+    </section>"""
+
+
+def _render_memory_table(
+    title: str,
+    headers: tuple[str, ...],
+    rows: str,
+    *,
+    total_count: int,
+) -> str:
+    header_html = "".join(f'<th scope="col">{_escape_html(header)}</th>' for header in headers)
+    extra = total_count - 10
+    extra_line = f'<p class="meta">{extra} more not shown.</p>' if extra > 0 else ""
+    return f"""<section>
+      <h3>{_escape_html(title)}</h3>
+      <table aria-label="{_escape_html(title)}">
+        <thead><tr>{header_html}</tr></thead>
+        <tbody>{rows}</tbody>
+      </table>
+      {extra_line}
+    </section>"""
+
+
+def _render_preview_value(value: Any) -> str:
+    if isinstance(value, dict):
+        preview = _escape_html(str(value.get("preview", "")))
+        length = _escape_html(str(value.get("length", "unknown")))
+        truncated = str(bool(value.get("truncated"))).lower()
+        return f'{preview}<br><span class="meta">length {length}, truncated {truncated}</span>'
+    return _escape_html(json.dumps(_json_safe(value), sort_keys=True))
+
+
+def _dict_value(value: Any, key: str) -> Any:
+    return value.get(key, "") if isinstance(value, dict) else ""
 
 
 def _memory_result_status(*, success: bool, pending_id: object | None) -> str:
@@ -922,15 +1036,16 @@ def _render_pending_confirmation_items(
 
 def _render_diagnostic_source_rows(result: DiagnosticExportResult) -> str:
     if not result.source_results:
-        return '<tr><td colspan="7">none</td></tr>'
+        return '<tr><td colspan="7">No log sources configured.</td></tr>'
     rows: list[str] = []
     for source in result.source_results:
         status = _diagnostic_source_status(source)
+        status_class = _diagnostic_source_status_class(source)
         rows.append(
             "<tr>"
             f"<td>{_escape_html(source.source_id)}"
             f'<br><span class="muted">{_escape_html(source.label)}</span></td>'
-            f'<td class="status">{_escape_html(status)}</td>'
+            f'<td class="status {status_class}">{_escape_html(status)}</td>'
             f"<td>{str(source.included).lower()}</td>"
             f"<td>{str(source.missing).lower()}</td>"
             f"<td>{str(source.truncated).lower()}</td>"
@@ -989,10 +1104,30 @@ def _diagnostic_source_status(source: DiagnosticSourceResult) -> str:
     return "not included"
 
 
+def _diagnostic_source_status_class(source: DiagnosticSourceResult) -> str:
+    if not source.enabled:
+        return "disabled"
+    if source.missing:
+        return "missing"
+    if source.truncated:
+        return "truncated"
+    if source.included:
+        return "included"
+    return "failed"
+
+
 def _settings_save_payload(result: object) -> dict[str, Any]:
     if isinstance(result, SettingsSaveResult):
+        message = (
+            f"Settings saved: {_join_ids(tuple(result.saved_fields))}"
+            if result.success and result.saved_fields
+            else "Settings saved."
+            if result.success
+            else "Settings were not saved."
+        )
         return {
             "success": result.success,
+            "message": message,
             "saved_fields": _json_safe(result.saved_fields),
             "errors": _json_safe(result.errors),
             "view": _json_safe(asdict(result.view)),

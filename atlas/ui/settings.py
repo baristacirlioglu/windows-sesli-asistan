@@ -57,6 +57,7 @@ class SettingsShellControl:
     value: Any
     options: tuple[tuple[str, str], ...] = field(default_factory=tuple)
     enabled: bool = True
+    help_text: str = ""
 
 
 @dataclass(frozen=True)
@@ -300,6 +301,7 @@ def build_settings_shell_layout(view: SettingsViewModel) -> SettingsShellLayout:
                         "checkbox",
                         view.memory_record_command_history,
                         enabled=view.memory_enabled,
+                        help_text="Disabled when memory is off.",
                     ),
                     SettingsShellControl(
                         "memory_record_conversation_summaries",
@@ -307,6 +309,7 @@ def build_settings_shell_layout(view: SettingsViewModel) -> SettingsShellLayout:
                         "checkbox",
                         view.memory_record_conversation_summaries,
                         enabled=view.memory_enabled,
+                        help_text="Disabled when memory is off.",
                     ),
                 ),
             ),
@@ -322,9 +325,10 @@ def build_settings_shell_layout(view: SettingsViewModel) -> SettingsShellLayout:
                     ),
                     SettingsShellControl(
                         "confirmation_timeout_seconds",
-                        "Confirmation timeout",
+                        "Confirmation timeout (seconds)",
                         "number",
                         view.confirmation_timeout_seconds,
+                        help_text="1 to 300 seconds.",
                     ),
                 ),
             ),
@@ -343,18 +347,21 @@ def build_settings_shell_layout(view: SettingsViewModel) -> SettingsShellLayout:
                         "Max log files",
                         "number",
                         view.diagnostic_max_files,
+                        help_text="1 to 100 files.",
                     ),
                     SettingsShellControl(
                         "diagnostic_max_file_bytes",
-                        "Max bytes per file",
+                        "Per-file byte limit",
                         "number",
                         view.diagnostic_max_file_bytes,
+                        help_text="1024 to 10485760 bytes.",
                     ),
                     SettingsShellControl(
                         "diagnostic_max_total_bytes",
-                        "Max total bytes",
+                        "Total byte limit",
                         "number",
                         view.diagnostic_max_total_bytes,
+                        help_text="1024 to 10485760 bytes.",
                     ),
                 ),
             ),
@@ -383,13 +390,22 @@ def render_settings_shell_html(view: SettingsViewModel) -> str:
   <style>
     body {{ margin: 0; font-family: Segoe UI, Arial, sans-serif; color: #202124; }}
     header {{ padding: 16px 20px; border-bottom: 1px solid #d8dde6; }}
-    nav {{ display: flex; gap: 6px; padding: 12px 20px; border-bottom: 1px solid #d8dde6; }}
+    nav {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 12px 20px;
+      border-bottom: 1px solid #d8dde6;
+    }}
     button {{
       border: 1px solid #b8c1cc;
       background: #f8fafc;
       padding: 7px 10px;
       border-radius: 6px;
     }}
+    button.primary {{ background: #111827; border-color: #111827; color: #ffffff; }}
+    button.danger {{ background: #fff1f2; border-color: #fecdd3; color: #9f1239; }}
+    button.secondary {{ background: #ffffff; }}
     main {{ padding: 8px 20px 24px; }}
     section {{ margin: 18px 0 22px; }}
     .field {{
@@ -407,7 +423,20 @@ def render_settings_shell_html(view: SettingsViewModel) -> str:
     }}
     input[type="checkbox"] {{ width: 18px; min-height: 18px; }}
     .actions {{ display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }}
-    .result {{ min-height: 20px; margin-left: 8px; }}
+    .memory-actions {{ align-items: center; border-top: 1px solid #e5e7eb; padding-top: 12px; }}
+    .field-help {{ color: #6b7280; font-size: 13px; margin-top: 3px; }}
+    .result-panel {{
+      border: 1px solid #d8dde6;
+      border-radius: 6px;
+      margin-top: 14px;
+      padding: 10px 12px;
+      min-height: 20px;
+      background: #f8fafc;
+    }}
+    .result-panel.success {{ background: #ecfdf5; border-color: #bbf7d0; }}
+    .result-panel.error {{ background: #fff1f2; border-color: #fecdd3; }}
+    .result-panel.pending {{ background: #fff7ed; border-color: #fed7aa; }}
+    .result-detail {{ color: #4b5563; font-size: 13px; margin-top: 4px; overflow-wrap: anywhere; }}
     .error {{ color: #9f1239; }}
   </style>
 </head>
@@ -419,14 +448,18 @@ def render_settings_shell_html(view: SettingsViewModel) -> str:
     <form id="settings-form">
       {sections}
       <div class="actions">
-        <button type="submit">Save</button>
-        <output id="settings-result" class="result" aria-live="polite"></output>
+        <button type="submit" class="primary">Save</button>
       </div>
+      <output id="settings-result" class="result-panel" aria-live="polite">
+        No changes saved.
+      </output>
+      <div id="settings-result-detail" class="result-detail"></div>
     </form>
   </main>
   <script>
     const form = document.getElementById("settings-form");
     const result = document.getElementById("settings-result");
+    const resultDetail = document.getElementById("settings-result-detail");
 
     function readSettingsForm() {{
       const payload = {{}};
@@ -444,22 +477,58 @@ def render_settings_shell_html(view: SettingsViewModel) -> str:
       return await window.pywebview.api[method](...args);
     }}
 
+    function setResult(kind, message, detail) {{
+      result.className = "result-panel " + kind;
+      result.value = message;
+      result.textContent = message;
+      resultDetail.textContent = detail || "";
+    }}
+
+    function formatErrors(response) {{
+      if (response && response.errors) {{
+        return Object.keys(response.errors)
+          .map((key) => key + ": " + response.errors[key])
+          .join("; ");
+      }}
+      return response && response.error ? response.error : "";
+    }}
+
     form.addEventListener("submit", async (event) => {{
       event.preventDefault();
+      setResult("", "Saving...", "");
       const response = await callAtlasApi("save_settings", readSettingsForm());
-      result.value = response && response.success ? "Saved" : "Not saved";
+      if (response && response.success) {{
+        const saved = response.saved_fields ? Object.keys(response.saved_fields) : [];
+        setResult(
+          "success",
+          response.message || "Settings saved.",
+          saved.length ? "Saved fields: " + saved.join(", ") : "No changed fields returned."
+        );
+      }} else {{
+        setResult(
+          "error",
+          response && response.message ? response.message : "Settings were not saved.",
+          formatErrors(response)
+        );
+      }}
     }});
 
     document.querySelectorAll("[data-memory-action]").forEach((button) => {{
       button.addEventListener("click", async () => {{
         const action = button.getAttribute("data-memory-action");
+        setResult("", "Memory action requested: " + action, "");
         const response = await callAtlasApi("memory_action", action, {{ limit: 20 }});
         if (response && response.pending_confirmation_id) {{
-          result.value = "Confirmation pending";
+          setResult(
+            "pending",
+            "Memory confirmation pending.",
+            "Confirmation: " + response.pending_confirmation_id
+          );
         }} else if (response && response.message) {{
-          result.value = response.message;
+          setResult(response.success ? "success" : "error", response.message, response.error || "");
         }} else {{
-          result.value = response && response.success ? "Done" : "Requested";
+          const ok = response && response.success;
+          setResult(ok ? "success" : "error", ok ? "Done" : "Requested", "");
         }}
       }});
     }});
@@ -494,10 +563,11 @@ def _render_tab_actions(tab_id: str) -> str:
     if tab_id != "memory_privacy":
         return ""
     return (
-        '<div class="actions">'
-        '<button type="button" data-memory-action="view">View</button>'
-        '<button type="button" data-memory-action="disable">Disable</button>'
-        '<button type="button" data-memory-action="delete_all">Delete all</button>'
+        '<div class="actions memory-actions" aria-label="Memory privacy actions">'
+        '<button type="button" class="secondary" data-memory-action="view">View Snapshot</button>'
+        '<button type="button" data-memory-action="disable">Disable Memory</button>'
+        '<button type="button" class="danger" data-memory-action="delete_all">'
+        "Delete All Memory</button>"
         "</div>"
     )
 
@@ -522,16 +592,38 @@ def _render_control(control: SettingsShellControl) -> str:
         )
     else:
         input_type = "number" if control.control_type == "number" else "text"
+        input_attributes = _number_input_attributes(control.control_id)
         field = (
             f'<input id="{_escape(control.control_id)}" name="{_escape(control.control_id)}"'
-            f' type="{input_type}" value="{_escape(str(control.value))}"{disabled}>'
+            f' type="{input_type}" value="{_escape(str(control.value))}"'
+            f"{input_attributes}{disabled}>"
         )
-    return f'<div class="field">{label}{field}</div>'
+    help_text = (
+        f'<div class="field-help" id="{_escape(control.control_id)}-help">'
+        f"{_escape(control.help_text)}</div>"
+        if control.help_text
+        else ""
+    )
+    return f'<div class="field">{label}<div>{field}{help_text}</div></div>'
 
 
 def _render_option(value: str, label: str, *, selected: bool) -> str:
     selected_attr = " selected" if selected else ""
     return f'<option value="{_escape(value)}"{selected_attr}>{_escape(label)}</option>'
+
+
+def _number_input_attributes(control_id: str) -> str:
+    if control_id == "confirmation_timeout_seconds":
+        return ' min="1" max="300" step="1"'
+    if control_id == "diagnostic_max_files":
+        return ' min="1" max="100" step="1"'
+    if control_id in {"diagnostic_max_file_bytes", "diagnostic_max_total_bytes"}:
+        return ' min="1024" max="10485760" step="1024"'
+    if control_id == "wake_word_confidence_threshold":
+        return ' min="0" max="1" step="0.01"'
+    if control_id == "wake_word_cooldown_seconds":
+        return ' min="1" max="300" step="1"'
+    return ""
 
 
 def _escape(value: str) -> str:

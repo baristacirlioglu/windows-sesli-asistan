@@ -370,7 +370,7 @@ Tamamlanan ciktilar:
 
 ## Phase 8 - Tray UI ve Ayarlar
 
-Durum: Basladi.
+Durum: Tamamlandi.
 
 Kapsam:
 
@@ -483,13 +483,28 @@ Devam dilimi ciktilari:
 - Optional adapter start/status/settings/memory/diagnostics/confirmation smoke
   sozlesmesi fake pystray/webview module'leriyle tek deterministik test akisi
   altinda dogrulandi.
+- Final shell polish ile settings save callback sonucu kaydedilen alanlari veya
+  validation hatalarini acik result/detail payload'i olarak doner; settings
+  HTML'i bu sonucu okunur status paneline yansitir.
+- Memory privacy action butonlari ve diagnostics limit alanlari daha okunur hale
+  getirildi; secret/unsupported settings alanlari, `OPENAI_API_KEY` dahil,
+  reddedilmeye devam eder.
+- Memory privacy result/detail snapshot listeleri ham JSON yerine preference,
+  command history ve conversation summary tablolarina ayrildi; bos listeler
+  acik empty state metinleriyle gosterilir.
+- Diagnostic result HTML'i basari/hata banner'i, source summary/table ve
+  source-level status siniflariyla okunabilirlik polish'i aldi; bounded/masked
+  bundle davranisi korunur.
+- Phase 8 smoke sozlesmesi fake pystray/webview module'leriyle
+  start/status/settings/memory/diagnostics/confirmation akisini deterministik
+  tutar ve gercek desktop automation calistirmaz.
 
-Kalan isler:
+Kapanis notu:
 
-- Settings, memory ve diagnostics pencerelerinde daha ileri ergonomi polish'i
-  yapmak.
-- Phase 9 Windows paketleme, startup ve release mode hazirligina gecmeden once
-  shell smoke sozlesmesini test-safe sinirda korumaya devam etmek.
+- Phase 8 test-safe real shell ergonomisi kapatildi. Phase 9'a gecmeden once
+  korunacak sinirlar: default headless backend, optional/lazy `desktop`
+  dependency, HIGH risk confirmation, audit masking, memory privacy ve settings
+  precedence kararlari.
 
 ## Phase 9 - Windows Paketleme ve Startup
 

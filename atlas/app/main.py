@@ -33,6 +33,8 @@ from atlas.tools.registry import ToolRegistry
 from atlas.tools.screen import ScreenTool
 from atlas.tools.whatsapp import WhatsAppTool
 from atlas.tools.youtube import YouTubeTool
+from atlas.ui.confirmation import ConfirmationUI
+from atlas.ui.tray import TrayApp
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +68,7 @@ def build_default_registry(*, memory: AtlasMemory | None = None) -> ToolRegistry
 def build_tool_bridge(
     registry: ToolRegistry | None = None,
     config: AtlasConfig | None = None,
+    confirmation_ui: ConfirmationUI | None = None,
 ) -> ToolBridge:
     active_config = config or load_config()
     audit_logger = AuditLogger(
@@ -78,6 +81,7 @@ def build_tool_bridge(
             high_risk_confirmation_timeout_seconds=active_config.confirmation_timeout_seconds,
         ),
         confirmation_manager=ConfirmationManager(
+            ui=confirmation_ui,
             audit_logger=audit_logger,
             default_timeout_seconds=active_config.confirmation_timeout_seconds,
         ),
@@ -90,13 +94,19 @@ def build_realtime_client(
     tool_bridge: ToolBridge | None = None,
     config: AtlasConfig | None = None,
     memory: AtlasMemory | None = None,
+    confirmation_ui: ConfirmationUI | None = None,
 ) -> RealtimeClient:
     active_registry = registry or build_default_registry(memory=memory)
     active_config = config or load_config()
     return RealtimeClient(
         config=active_config,
         registry=active_registry,
-        tool_bridge=tool_bridge or build_tool_bridge(active_registry, config=active_config),
+        tool_bridge=tool_bridge
+        or build_tool_bridge(
+            active_registry,
+            config=active_config,
+            confirmation_ui=confirmation_ui,
+        ),
         instructions_provider=memory.build_assistant_instructions if memory else None,
     )
 
@@ -127,15 +137,21 @@ def build_conversation_orchestrator(
     lifecycle: AtlasLifecycle,
     registry: ToolRegistry,
     memory: AtlasMemory | None = None,
+    confirmation_ui: ConfirmationUI | None = None,
 ) -> tuple[AtlasConversationOrchestrator, object]:
     provider = create_wake_word_provider_from_config(config)
     wake_word_listener = WakeWordListener(config=config, provider=provider, lifecycle=lifecycle)
-    tool_bridge = build_tool_bridge(registry=registry, config=config)
+    tool_bridge = build_tool_bridge(
+        registry=registry,
+        config=config,
+        confirmation_ui=confirmation_ui,
+    )
     realtime_client = build_realtime_client(
         registry=registry,
         tool_bridge=tool_bridge,
         config=config,
         memory=memory,
+        confirmation_ui=confirmation_ui,
     )
     audio_pipeline = build_audio_pipeline(config, realtime_client)
     return (
@@ -159,11 +175,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     lifecycle = AtlasLifecycle()
     memory = build_memory_service(config)
     registry = build_default_registry(memory=memory)
+    tray_app = TrayApp()
+    tray_app.start()
     orchestrator, provider = build_conversation_orchestrator(
         config=config,
         lifecycle=lifecycle,
         registry=registry,
         memory=memory,
+        confirmation_ui=tray_app,
+    )
+    tray_app.bind_lifecycle(
+        lifecycle,
+        config,
+        realtime_connected=lambda: orchestrator.realtime_client.connected,
+        wake_word_listening=lambda: orchestrator.wake_word_listener.is_running,
+        memory_enabled=lambda: memory.effective_enabled,
+        last_error=lambda: orchestrator.last_error,
     )
     try:
         live_wake_word_detected = threading.Event()
@@ -205,6 +232,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     finally:
         orchestrator.stop()
+        tray_app.stop()
         memory.close()
     return 0
 

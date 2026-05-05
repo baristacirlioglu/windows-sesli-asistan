@@ -1,0 +1,280 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from atlas.app.config import AtlasConfig
+from atlas.app.settings import SETTINGS_FIELD_ENV_KEYS, write_persistent_settings
+
+ALLOWED_WAKE_WORD_PROVIDERS = ("mock", "openwakeword", "vosk", "windows_speech")
+
+
+class SettingsValidationError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class SettingsViewModel:
+    model: str
+    wake_word: str
+    wake_word_provider: str
+    wake_word_confidence_threshold: float
+    wake_word_cooldown_seconds: float
+    audio_input_device: str | None
+    audio_output_device: str | None
+    audio_fake_mode: bool
+    memory_enabled: bool
+    memory_record_command_history: bool
+    memory_record_conversation_summaries: bool
+    confirm_high_risk: bool
+    confirmation_timeout_seconds: float
+    diagnostic_export_path: str
+    diagnostic_max_files: int
+    diagnostic_max_file_bytes: int
+    diagnostic_max_total_bytes: int
+    settings_path: str
+    available_wake_word_providers: tuple[str, ...] = ALLOWED_WAKE_WORD_PROVIDERS
+
+
+@dataclass(frozen=True)
+class SettingsSaveResult:
+    success: bool
+    view: SettingsViewModel
+    saved_fields: dict[str, Any] = field(default_factory=dict)
+    errors: dict[str, str] = field(default_factory=dict)
+
+
+class HeadlessSettingsUI:
+    def __init__(self) -> None:
+        self.latest_view: SettingsViewModel | None = None
+        self.saved_events: list[dict[str, Any]] = []
+        self.validation_errors: list[dict[str, str]] = []
+
+    def show_settings(self, view: SettingsViewModel) -> None:
+        self.latest_view = view
+
+    def mark_saved(self, fields: dict[str, Any]) -> None:
+        self.saved_events.append(dict(fields))
+
+    def show_validation_errors(self, errors: dict[str, str]) -> None:
+        self.validation_errors.append(dict(errors))
+
+
+class SettingsController:
+    def __init__(
+        self,
+        config: AtlasConfig,
+        *,
+        ui: HeadlessSettingsUI | None = None,
+        settings_path: str | None = None,
+    ) -> None:
+        self.config = config
+        self.ui = ui or HeadlessSettingsUI()
+        self.settings_path = settings_path or config.settings_path
+
+    def load_view(self) -> SettingsViewModel:
+        view = settings_view_from_config(self.config, settings_path=self.settings_path)
+        self.ui.show_settings(view)
+        return view
+
+    def save(self, updates: dict[str, Any]) -> SettingsSaveResult:
+        current_view = self.load_view()
+        try:
+            normalized_updates = validate_settings_updates(updates)
+        except SettingsValidationError as exc:
+            errors = {str(exc).split(":", 1)[0]: str(exc)}
+            self.ui.show_validation_errors(errors)
+            return SettingsSaveResult(success=False, view=current_view, errors=errors)
+
+        document = write_persistent_settings(self.settings_path, normalized_updates)
+        saved_settings = document.get("settings")
+        if not isinstance(saved_settings, dict):
+            saved_settings = normalized_updates
+        updated_view = settings_view_from_values(
+            current_view,
+            {field: saved_settings.get(field) for field in SETTINGS_FIELD_ENV_KEYS},
+        )
+        self.ui.show_settings(updated_view)
+        self.ui.mark_saved(normalized_updates)
+        return SettingsSaveResult(
+            success=True,
+            view=updated_view,
+            saved_fields=normalized_updates,
+        )
+
+
+def settings_view_from_config(
+    config: AtlasConfig,
+    *,
+    settings_path: str | None = None,
+) -> SettingsViewModel:
+    return SettingsViewModel(
+        model=config.model,
+        wake_word=config.wake_word,
+        wake_word_provider=config.wake_word_provider,
+        wake_word_confidence_threshold=config.wake_word_confidence_threshold,
+        wake_word_cooldown_seconds=config.wake_word_cooldown_seconds,
+        audio_input_device=config.audio_input_device,
+        audio_output_device=config.audio_output_device,
+        audio_fake_mode=config.audio_fake_mode,
+        memory_enabled=config.memory_enabled,
+        memory_record_command_history=config.memory_record_command_history,
+        memory_record_conversation_summaries=config.memory_record_conversation_summaries,
+        confirm_high_risk=config.confirm_high_risk,
+        confirmation_timeout_seconds=config.confirmation_timeout_seconds,
+        diagnostic_export_path=config.diagnostic_export_path,
+        diagnostic_max_files=config.diagnostic_max_files,
+        diagnostic_max_file_bytes=config.diagnostic_max_file_bytes,
+        diagnostic_max_total_bytes=config.diagnostic_max_total_bytes,
+        settings_path=settings_path or config.settings_path,
+    )
+
+
+def settings_view_from_values(
+    view: SettingsViewModel,
+    values: dict[str, Any],
+) -> SettingsViewModel:
+    merged = {
+        "model": view.model,
+        "wake_word": view.wake_word,
+        "wake_word_provider": view.wake_word_provider,
+        "wake_word_confidence_threshold": view.wake_word_confidence_threshold,
+        "wake_word_cooldown_seconds": view.wake_word_cooldown_seconds,
+        "audio_input_device": view.audio_input_device,
+        "audio_output_device": view.audio_output_device,
+        "audio_fake_mode": view.audio_fake_mode,
+        "memory_enabled": view.memory_enabled,
+        "memory_record_command_history": view.memory_record_command_history,
+        "memory_record_conversation_summaries": view.memory_record_conversation_summaries,
+        "confirm_high_risk": view.confirm_high_risk,
+        "confirmation_timeout_seconds": view.confirmation_timeout_seconds,
+        "diagnostic_export_path": view.diagnostic_export_path,
+        "diagnostic_max_files": view.diagnostic_max_files,
+        "diagnostic_max_file_bytes": view.diagnostic_max_file_bytes,
+        "diagnostic_max_total_bytes": view.diagnostic_max_total_bytes,
+        "settings_path": view.settings_path,
+    }
+    for key, value in values.items():
+        if value is not None:
+            merged[key] = value
+    return SettingsViewModel(**merged)
+
+
+def validate_settings_updates(updates: dict[str, Any]) -> dict[str, Any]:
+    normalized: dict[str, Any] = {}
+    for key, value in updates.items():
+        field_name = _normalize_field_name(key)
+        if field_name is None:
+            raise SettingsValidationError(f"{key}: setting is not supported")
+        normalized[field_name] = _validate_field(field_name, value)
+    return normalized
+
+
+def _normalize_field_name(key: str) -> str | None:
+    stripped = key.strip()
+    if stripped in SETTINGS_FIELD_ENV_KEYS:
+        return stripped
+    for field_name, env_key in SETTINGS_FIELD_ENV_KEYS.items():
+        if stripped == env_key:
+            return field_name
+    return None
+
+
+def _validate_field(field_name: str, value: Any) -> Any:
+    if field_name == "model":
+        return _required_text(field_name, value, max_length=100)
+    if field_name == "wake_word":
+        return _required_text(field_name, value, max_length=80)
+    if field_name == "wake_word_provider":
+        provider = _required_text(field_name, value, max_length=40).casefold()
+        if provider not in ALLOWED_WAKE_WORD_PROVIDERS:
+            allowed = ", ".join(ALLOWED_WAKE_WORD_PROVIDERS)
+            raise SettingsValidationError(f"{field_name}: provider must be one of {allowed}")
+        return provider
+    if field_name in {"audio_input_device", "audio_output_device"}:
+        return _optional_text(value, max_length=200)
+    if field_name in {
+        "audio_fake_mode",
+        "memory_enabled",
+        "memory_record_command_history",
+        "memory_record_conversation_summaries",
+        "confirm_high_risk",
+    }:
+        return _bool_value(field_name, value)
+    if field_name in {
+        "wake_word_confidence_threshold",
+        "wake_word_cooldown_seconds",
+        "confirmation_timeout_seconds",
+    }:
+        return _bounded_float(field_name, value)
+    if field_name == "diagnostic_export_path":
+        return _required_text(field_name, value, max_length=260)
+    if field_name == "diagnostic_max_files":
+        return _bounded_int(field_name, value, minimum=1, maximum=100)
+    if field_name in {"diagnostic_max_file_bytes", "diagnostic_max_total_bytes"}:
+        return _bounded_int(field_name, value, minimum=1024, maximum=10 * 1024 * 1024)
+    raise SettingsValidationError(f"{field_name}: setting is not supported")
+
+
+def _required_text(field_name: str, value: Any, *, max_length: int) -> str:
+    if not isinstance(value, str):
+        raise SettingsValidationError(f"{field_name}: value must be text")
+    cleaned = value.strip()
+    if not cleaned:
+        raise SettingsValidationError(f"{field_name}: value cannot be empty")
+    if len(cleaned) > max_length or _has_control_characters(cleaned):
+        raise SettingsValidationError(f"{field_name}: value is not valid")
+    return cleaned
+
+
+def _optional_text(value: Any, *, max_length: int) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise SettingsValidationError("device: value must be text")
+    cleaned = value.strip()
+    if len(cleaned) > max_length or _has_control_characters(cleaned):
+        raise SettingsValidationError("device: value is not valid")
+    return cleaned
+
+
+def _bool_value(field_name: str, value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.strip().casefold()
+        if normalized in {"1", "true", "yes", "y", "on"}:
+            return True
+        if normalized in {"0", "false", "no", "n", "off"}:
+            return False
+    raise SettingsValidationError(f"{field_name}: value must be a boolean")
+
+
+def _bounded_float(field_name: str, value: Any) -> float:
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError) as exc:
+        raise SettingsValidationError(f"{field_name}: value must be numeric") from exc
+    minimum = 0.0 if field_name == "wake_word_confidence_threshold" else 1.0
+    maximum = 1.0 if field_name == "wake_word_confidence_threshold" else 300.0
+    if parsed < minimum or parsed > maximum:
+        raise SettingsValidationError(
+            f"{field_name}: value must be between {minimum} and {maximum}"
+        )
+    return parsed
+
+
+def _bounded_int(field_name: str, value: Any, *, minimum: int, maximum: int) -> int:
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError) as exc:
+        raise SettingsValidationError(f"{field_name}: value must be an integer") from exc
+    if parsed < minimum or parsed > maximum:
+        raise SettingsValidationError(
+            f"{field_name}: value must be between {minimum} and {maximum}"
+        )
+    return parsed
+
+
+def _has_control_characters(value: str) -> bool:
+    return any(ord(character) < 32 for character in value)

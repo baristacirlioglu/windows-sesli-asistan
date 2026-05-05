@@ -1,20 +1,21 @@
 # AtlasPlanTracer
 
-Son guncelleme: 2026-05-04
+Son guncelleme: 2026-05-05
 
 Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 `CurrentState.md` ve `FullAtlasImplementationPlan.md` ile durum dogrulanmalidir.
 
 ## Mevcut Asama
 
-Phase 7 tamamlandi ve dogrulandi. Proje artik OpenAI Realtime WebSocket adapter
+Phase 8 basladi. Proje artik OpenAI Realtime WebSocket adapter
 mimarisine, fake-first ses giris/cikis pipeline'ina, opsiyonel offline wake word
 provider sinirina, conversation orchestration katmanina ve derinlestirilmis
 guvenli tool implementasyon sinirlarina ek olarak deterministic confirmation
 lifecycle, audit event formati, hassas veri maskeleme katmani, SQLite
 migration'li memory store, preferences, command history, deterministic
-conversation summary ve memory privacy kontrollerine sahip; default davranis
-hala mock/dev guvenli moddur.
+conversation summary, memory privacy kontrolleri, headless tray status/quick
+action modeli, persisted settings UI sozlesmesi ve bounded diagnostic export
+sinirina sahip; default davranis hala mock/dev guvenli moddur.
 
 ## Son Yapilanlar
 
@@ -150,33 +151,50 @@ hala mock/dev guvenli moddur.
 - Phase 7 fake tests SQLite migration, memory write/read/delete/disable,
   ToolBridge confirmation, audit masking, personalized Realtime instructions ve
   orchestrator persistence davranislarini kapsar.
+- Phase 8'de `atlas_settings.json` icin secrets icermeyen persisted settings
+  katmani eklendi ve `.gitignore` ile takip disi tutuldu.
+- Config precedence karari verildi: process env > persisted settings JSON >
+  `.env` > default. `OPENAI_API_KEY` settings JSON'dan okunmaz.
+- Config'e `ATLAS_SETTINGS_PATH`, `ATLAS_DIAGNOSTIC_EXPORT_PATH`,
+  `ATLAS_DIAGNOSTIC_MAX_FILES`, `ATLAS_DIAGNOSTIC_MAX_FILE_BYTES` ve
+  `ATLAS_DIAGNOSTIC_MAX_TOTAL_BYTES` eklendi.
+- `SettingsController` ve `HeadlessSettingsUI`, model, wake word provider,
+  audio input/output device, memory, confirmation policy ve diagnostic limit
+  ayarlarini validate edip persisted settings store'a yazabiliyor.
+- `StatusModel`, `TrayIndicator`, `QuickActionViewModel` ve `TrayApp`, lifecycle
+  status indicator ve quick action event sozlesmesiyle genisletildi.
+- `AtlasLifecycle.add_state_listener(...)` ve `TrayApp.bind_lifecycle(...)`,
+  UI state modelinin wake word listening, active, sleeping, shutting down ve
+  error gorunumleriyle senkron kalmasini saglar.
+- `DiagnosticExporter`, `atlas.diagnostics.v1` JSON bundle formatinda bounded
+  ve masked log/status/settings export sozlesmesini ekledi.
+- `build_tool_bridge(...)` ve app bootstrap, confirmation UI olarak headless
+  `TrayApp` kullanabilecek sekilde baglandi; gercek tray/window dependency'si
+  eklenmedi.
+- Phase 8 testleri settings persistence, tray lifecycle sync, quick action ve
+  diagnostic export davranislarini temp dosya/fake clock ile dogrular.
 
 ## Aktif Durum
 
-Phase 7 dogrulamasi tamamlandi.
+Phase 8 ilk dilim implementasyonu tamamlandi.
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili.
-- `python -m pytest` basarili; 84 test gecti.
-- `python -m atlas.app.main --mock-trigger` basarili.
+- `python -m pytest` basarili; 93 test gecti.
 
 Degisen ana dosyalar:
 
-- `atlas/memory/sqlite_store.py`
-- `atlas/memory/service.py`
-- `atlas/memory/preferences.py`
-- `atlas/memory/command_history.py`
-- `atlas/memory/conversation_summary.py`
-- `atlas/memory/personalization.py`
-- `atlas/tools/memory.py`
-- `atlas/ui/memory.py`
-- `atlas/app/orchestration.py`
-- `atlas/realtime/client.py`
+- `atlas/app/settings.py`
 - `atlas/app/config.py`
+- `atlas/app/lifecycle.py`
 - `atlas/app/main.py`
-- `atlas/tests/test_phase7_memory.py`
-- `atlas/tests/test_config_model.py`
+- `atlas/ui/status.py`
+- `atlas/ui/settings.py`
+- `atlas/ui/diagnostics.py`
+- `atlas/ui/tray.py`
+- `atlas/tests/test_phase8_tray_settings.py`
 - `.env.example`
+- `.gitignore`
 - `README.md`
 - `CurrentState.md`
 - `FullAtlasImplementationPlan.md`
@@ -209,18 +227,17 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 8: Tray UI ve ayarlar.
+Phase 8 devam: tray UI ve ayarlar.
 
 Siradaki net adimlar:
 
-1. Windows tray icon, lifecycle status indicator ve quick actions ekle.
-2. Wake word listening, active session, sleeping ve error durumlarini UI state
-   modeliyle senkron tut.
-3. Settings UI icinde model, provider, devices, memory ve confirmation policy
-   ayarlarini bagla.
-4. Log ve diagnostic export sinirini tasarla.
-5. UI testlerini gercek API, cihaz veya desktop automation gerektirmeden
-   deterministic fake akista tut.
+1. Gercek Windows tray/window adapter kutuphanesi secimini yap ve adapter
+   sinirini placeholder sozlesmeye bagla.
+2. Settings UI icin gercek desktop shell ve audio device enumeration adapterini
+   tasarla.
+3. Diagnostic export UX, log kaynak listesi ve paketleme konumunu genislet.
+4. UI/test akisini gercek API, cihaz veya desktop automation gerektirmeden
+   deterministic fake modda tutmaya devam et.
 
 ## Karar Kaydi
 
@@ -294,6 +311,22 @@ Siradaki net adimlar:
   yazilir; view result'lari preview + length + truncated formatindadir.
 - Conversation summary: API/model kullanmadan deterministic sayaclar ve son
   user/assistant preview'lari ile uretilir.
+- Phase 8 settings persistence: `atlas_settings.json` secrets icermeyen UI
+  settings store'udur ve `.gitignore` altindadir.
+- Config precedence: process env > persisted settings JSON > `.env` > default.
+  `OPENAI_API_KEY` persisted settings JSON'dan okunmaz.
+- Tray UI stratejisi: gercek Windows tray dependency'sinden once `TrayApp`,
+  `StatusModel`, `TrayIndicator` ve quick action event sozlesmesi headless fake
+  akista tutulur.
+- Lifecycle UI sync stratejisi: `AtlasLifecycle.add_state_listener(...)` ve
+  `TrayApp.bind_lifecycle(...)` state degisimlerini UI modeline deterministik
+  yansitir; error gorunumu orchestrator `last_error` bilgisinden turetilir.
+- Settings UI kapsami: model, wake word provider, wake phrase/threshold/cooldown,
+  audio input/output device, fake audio mode, memory toggles, confirmation
+  timeout/policy ve diagnostic limitler; secret/API key yazimi yoktur.
+- Diagnostics export formati: `atlas.diagnostics.v1` JSON bundle; max file
+  count, per-file bytes ve total bytes limitleri uygulanir, log/status/settings
+  icerigi Phase 6 masking/sanitize katmanindan gecer.
 
 ## Yeni Sohbet Baslangic Checklist'i
 
@@ -302,9 +335,10 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 8 tray UI ve ayarlar'a basla.
+6. Aktif sonraki is olarak Phase 8 tray UI ve ayarlar'a devam et.
 
 ## Acik Sorular
 
-- Phase 8 settings UI icinde memory privacy kontrolleri hangi ilk ekranda
-  gorunmeli?
+- Gercek Windows tray/window adapteri icin hangi kutuphane secilmeli?
+- Settings UI icinde memory privacy kontrolleri ana ekranda mi, ayri privacy
+  sekmesinde mi gorunmeli?

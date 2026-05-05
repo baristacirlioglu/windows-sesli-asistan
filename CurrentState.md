@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-04
+Son guncelleme: 2026-05-05
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -37,7 +37,10 @@ Phase 6 ile HIGH risk confirmation lifecycle'i, headless/tray UI placeholder
 state'i, audit event formati ve hassas veri maskeleme katmani eklendi.
 Phase 7 ile SQLite migration'li memory store, allowlist'li preferences,
 command history, deterministic conversation summary kaydi ve memory
-view/delete/disable kontrolleri uygulama akisina baglandi.
+view/delete/disable kontrolleri uygulama akisina baglandi. Phase 8 ile gercek
+Windows tray dependency'si eklemeden headless tray status/quick action modeli,
+persisted settings UI sozlesmesi ve bounded diagnostic export siniri
+baslatildi.
 
 ## Mevcut Mimari
 
@@ -52,7 +55,8 @@ view/delete/disable kontrolleri uygulama akisina baglandi.
   eventleri ve masking.
 - `atlas/memory`: SQLite migration'li hafiza, tercih, komut gecmisi,
   conversation summary ve personalization servisleri.
-- `atlas/ui`: tray, status, confirmation ve memory placeholder modulleri.
+- `atlas/ui`: tray, status, settings, diagnostics, confirmation ve memory
+  placeholder modulleri.
 - `atlas/tests`: pytest testleri.
 
 ## Tamamlanan Isler
@@ -211,6 +215,25 @@ view/delete/disable kontrolleri uygulama akisina baglandi.
   - Phase 7 tests migration, write/read/delete/disable, audit masking,
     personalized instructions ve orchestrator persistence davranislarini fake
     transport/audio/SQLite ile dogrular.
+- Phase 8 tray UI ve ayarlar baslatildi:
+  - `atlas_settings.json` icin secrets icermeyen persisted settings katmani
+    eklendi; `.gitignore` altindadir.
+  - Config precedence karari: process env > persisted settings JSON > `.env` >
+    default degerler. `OPENAI_API_KEY` settings JSON'dan okunmaz.
+  - `ATLAS_SETTINGS_PATH`, `ATLAS_DIAGNOSTIC_EXPORT_PATH`,
+    `ATLAS_DIAGNOSTIC_MAX_FILES`, `ATLAS_DIAGNOSTIC_MAX_FILE_BYTES` ve
+    `ATLAS_DIAGNOSTIC_MAX_TOTAL_BYTES` config degerleri eklendi.
+  - `SettingsController` ve `HeadlessSettingsUI`, model, wake word provider,
+    audio device, memory, confirmation policy ve diagnostic limit ayarlarini
+    validate edip persisted settings store'a yazabiliyor.
+  - `StatusModel`, `TrayIndicator`, quick action view modeli ve `TrayApp`
+    lifecycle binding ile headless tray state sozlesmesi genisletildi.
+  - `AtlasLifecycle.add_state_listener(...)`, UI state'in lifecycle
+    degisimlerini deterministic olarak izlemesini saglar.
+  - `DiagnosticExporter`, `atlas.diagnostics.v1` JSON bundle formatinda
+    bounded ve masked log/status/settings export sozlesmesini ekledi.
+  - Phase 8 testleri gercek API, cihaz, tray/window dependency'si veya desktop
+    automation gerektirmeden temp dosya ve fake clock ile calisir.
 - Audio config degerleri `.env.example` ve `AtlasConfig` icine eklendi:
   sample rate, channel count, sample width, frame duration, buffer frames,
   input/output device ve fake mode.
@@ -225,7 +248,8 @@ view/delete/disable kontrolleri uygulama akisina baglandi.
 - HIGH risk islemler pending confirmation UI/manager onayi olmadan calismiyor.
 - Memory tarafinda SQLite store, preferences, command history ve conversation
   summary uygulama akisina baglandi.
-- UI tarafinda tray/status ve headless confirmation placeholderlari var.
+- UI tarafinda tray/status, settings, diagnostics, headless confirmation ve
+  memory placeholderlari var.
 - Testler tool registry, risk policy, app launcher, browser, wake word ve
   Realtime fake transport/client/event/tool-call davranislarini kapsiyor.
 - Paket klasoru ve butun importlar eski paket adindan `atlas` adina tasindi.
@@ -239,9 +263,8 @@ view/delete/disable kontrolleri uygulama akisina baglandi.
 - Barge-in/interrupt orchestration henuz yok.
 - Offline wake word adapter siniri var, ancak repo'ya gomulu `Hey Atlas` model
   dosyasi yok; gercek kullanim icin custom ONNX model path gerekir.
-- Gercek Windows tray/window UI henuz yoktur; Phase 6 headless/tray placeholder
-  confirmation state sozlesmesini, Phase 7 headless memory UI state sozlesmesini
-  ekledi.
+- Gercek Windows tray/window UI henuz yoktur; Phase 8 headless tray status,
+  quick action, settings ve diagnostics sozlesmesini baslatti.
 - Tool'larin tehlikeli bolumleri guvenlik nedeniyle disabled durumda:
   WhatsApp send, PowerShell execution ve screen control gercek calismaz.
 - Memory store uygulama akisina baglandi; gercek tray/settings UI ile
@@ -258,6 +281,24 @@ python -m atlas.app.main --mock-trigger
 ```
 
 ## Son Degisen Dosyalar
+
+Phase 8 ilk dilim kapsaminda degisen ana dosyalar:
+
+- `atlas/app/settings.py`
+- `atlas/app/config.py`
+- `atlas/app/lifecycle.py`
+- `atlas/app/main.py`
+- `atlas/ui/status.py`
+- `atlas/ui/settings.py`
+- `atlas/ui/diagnostics.py`
+- `atlas/ui/tray.py`
+- `atlas/tests/test_phase8_tray_settings.py`
+- `.env.example`
+- `.gitignore`
+- `README.md`
+- `CurrentState.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
 
 Phase 7 kapsaminda degisen ana dosyalar:
 
@@ -353,15 +394,13 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-04 tarihinde Phase 7 sonunda:
+2026-05-05 tarihinde Phase 8 ilk dilim sonunda:
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest` basarili oldu; 84 test gecti.
-- `python -m atlas.app.main --mock-trigger` mock wake word -> fake Realtime
-  session -> fake audio pipeline bootstrap akisini calistirdi.
+- `python -m pytest` basarili oldu; 93 test gecti.
 
 ## Kesin Sonraki Asama
 
-Bir sonraki uygulama asamasi `FullAtlasImplementationPlan.md` icindeki Phase 8:
-tray UI ve ayarlar.
+Phase 8 devam: real Windows tray/window adapter karari, settings UI shell,
+device enumeration adapteri ve diagnostic export UX/log kaynaklarini genisletme.

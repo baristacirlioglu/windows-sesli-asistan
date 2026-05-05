@@ -5,6 +5,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from atlas.app.settings import DEFAULT_SETTINGS_PATH, read_persistent_settings
+
 logger = logging.getLogger(__name__)
 
 
@@ -18,6 +20,7 @@ class AtlasConfig:
     wake_word_confidence_threshold: float
     log_level: str
     confirm_high_risk: bool
+    settings_path: str = DEFAULT_SETTINGS_PATH
     confirmation_timeout_seconds: float = 30.0
     audit_log_path: str | None = None
     wake_word_model_path: str | None = None
@@ -40,99 +43,142 @@ class AtlasConfig:
     memory_path: str = "atlas_memory.sqlite3"
     memory_record_command_history: bool = True
     memory_record_conversation_summaries: bool = True
+    diagnostic_export_path: str = "diagnostics"
+    diagnostic_max_files: int = 20
+    diagnostic_max_file_bytes: int = 65536
+    diagnostic_max_total_bytes: int = 262144
 
 
 def load_config(env_file: str | Path | None = None) -> AtlasConfig:
     env_path = Path(env_file) if env_file else Path.cwd() / ".env"
     file_values = _read_dotenv(env_path)
+    default_settings_path = (
+        env_path.with_name(DEFAULT_SETTINGS_PATH)
+        if env_file
+        else Path.cwd() / DEFAULT_SETTINGS_PATH
+    )
+    settings_path = _get_env_or_file_value("ATLAS_SETTINGS_PATH", file_values) or str(
+        default_settings_path
+    )
+    settings_values = read_persistent_settings(settings_path)
 
     config = AtlasConfig(
-        openai_api_key=_get_value("OPENAI_API_KEY", file_values) or None,
-        model=_get_value("ATLAS_MODEL", file_values) or "gpt-realtime-mini",
-        wake_word=_get_value("ATLAS_WAKE_WORD", file_values) or "hey atlas",
-        wake_word_provider=_get_value("ATLAS_WAKE_WORD_PROVIDER", file_values) or "mock",
+        openai_api_key=_get_env_or_file_value("OPENAI_API_KEY", file_values) or None,
+        settings_path=settings_path,
+        model=_get_value("ATLAS_MODEL", file_values, settings_values) or "gpt-realtime-mini",
+        wake_word=_get_value("ATLAS_WAKE_WORD", file_values, settings_values) or "hey atlas",
+        wake_word_provider=(
+            _get_value("ATLAS_WAKE_WORD_PROVIDER", file_values, settings_values) or "mock"
+        ),
         wake_word_cooldown_seconds=_parse_float(
-            _get_value("ATLAS_WAKE_WORD_COOLDOWN_SECONDS", file_values),
+            _get_value("ATLAS_WAKE_WORD_COOLDOWN_SECONDS", file_values, settings_values),
             default=2.0,
         ),
         wake_word_confidence_threshold=_parse_float(
-            _get_value("ATLAS_WAKE_WORD_CONFIDENCE_THRESHOLD", file_values),
+            _get_value("ATLAS_WAKE_WORD_CONFIDENCE_THRESHOLD", file_values, settings_values),
             default=0.5,
         ),
-        wake_word_model_path=_get_value("ATLAS_WAKE_WORD_MODEL_PATH", file_values) or None,
+        wake_word_model_path=_get_value("ATLAS_WAKE_WORD_MODEL_PATH", file_values, settings_values)
+        or None,
         wake_word_inference_framework=(
-            _get_value("ATLAS_WAKE_WORD_INFERENCE_FRAMEWORK", file_values) or "onnx"
+            _get_value("ATLAS_WAKE_WORD_INFERENCE_FRAMEWORK", file_values, settings_values)
+            or "onnx"
         ).casefold(),
         wake_word_allow_mock_fallback=_parse_bool(
-            _get_value("ATLAS_WAKE_WORD_ALLOW_MOCK_FALLBACK", file_values),
+            _get_value("ATLAS_WAKE_WORD_ALLOW_MOCK_FALLBACK", file_values, settings_values),
             default=True,
         ),
-        log_level=(_get_value("ATLAS_LOG_LEVEL", file_values) or "INFO").upper(),
+        log_level=(_get_value("ATLAS_LOG_LEVEL", file_values, settings_values) or "INFO").upper(),
         confirm_high_risk=_parse_bool(
-            _get_value("ATLAS_CONFIRM_HIGH_RISK", file_values),
+            _get_value("ATLAS_CONFIRM_HIGH_RISK", file_values, settings_values),
             default=True,
         ),
         confirmation_timeout_seconds=_parse_float(
-            _get_value("ATLAS_CONFIRMATION_TIMEOUT_SECONDS", file_values),
+            _get_value("ATLAS_CONFIRMATION_TIMEOUT_SECONDS", file_values, settings_values),
             default=30.0,
         ),
-        audit_log_path=_get_value("ATLAS_AUDIT_LOG_PATH", file_values) or None,
+        audit_log_path=_get_value("ATLAS_AUDIT_LOG_PATH", file_values, settings_values) or None,
         realtime_enabled=_parse_bool(
-            _get_value("ATLAS_REALTIME_ENABLED", file_values),
+            _get_value("ATLAS_REALTIME_ENABLED", file_values, settings_values),
             default=False,
         ),
-        realtime_url=_get_value("ATLAS_REALTIME_URL", file_values)
+        realtime_url=_get_value("ATLAS_REALTIME_URL", file_values, settings_values)
         or "wss://api.openai.com/v1/realtime",
         realtime_connect_timeout_seconds=_parse_float(
-            _get_value("ATLAS_REALTIME_CONNECT_TIMEOUT_SECONDS", file_values),
+            _get_value("ATLAS_REALTIME_CONNECT_TIMEOUT_SECONDS", file_values, settings_values),
             default=10.0,
         ),
         realtime_close_timeout_seconds=_parse_float(
-            _get_value("ATLAS_REALTIME_CLOSE_TIMEOUT_SECONDS", file_values),
+            _get_value("ATLAS_REALTIME_CLOSE_TIMEOUT_SECONDS", file_values, settings_values),
             default=5.0,
         ),
         realtime_mock_mode=_parse_bool(
-            _get_value("ATLAS_REALTIME_MOCK_MODE", file_values),
+            _get_value("ATLAS_REALTIME_MOCK_MODE", file_values, settings_values),
             default=True,
         ),
         audio_sample_rate=_parse_int(
-            _get_value("ATLAS_AUDIO_SAMPLE_RATE", file_values),
+            _get_value("ATLAS_AUDIO_SAMPLE_RATE", file_values, settings_values),
             default=24000,
         ),
         audio_channels=_parse_int(
-            _get_value("ATLAS_AUDIO_CHANNELS", file_values),
+            _get_value("ATLAS_AUDIO_CHANNELS", file_values, settings_values),
             default=1,
         ),
         audio_sample_width=_parse_int(
-            _get_value("ATLAS_AUDIO_SAMPLE_WIDTH", file_values),
+            _get_value("ATLAS_AUDIO_SAMPLE_WIDTH", file_values, settings_values),
             default=2,
         ),
         audio_frame_duration_ms=_parse_int(
-            _get_value("ATLAS_AUDIO_FRAME_DURATION_MS", file_values),
+            _get_value("ATLAS_AUDIO_FRAME_DURATION_MS", file_values, settings_values),
             default=20,
         ),
         audio_buffer_frames=_parse_int(
-            _get_value("ATLAS_AUDIO_BUFFER_FRAMES", file_values),
+            _get_value("ATLAS_AUDIO_BUFFER_FRAMES", file_values, settings_values),
             default=50,
         ),
-        audio_input_device=_get_value("ATLAS_AUDIO_INPUT_DEVICE", file_values) or None,
-        audio_output_device=_get_value("ATLAS_AUDIO_OUTPUT_DEVICE", file_values) or None,
+        audio_input_device=_get_value("ATLAS_AUDIO_INPUT_DEVICE", file_values, settings_values)
+        or None,
+        audio_output_device=_get_value("ATLAS_AUDIO_OUTPUT_DEVICE", file_values, settings_values)
+        or None,
         audio_fake_mode=_parse_bool(
-            _get_value("ATLAS_AUDIO_FAKE_MODE", file_values),
+            _get_value("ATLAS_AUDIO_FAKE_MODE", file_values, settings_values),
             default=True,
         ),
         memory_enabled=_parse_bool(
-            _get_value("ATLAS_MEMORY_ENABLED", file_values),
+            _get_value("ATLAS_MEMORY_ENABLED", file_values, settings_values),
             default=True,
         ),
-        memory_path=_get_value("ATLAS_MEMORY_PATH", file_values) or "atlas_memory.sqlite3",
+        memory_path=_get_value("ATLAS_MEMORY_PATH", file_values, settings_values)
+        or "atlas_memory.sqlite3",
         memory_record_command_history=_parse_bool(
-            _get_value("ATLAS_MEMORY_RECORD_COMMAND_HISTORY", file_values),
+            _get_value("ATLAS_MEMORY_RECORD_COMMAND_HISTORY", file_values, settings_values),
             default=True,
         ),
         memory_record_conversation_summaries=_parse_bool(
-            _get_value("ATLAS_MEMORY_RECORD_CONVERSATION_SUMMARIES", file_values),
+            _get_value(
+                "ATLAS_MEMORY_RECORD_CONVERSATION_SUMMARIES",
+                file_values,
+                settings_values,
+            ),
             default=True,
+        ),
+        diagnostic_export_path=_get_value(
+            "ATLAS_DIAGNOSTIC_EXPORT_PATH",
+            file_values,
+            settings_values,
+        )
+        or "diagnostics",
+        diagnostic_max_files=_parse_int(
+            _get_value("ATLAS_DIAGNOSTIC_MAX_FILES", file_values, settings_values),
+            default=20,
+        ),
+        diagnostic_max_file_bytes=_parse_int(
+            _get_value("ATLAS_DIAGNOSTIC_MAX_FILE_BYTES", file_values, settings_values),
+            default=65536,
+        ),
+        diagnostic_max_total_bytes=_parse_int(
+            _get_value("ATLAS_DIAGNOSTIC_MAX_TOTAL_BYTES", file_values, settings_values),
+            default=262144,
         ),
     )
 
@@ -142,8 +188,24 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
     return config
 
 
-def _get_value(key: str, file_values: dict[str, str]) -> str:
-    return os.getenv(key, file_values.get(key, "")).strip()
+def _get_value(
+    key: str,
+    file_values: dict[str, str],
+    settings_values: dict[str, str] | None = None,
+) -> str:
+    env_value = os.getenv(key)
+    if env_value is not None:
+        return env_value.strip()
+    if settings_values and key in settings_values:
+        return settings_values[key].strip()
+    return file_values.get(key, "").strip()
+
+
+def _get_env_or_file_value(key: str, file_values: dict[str, str]) -> str:
+    env_value = os.getenv(key)
+    if env_value is not None:
+        return env_value.strip()
+    return file_values.get(key, "").strip()
 
 
 def _read_dotenv(path: Path) -> dict[str, str]:

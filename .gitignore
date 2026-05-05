@@ -11,6 +11,7 @@ env/
 .env
 .env.*
 !.env.example
+atlas_settings.json
 
 .pytest_cache/
 .ruff_cache/
@@ -24,6 +25,7 @@ dist/
 
 *.sqlite
 *.sqlite3
+diagnostics/
 
 .idea/
 .vscode/

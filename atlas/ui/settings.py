@@ -5,6 +5,12 @@ from typing import Any
 
 from atlas.app.config import AtlasConfig
 from atlas.app.settings import SETTINGS_FIELD_ENV_KEYS, write_persistent_settings
+from atlas.audio.devices import (
+    AudioDeviceCatalog,
+    AudioDeviceEnumerator,
+    AudioDeviceViewModel,
+    HeadlessAudioDeviceEnumerator,
+)
 
 ALLOWED_WAKE_WORD_PROVIDERS = ("mock", "openwakeword", "vosk", "windows_speech")
 
@@ -34,6 +40,9 @@ class SettingsViewModel:
     diagnostic_max_total_bytes: int
     settings_path: str
     available_wake_word_providers: tuple[str, ...] = ALLOWED_WAKE_WORD_PROVIDERS
+    audio_input_devices: tuple[AudioDeviceViewModel, ...] = field(default_factory=tuple)
+    audio_output_devices: tuple[AudioDeviceViewModel, ...] = field(default_factory=tuple)
+    audio_device_error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -67,13 +76,19 @@ class SettingsController:
         *,
         ui: HeadlessSettingsUI | None = None,
         settings_path: str | None = None,
+        device_enumerator: AudioDeviceEnumerator | None = None,
     ) -> None:
         self.config = config
         self.ui = ui or HeadlessSettingsUI()
         self.settings_path = settings_path or config.settings_path
+        self.device_enumerator = device_enumerator or HeadlessAudioDeviceEnumerator()
 
     def load_view(self) -> SettingsViewModel:
-        view = settings_view_from_config(self.config, settings_path=self.settings_path)
+        view = settings_view_from_config(
+            self.config,
+            settings_path=self.settings_path,
+            device_catalog=self._list_audio_devices(),
+        )
         self.ui.show_settings(view)
         return view
 
@@ -102,12 +117,17 @@ class SettingsController:
             saved_fields=normalized_updates,
         )
 
+    def _list_audio_devices(self) -> AudioDeviceCatalog:
+        return _list_audio_devices_for(self.device_enumerator)
+
 
 def settings_view_from_config(
     config: AtlasConfig,
     *,
     settings_path: str | None = None,
+    device_catalog: AudioDeviceCatalog | None = None,
 ) -> SettingsViewModel:
+    catalog = device_catalog or AudioDeviceCatalog()
     return SettingsViewModel(
         model=config.model,
         wake_word=config.wake_word,
@@ -127,6 +147,9 @@ def settings_view_from_config(
         diagnostic_max_file_bytes=config.diagnostic_max_file_bytes,
         diagnostic_max_total_bytes=config.diagnostic_max_total_bytes,
         settings_path=settings_path or config.settings_path,
+        audio_input_devices=catalog.input_devices,
+        audio_output_devices=catalog.output_devices,
+        audio_device_error=catalog.error,
     )
 
 
@@ -153,11 +176,22 @@ def settings_view_from_values(
         "diagnostic_max_file_bytes": view.diagnostic_max_file_bytes,
         "diagnostic_max_total_bytes": view.diagnostic_max_total_bytes,
         "settings_path": view.settings_path,
+        "available_wake_word_providers": view.available_wake_word_providers,
+        "audio_input_devices": view.audio_input_devices,
+        "audio_output_devices": view.audio_output_devices,
+        "audio_device_error": view.audio_device_error,
     }
     for key, value in values.items():
         if value is not None:
             merged[key] = value
     return SettingsViewModel(**merged)
+
+
+def _list_audio_devices_for(enumerator: AudioDeviceEnumerator) -> AudioDeviceCatalog:
+    try:
+        return enumerator.list_devices()
+    except Exception:
+        return AudioDeviceCatalog(error="audio device enumeration failed")
 
 
 def validate_settings_updates(updates: dict[str, Any]) -> dict[str, Any]:

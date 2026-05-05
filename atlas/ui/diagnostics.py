@@ -31,6 +31,8 @@ class DiagnosticExportLimits:
 @dataclass(frozen=True)
 class DiagnosticLogExport:
     source: str
+    source_id: str
+    path: str
     included_bytes: int
     original_bytes: int
     truncated: bool
@@ -38,9 +40,30 @@ class DiagnosticLogExport:
 
 
 @dataclass(frozen=True)
+class DiagnosticLogSource:
+    source_id: str
+    label: str
+    path: str
+    enabled: bool = True
+    exists: bool = False
+    size_bytes: int = 0
+
+
+@dataclass(frozen=True)
+class DiagnosticExportPlan:
+    export_path: str
+    package_location: str
+    log_sources: tuple[DiagnosticLogSource, ...]
+    limits: DiagnosticExportLimits
+    include_status: bool = True
+    include_settings: bool = True
+
+
+@dataclass(frozen=True)
 class DiagnosticExportResult:
     success: bool
     export_path: str
+    package_location: str
     log_count: int
     included_bytes: int
     truncated: bool
@@ -62,17 +85,24 @@ class DiagnosticExporter:
         *,
         output_path: str | Path,
         log_paths: list[str | Path] | None = None,
+        log_sources: list[DiagnosticLogSource] | tuple[DiagnosticLogSource, ...] | None = None,
         status: dict[str, Any] | None = None,
         settings: dict[str, Any] | None = None,
     ) -> DiagnosticExportResult:
         destination = Path(output_path)
-        logs, included_bytes, truncated = self._read_bounded_logs(log_paths or [])
+        sources = (
+            tuple(log_sources)
+            if log_sources is not None
+            else _sources_from_paths(tuple(log_paths or []))
+        )
+        logs, included_bytes, truncated = self._read_bounded_logs(sources)
         bundle = {
             "schema_version": DIAGNOSTIC_SCHEMA_VERSION,
             "created_at_utc": _format_timestamp(self.clock()),
             "limits": asdict(self.limits),
             "status": mask_sensitive_data(status or {}),
             "settings": mask_sensitive_data(settings or {}),
+            "log_sources": [asdict(source) for source in sources],
             "logs": [asdict(log) for log in logs],
         }
 
@@ -86,6 +116,7 @@ class DiagnosticExporter:
             return DiagnosticExportResult(
                 success=False,
                 export_path=str(destination),
+                package_location=str(destination.parent),
                 log_count=len(logs),
                 included_bytes=included_bytes,
                 truncated=truncated,
@@ -95,6 +126,7 @@ class DiagnosticExporter:
         return DiagnosticExportResult(
             success=True,
             export_path=str(destination),
+            package_location=str(destination.parent),
             log_count=len(logs),
             included_bytes=included_bytes,
             truncated=truncated,
@@ -102,13 +134,14 @@ class DiagnosticExporter:
 
     def _read_bounded_logs(
         self,
-        log_paths: list[str | Path],
+        log_sources: tuple[DiagnosticLogSource, ...],
     ) -> tuple[list[DiagnosticLogExport], int, bool]:
         exports: list[DiagnosticLogExport] = []
         total_bytes = 0
         truncated_any = False
-        for raw_path in log_paths[: self.limits.max_files]:
-            path = Path(raw_path)
+        enabled_sources = tuple(source for source in log_sources if source.enabled)
+        for source in enabled_sources[: self.limits.max_files]:
+            path = Path(source.path)
             if not path.exists() or not path.is_file():
                 continue
 
@@ -134,7 +167,9 @@ class DiagnosticExporter:
             truncated_any = truncated_any or file_truncated
             exports.append(
                 DiagnosticLogExport(
-                    source=path.name,
+                    source=source.label,
+                    source_id=source.source_id,
+                    path=str(path),
                     included_bytes=included_bytes,
                     original_bytes=original_bytes,
                     truncated=file_truncated,
@@ -142,12 +177,83 @@ class DiagnosticExporter:
                 )
             )
 
-        if len(log_paths) > self.limits.max_files:
+        if len(enabled_sources) > self.limits.max_files:
             truncated_any = True
         return exports, total_bytes, truncated_any
+
+
+def build_diagnostic_export_plan(
+    config: AtlasConfig,
+    *,
+    clock: Callable[[], datetime] | None = None,
+    extra_log_paths: list[str | Path] | tuple[str | Path, ...] = (),
+) -> DiagnosticExportPlan:
+    now = clock() if clock else datetime.now(UTC)
+    export_directory = Path(config.diagnostic_export_path)
+    export_path = export_directory / f"atlas-diagnostics-{_filename_timestamp(now)}.json"
+    return DiagnosticExportPlan(
+        export_path=str(export_path),
+        package_location=str(export_directory),
+        log_sources=discover_diagnostic_log_sources(config, extra_log_paths=extra_log_paths),
+        limits=DiagnosticExportLimits.from_config(config),
+    )
+
+
+def discover_diagnostic_log_sources(
+    config: AtlasConfig,
+    *,
+    extra_log_paths: list[str | Path] | tuple[str | Path, ...] = (),
+) -> tuple[DiagnosticLogSource, ...]:
+    sources: list[tuple[str, str, str | Path]] = []
+    if config.audit_log_path:
+        sources.append(("audit_log", "Audit log", config.audit_log_path))
+    for index, path in enumerate(extra_log_paths, start=1):
+        sources.append((f"extra_log_{index}", Path(path).name, path))
+
+    seen: set[str] = set()
+    discovered: list[DiagnosticLogSource] = []
+    for source_id, label, raw_path in sources:
+        path = Path(raw_path)
+        normalized = str(path)
+        if normalized in seen:
+            continue
+        seen.add(normalized)
+        exists = path.exists() and path.is_file()
+        discovered.append(
+            DiagnosticLogSource(
+                source_id=source_id,
+                label=label,
+                path=normalized,
+                enabled=True,
+                exists=exists,
+                size_bytes=path.stat().st_size if exists else 0,
+            )
+        )
+    return tuple(discovered)
+
+
+def _sources_from_paths(paths: tuple[str | Path, ...]) -> tuple[DiagnosticLogSource, ...]:
+    sources: list[DiagnosticLogSource] = []
+    for index, raw_path in enumerate(paths, start=1):
+        path = Path(raw_path)
+        exists = path.exists() and path.is_file()
+        sources.append(
+            DiagnosticLogSource(
+                source_id=f"log_{index}",
+                label=path.name,
+                path=str(path),
+                exists=exists,
+                size_bytes=path.stat().st_size if exists else 0,
+            )
+        )
+    return tuple(sources)
 
 
 def _format_timestamp(value: datetime) -> str:
     if value.tzinfo is None:
         value = value.replace(tzinfo=UTC)
     return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _filename_timestamp(value: datetime) -> str:
+    return _format_timestamp(value).replace("-", "").replace(":", "").replace("+", "")

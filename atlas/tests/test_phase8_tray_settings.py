@@ -6,8 +6,24 @@ from datetime import UTC, datetime
 from atlas.app.config import AtlasConfig, load_config
 from atlas.app.lifecycle import AtlasLifecycle, AtlasState
 from atlas.app.settings import SETTINGS_SCHEMA_VERSION, write_persistent_settings
-from atlas.ui.diagnostics import DiagnosticExporter, DiagnosticExportLimits
+from atlas.audio.devices import (
+    AudioDeviceCatalog,
+    AudioDeviceDirection,
+    AudioDeviceViewModel,
+    HeadlessAudioDeviceEnumerator,
+)
+from atlas.ui.diagnostics import (
+    DiagnosticExporter,
+    DiagnosticExportLimits,
+    build_diagnostic_export_plan,
+)
 from atlas.ui.settings import HeadlessSettingsUI, SettingsController
+from atlas.ui.shell import (
+    PHASE8_DESKTOP_SHELL_DECISION,
+    DesktopShellBackend,
+    HeadlessDesktopShellAdapter,
+    create_desktop_shell_adapter,
+)
 from atlas.ui.status import TrayIndicator, TrayQuickAction
 from atlas.ui.tray import TrayApp
 
@@ -93,6 +109,38 @@ def test_settings_controller_saves_supported_non_secret_settings(tmp_path) -> No
     assert document["settings"]["confirm_high_risk"] is False
 
 
+def test_settings_view_includes_deterministic_audio_device_catalog(tmp_path) -> None:
+    settings_path = tmp_path / "atlas_settings.json"
+    catalog = AudioDeviceCatalog(
+        input_devices=(
+            AudioDeviceViewModel(
+                device_id="mic-1",
+                name="Studio Mic",
+                direction=AudioDeviceDirection.INPUT,
+                max_input_channels=1,
+            ),
+        ),
+        output_devices=(
+            AudioDeviceViewModel(
+                device_id="speaker-1",
+                name="Desk Speakers",
+                direction=AudioDeviceDirection.OUTPUT,
+                max_output_channels=2,
+            ),
+        ),
+    )
+    controller = SettingsController(
+        make_config(str(settings_path)),
+        device_enumerator=HeadlessAudioDeviceEnumerator(catalog),
+    )
+
+    view = controller.load_view()
+
+    assert view.audio_input_devices[0].device_id == "mic-1"
+    assert view.audio_output_devices[0].name == "Desk Speakers"
+    assert view.audio_device_error is None
+
+
 def test_settings_controller_rejects_unknown_provider_without_writing(tmp_path) -> None:
     settings_path = tmp_path / "atlas_settings.json"
     controller = SettingsController(make_config(str(settings_path)))
@@ -137,6 +185,22 @@ def test_tray_status_tracks_lifecycle_and_exposes_quick_actions() -> None:
     assert tray.status.last_error == "Fake transport failed"
 
 
+def test_desktop_shell_boundary_stays_headless_until_optional_windows_adapter() -> None:
+    shell = create_desktop_shell_adapter()
+    assert isinstance(shell, HeadlessDesktopShellAdapter)
+    assert shell.backend_id == DesktopShellBackend.HEADLESS.value
+    assert PHASE8_DESKTOP_SHELL_DECISION.tray_library == "pystray"
+    assert PHASE8_DESKTOP_SHELL_DECISION.window_library == "pywebview"
+
+    tray = TrayApp(shell_adapter=shell)
+    tray.start()
+    tray.sync_from_runtime(state=AtlasState.LISTENING, config=make_config())
+    tray.stop()
+
+    assert shell.running is False
+    assert shell.status_snapshots[-1].indicator is TrayIndicator.LISTENING
+
+
 def test_diagnostic_export_is_bounded_and_masks_sensitive_log_content(tmp_path) -> None:
     log_path = tmp_path / "atlas.log"
     export_path = tmp_path / "diagnostics" / "bundle.json"
@@ -167,3 +231,39 @@ def test_diagnostic_export_is_bounded_and_masks_sensitive_log_content(tmp_path) 
     assert "secret-token-value" not in serialized
     assert payload["status"]["api_key"] == "[REDACTED]"
     assert payload["settings"]["token"] == "[REDACTED]"
+
+
+def test_diagnostic_plan_discovers_sources_and_uses_package_location(tmp_path) -> None:
+    audit_log = tmp_path / "atlas.audit.jsonl"
+    extra_log = tmp_path / "atlas.log"
+    export_dir = tmp_path / "packages"
+    audit_log.write_text("audit event\n", encoding="utf-8")
+    extra_log.write_text("runtime event\n", encoding="utf-8")
+    config = AtlasConfig(
+        openai_api_key=None,
+        model="gpt-realtime-mini",
+        wake_word="hey atlas",
+        wake_word_provider="mock",
+        wake_word_cooldown_seconds=2.0,
+        wake_word_confidence_threshold=0.5,
+        log_level="INFO",
+        confirm_high_risk=True,
+        audit_log_path=str(audit_log),
+        diagnostic_export_path=str(export_dir),
+    )
+
+    plan = build_diagnostic_export_plan(
+        config,
+        clock=lambda: datetime(2026, 5, 5, 9, 1, tzinfo=UTC),
+        extra_log_paths=[extra_log],
+    )
+    exporter = DiagnosticExporter(
+        limits=plan.limits, clock=lambda: datetime(2026, 5, 5, 9, 1, tzinfo=UTC)
+    )
+    result = exporter.export(output_path=plan.export_path, log_sources=plan.log_sources)
+
+    assert plan.package_location == str(export_dir)
+    assert plan.export_path.endswith("atlas-diagnostics-20260505T090100Z.json")
+    assert [source.source_id for source in plan.log_sources] == ["audit_log", "extra_log_1"]
+    assert result.success is True
+    assert result.package_location == str(export_dir)

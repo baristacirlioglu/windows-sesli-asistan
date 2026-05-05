@@ -40,7 +40,9 @@ command history, deterministic conversation summary kaydi ve memory
 view/delete/disable kontrolleri uygulama akisina baglandi. Phase 8 ile gercek
 Windows tray dependency'si eklemeden headless tray status/quick action modeli,
 persisted settings UI sozlesmesi, desktop shell adapter karari, audio device
-catalog siniri ve bounded diagnostic export/planning siniri baslatildi.
+catalog siniri ve bounded diagnostic export/planning siniri baslatildi; devam
+diliminde opsiyonel `pystray` + `pywebview` adapterinin ilk gercek davranislari
+headless sozlesmeyi bozmadan eklendi.
 
 ## Mevcut Mimari
 
@@ -246,6 +248,20 @@ catalog siniri ve bounded diagnostic export/planning siniri baslatildi.
     adi ve audit/extra log kaynak listesi plan modeli eklendi.
   - Phase 8 testleri gercek API, cihaz, tray/window dependency'si veya desktop
     automation gerektirmeden temp dosya ve fake clock ile calisir.
+- Phase 8 Windows shell adapter ilk davranislari eklendi:
+  - `pystray` ve `pywebview`, `desktop` optional dependency grubuna alindi;
+    default dependency degildir.
+  - `OptionalWindowsDesktopShellAdapter`, lazy import ve injected fake module
+    siniriyle pystray icon/menu olusturur, status/title/menu senkronizasyonu
+    yapar ve quick action callback'lerini iletir.
+  - Settings ve diagnostic result icin pywebview window siniri eklendi; ayni
+    tur window tekrar tekrar acilmaz, mevcut window HTML'i guncellenir.
+  - Diagnostic result, tray notification sinirina da yansitilir.
+  - `SettingsShellLayout` ve HTML render siniri; general, devices,
+    memory_privacy, safety ve diagnostics sekmelerini uretir.
+  - `TrayApp.handle_quick_action(...)` ve `export_diagnostics(...)`, diagnostic
+    quick action'ini runtime status, settings view ve audit/extra log kaynaklari
+    ile bounded/masked bundle export akisine baglamaya basladi.
 - Audio config degerleri `.env.example` ve `AtlasConfig` icine eklendi:
   sample rate, channel count, sample width, frame duration, buffer frames,
   input/output device ve fake mode.
@@ -275,9 +291,9 @@ catalog siniri ve bounded diagnostic export/planning siniri baslatildi.
 - Barge-in/interrupt orchestration henuz yok.
 - Offline wake word adapter siniri var, ancak repo'ya gomulu `Hey Atlas` model
   dosyasi yok; gercek kullanim icin custom ONNX model path gerekir.
-- Gercek Windows tray/window UI henuz yoktur; Phase 8 `pystray` + `pywebview`
-  adapter kararini ve headless shell sozlesmesini ekledi, ancak gercek UI
-  dependency'si default kuruluma alinmadi.
+- Gercek Windows tray/window adapterinin ilk opsiyonel davranislari vardir;
+  yine de default shell headless kalir, desktop dependency'leri default kuruluma
+  alinmadi ve app bootstrap icin user-selectable real shell secimi henuz yoktur.
 - Tool'larin tehlikeli bolumleri guvenlik nedeniyle disabled durumda:
   WhatsApp send, PowerShell execution ve screen control gercek calismaz.
 - Memory store uygulama akisina baglandi; gercek tray/settings UI ile
@@ -307,6 +323,7 @@ Phase 8 ilk dilim kapsaminda degisen ana dosyalar:
 - `atlas/ui/settings.py`
 - `atlas/ui/diagnostics.py`
 - `atlas/ui/tray.py`
+- `pyproject.toml`
 - `atlas/tests/test_phase8_tray_settings.py`
 - `.env.example`
 - `.gitignore`
@@ -409,15 +426,17 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-05 tarihinde Phase 8 devam dilimi sonunda:
+2026-05-05 tarihinde Phase 8 Windows shell adapter ilk implementasyonu sonunda:
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest` basarili oldu; 96 test gecti.
+- `python -m pytest atlas/tests/test_phase8_tray_settings.py` basarili oldu;
+  12 test gecti.
+- `python -m pytest` basarili oldu; 100 test gecti.
 
 ## Kesin Sonraki Asama
 
-Phase 8 devam: secilen `pystray` + `pywebview` shell sinirini gercek Windows
-adapter implementasyonuna baglama, settings window layout/memory privacy
-ekranini derinlestirme ve diagnostic export quick action akisini uygulama
-runtime'ina baglama.
+Phase 8 devam: opsiyonel real shell adapteri app bootstrap/backend secimine
+baglama, pywebview settings save/memory privacy aksiyonlarini kontrollu callback
+sinirina tasima ve diagnostic export UX'ini gercek runtime log kaynaklariyla
+daha kullanilabilir hale getirme.

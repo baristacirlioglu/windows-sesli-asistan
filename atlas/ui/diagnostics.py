@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, is_dataclass
 from datetime import UTC, datetime
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -182,6 +183,48 @@ class DiagnosticExporter:
         return exports, total_bytes, truncated_any
 
 
+def export_runtime_diagnostics(
+    config: AtlasConfig,
+    *,
+    status: Any | None = None,
+    settings: Any | None = None,
+    extra_log_paths: list[str | Path] | tuple[str | Path, ...] = (),
+    clock: Callable[[], datetime] | None = None,
+    exporter: DiagnosticExporter | None = None,
+) -> tuple[DiagnosticExportPlan, DiagnosticExportResult]:
+    plan = build_diagnostic_export_plan(
+        config,
+        clock=clock,
+        extra_log_paths=extra_log_paths,
+    )
+    active_exporter = exporter or DiagnosticExporter(limits=plan.limits, clock=clock)
+    result = active_exporter.export(
+        output_path=plan.export_path,
+        log_sources=plan.log_sources,
+        status=diagnostic_payload(status),
+        settings=diagnostic_payload(settings),
+    )
+    return plan, result
+
+
+def diagnostic_payload(value: Any | None) -> dict[str, Any]:
+    if value is None:
+        return {}
+    if isinstance(value, dict):
+        raw_payload = value
+    elif is_dataclass(value) and not isinstance(value, type):
+        raw_payload = asdict(value)
+    else:
+        try:
+            raw_payload = {
+                key: item for key, item in vars(value).items() if not key.startswith("_")
+            }
+        except TypeError:
+            raw_payload = {"value": value}
+    safe_payload = _json_safe(raw_payload)
+    return safe_payload if isinstance(safe_payload, dict) else {"value": safe_payload}
+
+
 def build_diagnostic_export_plan(
     config: AtlasConfig,
     *,
@@ -257,3 +300,19 @@ def _format_timestamp(value: datetime) -> str:
 
 def _filename_timestamp(value: datetime) -> str:
     return _format_timestamp(value).replace("-", "").replace(":", "").replace("+", "")
+
+
+def _json_safe(value: Any) -> Any:
+    if is_dataclass(value) and not isinstance(value, type):
+        return _json_safe(asdict(value))
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_json_safe(item) for item in value]
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, str | int | float | bool) or value is None:
+        return value
+    return str(value)

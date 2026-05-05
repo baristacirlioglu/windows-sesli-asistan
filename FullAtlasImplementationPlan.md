@@ -423,15 +423,33 @@ Devam dilimi ciktilari:
   `build_diagnostic_export_plan(...)` ve audit/extra log source discovery
   eklendi. Bundle konumu timestamp'li `atlas-diagnostics-...json` path'iyle
   planlanir.
+- `pystray` ve `pywebview`, `desktop` optional dependency grubu olarak
+  tanimlandi; default dependency listesi degismedi.
+- `OptionalWindowsDesktopShellAdapter`, injected fake module test siniri ve
+  lazy import ile pystray icon/menu olusturma, status title/menu sync ve quick
+  action callback iletme davranisi kazandi.
+- Pywebview settings ve diagnostics result window davranisi eklendi; her window
+  turu icin tek acik window siniri korunur ve tekrar cagri mevcut HTML'i
+  gunceller.
+- Settings shell layout'u `general`, `devices`, `memory_privacy`, `safety` ve
+  `diagnostics` tab'leriyle modellendi; device selection ve memory privacy
+  kontrolleri HTML render sinirina tasindi.
+- `TrayApp.handle_quick_action(...)` ve `export_diagnostics(...)`, export
+  diagnostics quick action'ini runtime `StatusModel`, `SettingsViewModel` ve
+  audit/extra log source planindan masked/bounded bundle uretimine baglamaya
+  basladi.
+- Phase 8 testleri, real desktop automation calistirmadan fake pystray/webview
+  module'leriyle real adapter davranisini dogrular.
 
 Kalan isler:
 
-- `pystray` + `pywebview` adapterinin gercek Windows implementasyonunu
-  opsiyonel dependency grubu arkasinda eklemek.
-- Settings window layout'unu ve memory privacy kontrollerini desktop shell'e
-  baglamak.
-- Diagnostic export quick action'ini runtime status/settings/log source
-  bilgilerinden gercek bundle uretimine baglamak.
+- Optional real shell adapterini uygulama bootstrap/config secimine baglamak.
+- Pywebview settings save callback'lerini persisted settings controller'a
+  guvenli sekilde baglamak.
+- Memory privacy gorunumunden view/delete/disable gibi HIGH risk aksiyonlari
+  confirmation davranisini gevsetmeden gercek UI callback sinirina tasimak.
+- Diagnostic export UX'ini gercek runtime log source discovery ve kullaniciya
+  daha net result/konum gosterimiyle genisletmek.
 
 ## Phase 9 - Windows Paketleme ve Startup
 

@@ -17,8 +17,9 @@ history, deterministic conversation summary ve memory privacy kontrolleri
 eklendi. Phase 8 ile gercek Windows tray dependency'si eklemeden headless tray
 status/quick action modeli, persisted settings UI sozlesmesi, desktop shell
 adapter karari, audio device catalog siniri ve bounded diagnostic export plan
-siniri baslatildi. Gercek Realtime baglanti sadece `--connect-realtime` ve
-`OPENAI_API_KEY` ile denenir.
+siniri baslatildi; devaminda opsiyonel `pystray` + `pywebview` adapterinin ilk
+real shell davranislari eklendi. Gercek Realtime baglanti sadece
+`--connect-realtime` ve `OPENAI_API_KEY` ile denenir.
 
 ## Proje Hafizasi
 
@@ -639,8 +640,10 @@ kurar:
   limitlerini uygular ve Phase 6 masking/sanitize katmanini kullanir.
 - Gercek Windows shell icin karar `pystray` + `pywebview`: `pystray` tray
   icon/menu, `pywebview` settings/memory/diagnostics window icin secildi.
-  Kutuphaneler bu dilimde default dependency degildir; `atlas/ui/shell.py`
-  sadece opsiyonel/lazy adapter sinirini ve headless shell contract'ini tasir.
+  Kutuphaneler default dependency degildir; `desktop` optional dependency grubu
+  altindadir. `OptionalWindowsDesktopShellAdapter`, lazy import ile pystray
+  icon/menu status sync, quick action callback iletimi ve pywebview settings/
+  diagnostics result window sinirini tasir.
   Kaynaklar: [pystray usage](https://pystray.readthedocs.io/en/latest/usage.html),
   [pywebview guide](https://pywebview.idepy.com/en/guide/).
 - Settings UI icin `atlas/audio/devices.py` altinda `AudioDeviceEnumerator`
@@ -652,13 +655,16 @@ kurar:
   `ATLAS_DIAGNOSTIC_EXPORT_PATH` altinda timestamp'li
   `atlas-diagnostics-...json` dosyasidir; audit log ve ekstra log kaynaklari
   listelenir.
+- `TrayApp.handle_quick_action(...)`, diagnostics quick action'ini runtime
+  status/settings/log kaynaklariyla masked ve bounded bundle uretimine
+  baglamaya basladi.
 
 Fake-first/test stratejisi:
 
 - `test_phase8_tray_settings.py`, settings persistence, lifecycle-tray sync,
-  desktop shell boundary, audio device catalog, quick action eventleri ve
-  bounded masked diagnostic export akisini temp dosya ve fake clock ile
-  dogrular.
+  desktop shell boundary, fake pystray/pywebview adapter davranisi, audio device
+  catalog, quick action eventleri ve bounded masked diagnostic export akisini
+  temp dosya ve fake clock ile dogrular.
 - Gercek API, gercek audio device, gercek Windows tray/window dependency'si ve
   desktop automation yoktur.
 
@@ -677,10 +683,10 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Phase 8 tray UI ve ayarlar devam: `pystray` + `pywebview` real adapterini
-   opsiyonel dependency grubu arkasinda implement etme.
-2. Settings UI shell layout'unu device selection ve memory privacy sekmeleriyle
-   derinlestirme.
-3. Diagnostic export quick action'ini runtime status/settings/log kaynaklariyla
-   bundle uretimine baglama.
+1. Phase 8 tray UI ve ayarlar devam: optional real shell adapterini app
+   bootstrap/config secimine baglama.
+2. Pywebview settings save callback'lerini persisted settings controller'a
+   guvenli sekilde baglama.
+3. Memory privacy aksiyonlarini HIGH risk confirmation davranisini gevsetmeden
+   UI callback sinirina tasima.
 4. Phase 9 Windows paketleme ve startup hazirligi.

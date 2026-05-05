@@ -15,8 +15,9 @@ lifecycle, audit event formati, hassas veri maskeleme katmani, SQLite
 migration'li memory store, preferences, command history, deterministic
 conversation summary, memory privacy kontrolleri, headless tray status/quick
 action modeli, persisted settings UI sozlesmesi, desktop shell adapter karari,
-audio device catalog siniri ve bounded diagnostic export planning sinirina
-sahip; default davranis hala mock/dev guvenli moddur.
+audio device catalog siniri, bounded diagnostic export planning siniri ve
+opsiyonel `pystray` + `pywebview` Windows shell adapterinin ilk real davranis
+katmanina sahip; default davranis hala mock/dev guvenli moddur.
 
 ## Son Yapilanlar
 
@@ -186,14 +187,34 @@ sahip; default davranis hala mock/dev guvenli moddur.
   alanlarini tasir.
 - Diagnostic UX icin `DiagnosticExportPlan`, `DiagnosticLogSource`,
   timestamp'li package path ve audit/extra log source discovery eklendi.
+- Phase 8 Windows shell adapter ilk implementasyonunda `pystray` ve
+  `pywebview`, default dependency yapilmadan `desktop` optional dependency
+  grubu olarak tanimlandi.
+- `OptionalWindowsDesktopShellAdapter`, lazy import sinirinda pystray icon/menu
+  olusturur, lifecycle/status kaynakli title/menu sync yapar ve quick action
+  callback'lerini iletir.
+- Pywebview settings ve diagnostic result window davranisi eklendi; her window
+  turu icin tek acik window siniri korunur ve tekrar cagri mevcut HTML'i
+  gunceller.
+- Diagnostic result tray notification sinirina da yansitilir.
+- `SettingsShellLayout`, device selection ve memory privacy tab'leriyle
+  genisletildi; settings HTML render siniri eklendi.
+- `TrayApp.handle_quick_action(...)` ve `export_diagnostics(...)`, diagnostics
+  quick action'ini runtime status/settings/log source bilgisinden masked ve
+  bounded bundle uretimine baglamaya basladi.
+- Phase 8 testleri fake pystray/webview module'leriyle real adapter davranisini
+  dogrular; gercek desktop automation, cihaz, network veya OpenAI API cagrisi
+  gerekmez.
 
 ## Aktif Durum
 
-Phase 8 devam dilimi implementasyonu tamamlandi.
+Phase 8 Windows shell adapter ilk implementasyonu tamamlandi.
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili.
-- `python -m pytest` basarili; 96 test gecti.
+- `python -m pytest atlas/tests/test_phase8_tray_settings.py` basarili;
+  12 test gecti.
+- `python -m pytest` basarili; 100 test gecti.
 
 Degisen ana dosyalar:
 
@@ -207,6 +228,7 @@ Degisen ana dosyalar:
 - `atlas/ui/settings.py`
 - `atlas/ui/diagnostics.py`
 - `atlas/ui/tray.py`
+- `pyproject.toml`
 - `atlas/tests/test_phase8_tray_settings.py`
 - `.env.example`
 - `.gitignore`
@@ -246,13 +268,14 @@ Phase 8 devam: tray UI ve ayarlar.
 
 Siradaki net adimlar:
 
-1. `pystray` + `pywebview` real Windows shell implementasyonunu opsiyonel
-   dependency grubu ve lazy imports arkasinda ekle.
-2. Settings UI shell layout'unu memory privacy/device selection sekmeleriyle
-   derinlestir.
-3. Diagnostic export quick action'ini runtime status/settings/log source
-   bilgilerinden bundle uretimine bagla.
-4. UI/test akisini gercek API, cihaz veya desktop automation gerektirmeden
+1. Optional real shell adapterini uygulama bootstrap/config secimine bagla.
+2. Pywebview settings save callback'lerini persisted settings controller'a
+   guvenli sekilde bagla.
+3. Memory privacy gorunumunden view/delete/disable aksiyonlarini HIGH risk
+   confirmation davranisini gevsetmeden UI callback sinirina tasi.
+4. Diagnostic export UX'ini gercek runtime log source discovery ve daha net
+   result/konum gosterimiyle genislet.
+5. UI/test akisini gercek API, cihaz veya desktop automation gerektirmeden
    deterministic fake modda tutmaya devam et.
 
 ## Karar Kaydi
@@ -335,8 +358,12 @@ Siradaki net adimlar:
   `StatusModel`, `TrayIndicator` ve quick action event sozlesmesi headless fake
   akista tutulur.
 - Windows shell karari: tray icin `pystray`, settings/memory/diagnostics window
-  icin `pywebview`; ikisi de henuz default dependency degil ve `atlas/ui/shell.py`
-  opsiyonel adapter siniridir.
+  icin `pywebview`; ikisi de default dependency degil, `desktop` optional
+  dependency grubundadir ve `atlas/ui/shell.py` opsiyonel adapter siniridir.
+- Optional shell adapter davranisi: pystray icon/menu status sync ve quick
+  action callback iletimi; pywebview settings/diagnostics result icin tek-window
+  siniri; notification/result display masked diagnostic bundle sonucunu
+  gostermekle sinirli.
 - Lifecycle UI sync stratejisi: `AtlasLifecycle.add_state_listener(...)` ve
   `TrayApp.bind_lifecycle(...)` state degisimlerini UI modeline deterministik
   yansitir; error gorunumu orchestrator `last_error` bilgisinden turetilir.
@@ -351,6 +378,9 @@ Siradaki net adimlar:
   icerigi Phase 6 masking/sanitize katmanindan gecer.
 - Diagnostics UX stratejisi: `DiagnosticExportPlan`, timestamp'li package path
   ve audit/extra log source listesi; bundle yazimi yine bounded/masked kalir.
+- Diagnostics quick action stratejisi: runtime `StatusModel`,
+  `SettingsViewModel` ve log source planindan bundle uretimi; OPENAI_API_KEY
+  settings JSON'dan veya export payload'undan okunmaz.
 
 ## Yeni Sohbet Baslangic Checklist'i
 
@@ -363,5 +393,5 @@ Siradaki net adimlar:
 
 ## Acik Sorular
 
-- Settings UI icinde memory privacy kontrolleri ana ekranda mi, ayri privacy
-  sekmesinde mi gorunmeli?
+- Real shell backend secimi CLI flag, env/config degeri veya ileride installer
+  profili uzerinden mi acilmali?

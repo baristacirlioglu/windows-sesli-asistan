@@ -454,7 +454,13 @@ def render_settings_shell_html(view: SettingsViewModel) -> str:
       button.addEventListener("click", async () => {{
         const action = button.getAttribute("data-memory-action");
         const response = await callAtlasApi("memory_action", action, {{ limit: 20 }});
-        result.value = response && response.success ? "Done" : "Requested";
+        if (response && response.pending_confirmation_id) {{
+          result.value = "Confirmation pending";
+        }} else if (response && response.message) {{
+          result.value = response.message;
+        }} else {{
+          result.value = response && response.success ? "Done" : "Requested";
+        }}
       }});
     }});
   </script>

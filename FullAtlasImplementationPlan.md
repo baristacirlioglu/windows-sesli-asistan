@@ -455,17 +455,31 @@ Devam dilimi ciktilari:
 - Diagnostic export result, source count, included source id ve missing source
   id bilgilerini tasir; pywebview diagnostics result HTML'i bu runtime source
   bilgisini gosterir.
+- Memory privacy view action'i pywebview result/detail penceresine baglandi;
+  snapshot status, preferences, command history ve summary preview'lari ayri
+  result yuzeyinde gosterilir.
+- Memory disable/delete_all gibi HIGH risk UI action'lari pending confirmation
+  olusturur ve onay gelmeden store mutasyonu yapmaz.
+- Pywebview confirmation penceresi pending HIGH risk action'lari gosterir;
+  approve/cancel callback'leri ToolBridge veya tray quick action confirmation
+  handler sinirina gider.
+- Shutdown quick action, lifecycle shutdown calistirmadan once HIGH risk
+  confirmation pending state'i olusturur; onaydan sonra lifecycle
+  `shutting_down` durumuna senkron gecer.
+- Diagnostic export result UX'i source-level included/missing/truncated/byte
+  detaylari ve truncated source id listesiyle genisledi; bounded/masked bundle
+  davranisi korunur.
 - Phase 8 testleri, real desktop automation calistirmadan fake pystray/webview
   module'leriyle real adapter davranisini dogrular.
 
 Kalan isler:
 
-- Memory privacy gorunumunu snapshot/result detail penceresiyle daha
-  kullanilabilir hale getirmek.
-- Shutdown gibi destructive quick action'lari explicit confirmation UI sinirina
-  tasimak; confirmation olmadan gercek shutdown quick action'i calistirmamak.
-- Diagnostic export UX'ini runtime log source discovery ve kullaniciya daha net
-  result/konum gosterimiyle genisletmeye devam etmek.
+- Confirmation result penceresi ve pending action listesi icin daha ergonomik
+  desktop UI polish yapmak.
+- Diagnostic source discovery gorunumunu kullaniciya daha okunur filtre/ozet
+  modelleriyle genisletmeye devam etmek.
+- Phase 9 Windows paketleme, startup ve release mode hazirligina gecmeden once
+  real shell smoke akisini test-safe sinirda toparlamak.
 
 ## Phase 9 - Windows Paketleme ve Startup
 

@@ -281,13 +281,19 @@ def _bind_tray_runtime_actions(
     *,
     config: AtlasConfig,
     orchestrator: AtlasConversationOrchestrator,
+    tool_bridge: ToolBridge,
 ) -> None:
     binder = getattr(tray_app.shell_adapter, "bind_quick_action_handler", None)
     if not callable(binder):
         return
 
     def dispatch(action_id: str) -> object:
-        event = tray_app.handle_quick_action(action_id, config=config)
+        event = tray_app.handle_quick_action(
+            action_id,
+            config=config,
+            confirmation_manager=tool_bridge.confirmation_manager,
+            on_shutdown_confirmed=orchestrator.shutdown,
+        )
         if not event.accepted:
             return event
         if action_id == TrayQuickAction.SLEEP.value:
@@ -295,11 +301,35 @@ def _bind_tray_runtime_actions(
         elif action_id == TrayQuickAction.WAKE.value:
             orchestrator.start()
         elif action_id == TrayQuickAction.SHUTDOWN.value:
-            logger.info("tray_shutdown_quick_action_requires_confirmation")
-            tray_app.status_message = "Shutdown confirmation required"
+            logger.info(
+                "tray_shutdown_quick_action_pending_confirmation",
+                extra={"pending_confirmation_id": event.pending_confirmation_id},
+            )
         return event
 
     binder(dispatch)
+
+
+def _bind_confirmation_runtime_actions(
+    tray_app: TrayApp,
+    tool_bridge: ToolBridge,
+) -> None:
+    def dispatch(decision: str, action_id: str) -> object:
+        if tray_app.has_pending_quick_action(action_id):
+            if decision == "approve":
+                return tray_app.confirm_quick_action(
+                    action_id,
+                    tool_bridge.confirmation_manager,
+                )
+            return tray_app.cancel_quick_action(
+                action_id,
+                tool_bridge.confirmation_manager,
+            )
+        if decision == "approve":
+            return tool_bridge.confirm_pending(action_id)
+        return tool_bridge.cancel_pending(action_id)
+
+    tray_app.bind_confirmation_action_handler(dispatch)
 
 
 def _normalize_desktop_shell_backend(value: str) -> str:
@@ -346,6 +376,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         config=config,
         confirmation_ui=tray_app,
     )
+    _bind_confirmation_runtime_actions(tray_app, tool_bridge)
     tray_app.bind_memory_action_handler(
         lambda action_id, payload: tool_bridge.handle_tool_call(
             {"name": "memory.manage", "arguments": {**payload, "action": action_id}}
@@ -363,6 +394,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         tray_app,
         config=config,
         orchestrator=orchestrator,
+        tool_bridge=tool_bridge,
     )
     tray_app.bind_lifecycle(
         lifecycle,

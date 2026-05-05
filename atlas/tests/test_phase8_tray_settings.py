@@ -15,12 +15,14 @@ from atlas.audio.devices import (
 )
 from atlas.memory.service import AtlasMemory
 from atlas.memory.sqlite_store import SQLiteStore
+from atlas.safety.confirmation import ConfirmationManager
 from atlas.tools.memory import MemoryTool
 from atlas.tools.registry import ToolRegistry
 from atlas.ui.diagnostics import (
     DiagnosticExporter,
     DiagnosticExportLimits,
     DiagnosticExportResult,
+    DiagnosticSourceResult,
     build_diagnostic_export_plan,
 )
 from atlas.ui.memory import HeadlessMemoryUI
@@ -484,8 +486,37 @@ def test_optional_windows_adapter_limits_settings_and_diagnostic_windows(tmp_pat
             log_count=1,
             included_bytes=20,
             truncated=False,
+            source_count=2,
+            included_source_ids=("audit_log",),
+            missing_source_ids=("missing_log",),
+            truncated_source_ids=("audit_log",),
+            source_results=(
+                DiagnosticSourceResult(
+                    source_id="audit_log",
+                    label="Audit log",
+                    path=str(tmp_path / "audit.jsonl"),
+                    enabled=True,
+                    exists=True,
+                    included=True,
+                    missing=False,
+                    truncated=True,
+                    included_bytes=20,
+                    original_bytes=200,
+                ),
+                DiagnosticSourceResult(
+                    source_id="missing_log",
+                    label="Missing log",
+                    path=str(tmp_path / "missing.log"),
+                    enabled=True,
+                    exists=False,
+                    included=False,
+                    missing=True,
+                    truncated=False,
+                ),
+            ),
         )
     )
+    diagnostic_detail_html = webview.windows[1].html
     result(
         DiagnosticExportResult(
             success=False,
@@ -501,6 +532,9 @@ def test_optional_windows_adapter_limits_settings_and_diagnostic_windows(tmp_pat
     assert len(webview.windows) == 2
     assert webview.windows[1].title == "Atlas Diagnostics"
     assert len(webview.windows[1].loaded_html) == 1
+    assert "audit_log" in diagnostic_detail_html
+    assert "missing_log" in diagnostic_detail_html
+    assert "Truncated sources" in diagnostic_detail_html
     assert pystray.icons[0].notifications[-1][1] == "Diagnostics export failed: write failed"
 
 
@@ -569,14 +603,76 @@ def test_memory_privacy_callback_uses_tool_bridge_confirmation_boundary(tmp_path
     adapter.start()
     adapter.show_settings(SettingsController(make_config()).load_view())
     view_result = webview.windows[0].js_api.memory_action("view", {"limit": 1})
+    memory_window = next(
+        window for window in webview.windows if window.title == "Atlas Memory Privacy"
+    )
+    memory_view_html = memory_window.html
     disable_result = webview.windows[0].js_api.memory_action("disable", {})
+    delete_all_result = webview.windows[0].js_api.memory_action("delete_all", {})
+    confirmation_window = next(
+        window for window in webview.windows if window.title == "Atlas Confirmation"
+    )
 
     assert view_result["success"] is True
     assert memory_ui.latest_view is not None
+    assert "preferred_language" in memory_view_html
     assert disable_result["success"] is False
     assert disable_result["pending_confirmation_id"] is not None
+    assert delete_all_result["pending_confirmation_id"] is not None
     assert memory.effective_enabled is True
+    assert memory.get_preference("preferred_language") is not None
     assert tray.pending_confirmations
+    assert "memory.manage" in confirmation_window.html
+
+
+def test_shutdown_quick_action_requires_confirmation_before_lifecycle_change() -> None:
+    config = make_config()
+    lifecycle = AtlasLifecycle()
+    pystray = FakePystrayModule()
+    webview = FakeWebviewModule()
+    adapter = OptionalWindowsDesktopShellAdapter(
+        pystray_module=pystray,
+        webview_module=webview,
+        icon_image_factory=lambda _status: object(),
+        start_webview_threaded=False,
+    )
+    tray = TrayApp(shell_adapter=adapter)
+    confirmation_manager = ConfirmationManager(ui=tray)
+
+    tray.bind_lifecycle(lifecycle, config)
+    tray.bind_confirmation_action_handler(
+        lambda decision, action_id: (
+            tray.confirm_quick_action(
+                action_id,
+                confirmation_manager,
+            )
+            if decision == "approve"
+            else tray.cancel_quick_action(action_id, confirmation_manager)
+        )
+    )
+    adapter.start()
+
+    event = tray.handle_quick_action(
+        TrayQuickAction.SHUTDOWN.value,
+        config=config,
+        confirmation_manager=confirmation_manager,
+        on_shutdown_confirmed=lifecycle.shutdown,
+    )
+
+    assert event.accepted is True
+    assert event.pending_confirmation_id is not None
+    assert lifecycle.state is AtlasState.IDLE
+    assert tray.pending_confirmations
+
+    confirmation_window = next(
+        window for window in webview.windows if window.title == "Atlas Confirmation"
+    )
+    approval = confirmation_window.js_api.approve_confirmation(event.pending_confirmation_id)
+
+    assert approval["success"] is True
+    assert lifecycle.state is AtlasState.SHUTTING_DOWN
+    assert tray.status.indicator is TrayIndicator.SHUTTING_DOWN
+    assert event.pending_confirmation_id not in tray.pending_confirmations
 
 
 def test_diagnostic_export_is_bounded_and_masks_sensitive_log_content(tmp_path) -> None:
@@ -604,6 +700,8 @@ def test_diagnostic_export_is_bounded_and_masks_sensitive_log_content(tmp_path) 
     assert result.truncated is True
     assert result.source_count == 1
     assert result.included_source_ids == ("log_1",)
+    assert result.truncated_source_ids == ("log_1",)
+    assert result.source_results[0].truncated is True
     assert result.included_bytes <= 160
     assert payload["schema_version"] == "atlas.diagnostics.v1"
     assert payload["created_at_utc"] == "2026-05-05T09:00:00Z"
@@ -647,6 +745,8 @@ def test_diagnostic_plan_discovers_sources_and_uses_package_location(tmp_path) -
     assert [source.source_id for source in plan.log_sources] == ["audit_log", "extra_log_1"]
     assert result.success is True
     assert result.package_location == str(export_dir)
+    assert [source.source_id for source in result.source_results] == ["audit_log", "extra_log_1"]
+    assert result.source_results[0].included is True
 
 
 def test_diagnostic_quick_action_exports_runtime_status_settings_and_logs(tmp_path) -> None:

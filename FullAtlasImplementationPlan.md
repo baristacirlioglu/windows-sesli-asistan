@@ -438,18 +438,34 @@ Devam dilimi ciktilari:
   diagnostics quick action'ini runtime `StatusModel`, `SettingsViewModel` ve
   audit/extra log source planindan masked/bounded bundle uretimine baglamaya
   basladi.
+- App bootstrap/config/CLI siniri real shell backend secimini destekler:
+  default `headless`, opsiyonel `pystray_pywebview`; secim
+  `ATLAS_DESKTOP_SHELL_BACKEND`, persisted settings JSON veya
+  `--shell-backend` ile yapilir.
+- `ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS` ve `--no-shell-fallback`,
+  dependency eksiginde kontrollu headless fallback ile acik hata davranisi
+  arasinda secim yapar.
+- Pywebview settings window `js_api.save_settings(...)` callback'i
+  `SettingsController.save(...)` sinirina baglandi ve non-secret persisted
+  settings JSON'a yazar; `OPENAI_API_KEY` settings JSON'dan okunmaz.
+- Memory privacy UI icin `js_api.memory_action(...)` callback siniri eklendi.
+  LOW risk view action'i calisir; delete/disable gibi HIGH risk action'lar
+  `memory.manage` tool'u ve ToolBridge confirmation lifecycle'i uzerinden
+  gecmeden SQLite store'u degistirmez.
+- Diagnostic export result, source count, included source id ve missing source
+  id bilgilerini tasir; pywebview diagnostics result HTML'i bu runtime source
+  bilgisini gosterir.
 - Phase 8 testleri, real desktop automation calistirmadan fake pystray/webview
   module'leriyle real adapter davranisini dogrular.
 
 Kalan isler:
 
-- Optional real shell adapterini uygulama bootstrap/config secimine baglamak.
-- Pywebview settings save callback'lerini persisted settings controller'a
-  guvenli sekilde baglamak.
-- Memory privacy gorunumunden view/delete/disable gibi HIGH risk aksiyonlari
-  confirmation davranisini gevsetmeden gercek UI callback sinirina tasimak.
-- Diagnostic export UX'ini gercek runtime log source discovery ve kullaniciya
-  daha net result/konum gosterimiyle genisletmek.
+- Memory privacy gorunumunu snapshot/result detail penceresiyle daha
+  kullanilabilir hale getirmek.
+- Shutdown gibi destructive quick action'lari explicit confirmation UI sinirina
+  tasimak; confirmation olmadan gercek shutdown quick action'i calistirmamak.
+- Diagnostic export UX'ini runtime log source discovery ve kullaniciya daha net
+  result/konum gosterimiyle genisletmeye devam etmek.
 
 ## Phase 9 - Windows Paketleme ve Startup
 

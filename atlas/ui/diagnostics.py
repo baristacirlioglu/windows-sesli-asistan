@@ -69,6 +69,9 @@ class DiagnosticExportResult:
     included_bytes: int
     truncated: bool
     error: str | None = None
+    source_count: int = 0
+    included_source_ids: tuple[str, ...] = ()
+    missing_source_ids: tuple[str, ...] = ()
 
 
 class DiagnosticExporter:
@@ -122,6 +125,9 @@ class DiagnosticExporter:
                 included_bytes=included_bytes,
                 truncated=truncated,
                 error=str(exc),
+                source_count=len(sources),
+                included_source_ids=tuple(log.source_id for log in logs),
+                missing_source_ids=_missing_source_ids(sources),
             )
 
         return DiagnosticExportResult(
@@ -131,6 +137,9 @@ class DiagnosticExporter:
             log_count=len(logs),
             included_bytes=included_bytes,
             truncated=truncated,
+            source_count=len(sources),
+            included_source_ids=tuple(log.source_id for log in logs),
+            missing_source_ids=_missing_source_ids(sources),
         )
 
     def _read_bounded_logs(
@@ -290,6 +299,17 @@ def _sources_from_paths(paths: tuple[str | Path, ...]) -> tuple[DiagnosticLogSou
             )
         )
     return tuple(sources)
+
+
+def _missing_source_ids(sources: tuple[DiagnosticLogSource, ...]) -> tuple[str, ...]:
+    missing: list[str] = []
+    for source in sources:
+        if not source.enabled:
+            continue
+        path = Path(source.path)
+        if not path.exists() or not path.is_file():
+            missing.append(source.source_id)
+    return tuple(missing)
 
 
 def _format_timestamp(value: datetime) -> str:

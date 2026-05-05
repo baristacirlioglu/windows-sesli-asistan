@@ -41,8 +41,9 @@ view/delete/disable kontrolleri uygulama akisina baglandi. Phase 8 ile gercek
 Windows tray dependency'si eklemeden headless tray status/quick action modeli,
 persisted settings UI sozlesmesi, desktop shell adapter karari, audio device
 catalog siniri ve bounded diagnostic export/planning siniri baslatildi; devam
-diliminde opsiyonel `pystray` + `pywebview` adapterinin ilk gercek davranislari
-headless sozlesmeyi bozmadan eklendi.
+dilimlerinde opsiyonel `pystray` + `pywebview` adapterinin ilk gercek
+davranislari ve bootstrap/config/CLI secim siniri headless sozlesmeyi bozmadan
+eklendi.
 
 ## Mevcut Mimari
 
@@ -259,9 +260,24 @@ headless sozlesmeyi bozmadan eklendi.
   - Diagnostic result, tray notification sinirina da yansitilir.
   - `SettingsShellLayout` ve HTML render siniri; general, devices,
     memory_privacy, safety ve diagnostics sekmelerini uretir.
-  - `TrayApp.handle_quick_action(...)` ve `export_diagnostics(...)`, diagnostic
-    quick action'ini runtime status, settings view ve audit/extra log kaynaklari
-    ile bounded/masked bundle export akisine baglamaya basladi.
+- `TrayApp.handle_quick_action(...)` ve `export_diagnostics(...)`, diagnostic
+  quick action'ini runtime status, settings view ve audit/extra log kaynaklari
+  ile bounded/masked bundle export akisine baglamaya basladi.
+- Optional real shell adapteri app bootstrap/config/CLI secimine baglandi:
+  default backend `headless`, opsiyonel backend `pystray_pywebview`;
+  `ATLAS_DESKTOP_SHELL_BACKEND`, `ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS`,
+  `--shell-backend` ve `--no-shell-fallback` sinirlari eklendi.
+- Dependency eksiginde real shell secimi default olarak kontrollu headless
+  fallback'e duser; acik hata istenirse fallback kapatilabilir.
+- Pywebview settings penceresi `SettingsController.save(...)` callback
+  sinirina baglandi; save callback persisted settings JSON'a yazar ve
+  `OPENAI_API_KEY` settings JSON'dan okunmaz.
+- Memory privacy UI aksiyonlari ilk callback sinirina tasindi: view LOW risk
+  olarak calisir, delete/disable gibi HIGH risk action'lar `memory.manage` ve
+  ToolBridge confirmation lifecycle'ina girmeden store'u degistirmez.
+- Diagnostic export result modeli kaynak sayisi, included source id'leri ve
+  missing source id'leriyle genisledi; pywebview result HTML'i bu bilgiyi
+  gosterir.
 - Audio config degerleri `.env.example` ve `AtlasConfig` icine eklendi:
   sample rate, channel count, sample width, frame duration, buffer frames,
   input/output device ve fake mode.
@@ -291,13 +307,14 @@ headless sozlesmeyi bozmadan eklendi.
 - Barge-in/interrupt orchestration henuz yok.
 - Offline wake word adapter siniri var, ancak repo'ya gomulu `Hey Atlas` model
   dosyasi yok; gercek kullanim icin custom ONNX model path gerekir.
-- Gercek Windows tray/window adapterinin ilk opsiyonel davranislari vardir;
-  yine de default shell headless kalir, desktop dependency'leri default kuruluma
-  alinmadi ve app bootstrap icin user-selectable real shell secimi henuz yoktur.
+- Gercek Windows tray/window adapterinin opsiyonel davranislari bootstrap
+  secimine baglandi; yine de default shell headless kalir ve desktop
+  dependency'leri default kuruluma alinmadi.
 - Tool'larin tehlikeli bolumleri guvenlik nedeniyle disabled durumda:
   WhatsApp send, PowerShell execution ve screen control gercek calismaz.
-- Memory store uygulama akisina baglandi; gercek tray/settings UI ile
-  kullaniciya gorsel ayar ve privacy ekranlari Phase 8'e kaldi.
+- Memory store uygulama akisina ve ilk settings/memory privacy callback sinirina
+  baglandi; snapshot/result detail gorunumu hala Phase 8 derinlestirmesine
+  kaldi.
 - Paketleme, Windows startup ve installer akislarina henuz gecilmedi.
 
 ## Dogrulama Komutlari
@@ -311,12 +328,12 @@ python -m atlas.app.main --mock-trigger
 
 ## Son Degisen Dosyalar
 
-Phase 8 ilk dilim kapsaminda degisen ana dosyalar:
+Phase 8 kapsaminda degisen ana dosyalar:
 
-- `atlas/app/settings.py`
 - `atlas/app/config.py`
-- `atlas/app/lifecycle.py`
 - `atlas/app/main.py`
+- `atlas/app/settings.py`
+- `atlas/app/lifecycle.py`
 - `atlas/audio/devices.py`
 - `atlas/ui/shell.py`
 - `atlas/ui/status.py`
@@ -431,12 +448,13 @@ Onceki Phase 3 ana dosyalari:
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili oldu.
 - `python -m pytest atlas/tests/test_phase8_tray_settings.py` basarili oldu;
-  12 test gecti.
-- `python -m pytest` basarili oldu; 100 test gecti.
+  16 test gecti.
+- `python -m pytest` basarili oldu; 104 test gecti.
 
 ## Kesin Sonraki Asama
 
-Phase 8 devam: opsiyonel real shell adapteri app bootstrap/backend secimine
-baglama, pywebview settings save/memory privacy aksiyonlarini kontrollu callback
-sinirina tasima ve diagnostic export UX'ini gercek runtime log kaynaklariyla
-daha kullanilabilir hale getirme.
+Phase 8 devam: real shell UI ergonomisini derinlestirme; memory privacy
+gorunumunu result/detail penceresiyle kullanilabilir hale getirme, shutdown gibi
+destructive quick action'lari explicit confirmation UI sinirina tasima ve
+diagnostic export UX'ini runtime log source discovery/result gorunumuyle
+genisletmeye devam etme.

@@ -14,6 +14,7 @@ from atlas.audio.devices import (
 )
 
 ALLOWED_WAKE_WORD_PROVIDERS = ("mock", "openwakeword", "vosk", "windows_speech")
+ALLOWED_DESKTOP_SHELL_BACKENDS = ("headless", "pystray_pywebview")
 
 
 class SettingsValidationError(ValueError):
@@ -39,6 +40,8 @@ class SettingsViewModel:
     diagnostic_max_files: int
     diagnostic_max_file_bytes: int
     diagnostic_max_total_bytes: int
+    desktop_shell_backend: str
+    desktop_shell_fallback_to_headless: bool
     settings_path: str
     available_wake_word_providers: tuple[str, ...] = ALLOWED_WAKE_WORD_PROVIDERS
     audio_input_devices: tuple[AudioDeviceViewModel, ...] = field(default_factory=tuple)
@@ -170,6 +173,8 @@ def settings_view_from_config(
         diagnostic_max_files=config.diagnostic_max_files,
         diagnostic_max_file_bytes=config.diagnostic_max_file_bytes,
         diagnostic_max_total_bytes=config.diagnostic_max_total_bytes,
+        desktop_shell_backend=config.desktop_shell_backend,
+        desktop_shell_fallback_to_headless=config.desktop_shell_fallback_to_headless,
         settings_path=settings_path or config.settings_path,
         audio_input_devices=catalog.input_devices,
         audio_output_devices=catalog.output_devices,
@@ -199,6 +204,8 @@ def settings_view_from_values(
         "diagnostic_max_files": view.diagnostic_max_files,
         "diagnostic_max_file_bytes": view.diagnostic_max_file_bytes,
         "diagnostic_max_total_bytes": view.diagnostic_max_total_bytes,
+        "desktop_shell_backend": view.desktop_shell_backend,
+        "desktop_shell_fallback_to_headless": view.desktop_shell_fallback_to_headless,
         "settings_path": view.settings_path,
         "available_wake_word_providers": view.available_wake_word_providers,
         "audio_input_devices": view.audio_input_devices,
@@ -239,6 +246,21 @@ def build_settings_shell_layout(view: SettingsViewModel) -> SettingsShellLayout:
                         "Fake audio mode",
                         "checkbox",
                         view.audio_fake_mode,
+                    ),
+                    SettingsShellControl(
+                        "desktop_shell_backend",
+                        "Shell backend",
+                        "select",
+                        view.desktop_shell_backend,
+                        options=tuple(
+                            (backend, backend) for backend in ALLOWED_DESKTOP_SHELL_BACKENDS
+                        ),
+                    ),
+                    SettingsShellControl(
+                        "desktop_shell_fallback_to_headless",
+                        "Fallback to headless shell",
+                        "checkbox",
+                        view.desktop_shell_fallback_to_headless,
                     ),
                 ),
             ),
@@ -384,13 +406,58 @@ def render_settings_shell_html(view: SettingsViewModel) -> str:
       padding: 4px 8px;
     }}
     input[type="checkbox"] {{ width: 18px; min-height: 18px; }}
+    .actions {{ display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }}
+    .result {{ min-height: 20px; margin-left: 8px; }}
     .error {{ color: #9f1239; }}
   </style>
 </head>
 <body>
   <header><h1>Atlas Settings</h1></header>
   <nav aria-label="Settings tabs">{nav}</nav>
-  <main>{audio_error}{sections}</main>
+  <main>
+    {audio_error}
+    <form id="settings-form">
+      {sections}
+      <div class="actions">
+        <button type="submit">Save</button>
+        <output id="settings-result" class="result" aria-live="polite"></output>
+      </div>
+    </form>
+  </main>
+  <script>
+    const form = document.getElementById("settings-form");
+    const result = document.getElementById("settings-result");
+
+    function readSettingsForm() {{
+      const payload = {{}};
+      form.querySelectorAll("input[name], select[name]").forEach((field) => {{
+        if (field.disabled) return;
+        payload[field.name] = field.type === "checkbox" ? field.checked : field.value;
+      }});
+      return payload;
+    }}
+
+    async function callAtlasApi(method, ...args) {{
+      if (!window.pywebview || !window.pywebview.api || !window.pywebview.api[method]) {{
+        return {{ success: false, error: "desktop api unavailable" }};
+      }}
+      return await window.pywebview.api[method](...args);
+    }}
+
+    form.addEventListener("submit", async (event) => {{
+      event.preventDefault();
+      const response = await callAtlasApi("save_settings", readSettingsForm());
+      result.value = response && response.success ? "Saved" : "Not saved";
+    }});
+
+    document.querySelectorAll("[data-memory-action]").forEach((button) => {{
+      button.addEventListener("click", async () => {{
+        const action = button.getAttribute("data-memory-action");
+        const response = await callAtlasApi("memory_action", action, {{ limit: 20 }});
+        result.value = response && response.success ? "Done" : "Requested";
+      }});
+    }});
+  </script>
 </body>
 </html>
 """
@@ -410,9 +477,22 @@ def _device_options(devices: tuple[AudioDeviceViewModel, ...]) -> tuple[tuple[st
 
 def _render_tab(tab: SettingsShellTab) -> str:
     controls = "\n".join(_render_control(control) for control in tab.controls)
+    actions = _render_tab_actions(tab.tab_id)
     return (
         f'<section data-tab-panel="{_escape(tab.tab_id)}">'
-        f"<h2>{_escape(tab.label)}</h2>{controls}</section>"
+        f"<h2>{_escape(tab.label)}</h2>{controls}{actions}</section>"
+    )
+
+
+def _render_tab_actions(tab_id: str) -> str:
+    if tab_id != "memory_privacy":
+        return ""
+    return (
+        '<div class="actions">'
+        '<button type="button" data-memory-action="view">View</button>'
+        '<button type="button" data-memory-action="disable">Disable</button>'
+        '<button type="button" data-memory-action="delete_all">Delete all</button>'
+        "</div>"
     )
 
 
@@ -490,6 +570,12 @@ def _validate_field(field_name: str, value: Any) -> Any:
             allowed = ", ".join(ALLOWED_WAKE_WORD_PROVIDERS)
             raise SettingsValidationError(f"{field_name}: provider must be one of {allowed}")
         return provider
+    if field_name == "desktop_shell_backend":
+        backend = _required_text(field_name, value, max_length=40).casefold()
+        if backend not in ALLOWED_DESKTOP_SHELL_BACKENDS:
+            allowed = ", ".join(ALLOWED_DESKTOP_SHELL_BACKENDS)
+            raise SettingsValidationError(f"{field_name}: backend must be one of {allowed}")
+        return backend
     if field_name in {"audio_input_device", "audio_output_device"}:
         return _optional_text(value, max_length=200)
     if field_name in {
@@ -498,6 +584,7 @@ def _validate_field(field_name: str, value: Any) -> Any:
         "memory_record_command_history",
         "memory_record_conversation_summaries",
         "confirm_high_risk",
+        "desktop_shell_fallback_to_headless",
     }:
         return _bool_value(field_name, value)
     if field_name in {

@@ -47,6 +47,8 @@ class AtlasConfig:
     diagnostic_max_files: int = 20
     diagnostic_max_file_bytes: int = 65536
     diagnostic_max_total_bytes: int = 262144
+    desktop_shell_backend: str = "headless"
+    desktop_shell_fallback_to_headless: bool = True
 
 
 def load_config(env_file: str | Path | None = None) -> AtlasConfig:
@@ -179,6 +181,13 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
         diagnostic_max_total_bytes=_parse_int(
             _get_value("ATLAS_DIAGNOSTIC_MAX_TOTAL_BYTES", file_values, settings_values),
             default=262144,
+        ),
+        desktop_shell_backend=(
+            _get_value("ATLAS_DESKTOP_SHELL_BACKEND", file_values, settings_values) or "headless"
+        ).casefold(),
+        desktop_shell_fallback_to_headless=_parse_bool(
+            _get_value("ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS", file_values, settings_values),
+            default=True,
         ),
     )
 

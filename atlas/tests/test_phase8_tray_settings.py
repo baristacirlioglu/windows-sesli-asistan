@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 from atlas.app.config import AtlasConfig, load_config
 from atlas.app.lifecycle import AtlasLifecycle, AtlasState
+from atlas.app.main import build_desktop_shell_adapter, build_tool_bridge, build_tray_app
 from atlas.app.settings import SETTINGS_SCHEMA_VERSION, write_persistent_settings
 from atlas.audio.devices import (
     AudioDeviceCatalog,
@@ -12,12 +13,17 @@ from atlas.audio.devices import (
     AudioDeviceViewModel,
     HeadlessAudioDeviceEnumerator,
 )
+from atlas.memory.service import AtlasMemory
+from atlas.memory.sqlite_store import SQLiteStore
+from atlas.tools.memory import MemoryTool
+from atlas.tools.registry import ToolRegistry
 from atlas.ui.diagnostics import (
     DiagnosticExporter,
     DiagnosticExportLimits,
     DiagnosticExportResult,
     build_diagnostic_export_plan,
 )
+from atlas.ui.memory import HeadlessMemoryUI
 from atlas.ui.settings import (
     HeadlessSettingsUI,
     SettingsController,
@@ -102,11 +108,19 @@ class FakePystrayModule:
 
 
 class FakeWindow:
-    def __init__(self, title: str, html: str, width: int, height: int) -> None:
+    def __init__(
+        self,
+        title: str,
+        html: str,
+        width: int,
+        height: int,
+        js_api=None,
+    ) -> None:
         self.title = title
         self.html = html
         self.width = width
         self.height = height
+        self.js_api = js_api
         self.loaded_html = []
 
     def load_html(self, html: str) -> None:
@@ -119,8 +133,8 @@ class FakeWebviewModule:
         self.windows = []
         self.starts = 0
 
-    def create_window(self, title, *, html, width, height):
-        window = FakeWindow(title, html, width, height)
+    def create_window(self, title, *, html, width, height, js_api=None):
+        window = FakeWindow(title, html, width, height, js_api=js_api)
         self.windows.append(window)
         return window
 
@@ -167,6 +181,49 @@ def test_persisted_settings_override_dotenv_but_not_process_env(tmp_path, monkey
     assert process_override.model == "process-model"
 
 
+def test_load_config_reads_desktop_shell_selection_without_secrets(
+    tmp_path,
+    monkeypatch,
+) -> None:
+    for key in (
+        "ATLAS_DESKTOP_SHELL_BACKEND",
+        "ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    settings_path = tmp_path / "atlas_settings.json"
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n".join(
+            (
+                f"ATLAS_SETTINGS_PATH={settings_path}",
+                "ATLAS_DESKTOP_SHELL_BACKEND=headless",
+                "ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS=false",
+            )
+        ),
+        encoding="utf-8",
+    )
+    write_persistent_settings(
+        settings_path,
+        {
+            "desktop_shell_backend": "pystray_pywebview",
+            "desktop_shell_fallback_to_headless": True,
+            "OPENAI_API_KEY": "sk-should-not-load",
+        },
+    )
+
+    config = load_config(env_file)
+
+    assert config.desktop_shell_backend == "pystray_pywebview"
+    assert config.desktop_shell_fallback_to_headless is True
+    assert config.openai_api_key is None
+
+    monkeypatch.setenv("ATLAS_DESKTOP_SHELL_BACKEND", "headless")
+
+    process_override = load_config(env_file)
+
+    assert process_override.desktop_shell_backend == "headless"
+
+
 def test_settings_controller_saves_supported_non_secret_settings(tmp_path) -> None:
     settings_path = tmp_path / "atlas_settings.json"
     config = make_config(str(settings_path))
@@ -183,6 +240,7 @@ def test_settings_controller_saves_supported_non_secret_settings(tmp_path) -> No
             "confirm_high_risk": False,
             "confirmation_timeout_seconds": 60,
             "diagnostic_max_total_bytes": 4096,
+            "desktop_shell_backend": "pystray_pywebview",
         }
     )
     document = json.loads(settings_path.read_text(encoding="utf-8"))
@@ -194,6 +252,7 @@ def test_settings_controller_saves_supported_non_secret_settings(tmp_path) -> No
     assert "OPENAI_API_KEY" not in json.dumps(document)
     assert document["settings"]["memory_enabled"] is False
     assert document["settings"]["confirm_high_risk"] is False
+    assert document["settings"]["desktop_shell_backend"] == "pystray_pywebview"
 
 
 def test_settings_view_includes_deterministic_audio_device_catalog(tmp_path) -> None:
@@ -329,6 +388,30 @@ def test_desktop_shell_boundary_stays_headless_until_optional_windows_adapter() 
     assert shell.status_snapshots[-1].indicator is TrayIndicator.LISTENING
 
 
+def test_bootstrap_shell_backend_selection_falls_back_when_optional_deps_missing(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr("atlas.ui.shell.importlib.util.find_spec", lambda _name: None)
+    config = AtlasConfig(
+        openai_api_key=None,
+        model="gpt-realtime-mini",
+        wake_word="hey atlas",
+        wake_word_provider="mock",
+        wake_word_cooldown_seconds=2.0,
+        wake_word_confidence_threshold=0.5,
+        log_level="INFO",
+        confirm_high_risk=True,
+        desktop_shell_backend=DesktopShellBackend.PYSTRAY_PYWEBVIEW.value,
+        desktop_shell_fallback_to_headless=True,
+    )
+
+    adapter = build_desktop_shell_adapter(config)
+    tray = build_tray_app(config)
+
+    assert isinstance(adapter, HeadlessDesktopShellAdapter)
+    assert isinstance(tray.shell_adapter, HeadlessDesktopShellAdapter)
+
+
 def test_optional_windows_adapter_syncs_status_and_quick_action_menu() -> None:
     pystray = FakePystrayModule()
     webview = FakeWebviewModule()
@@ -421,6 +504,81 @@ def test_optional_windows_adapter_limits_settings_and_diagnostic_windows(tmp_pat
     assert pystray.icons[0].notifications[-1][1] == "Diagnostics export failed: write failed"
 
 
+def test_pywebview_settings_save_callback_persists_through_controller(tmp_path) -> None:
+    settings_path = tmp_path / "atlas_settings.json"
+    pystray = FakePystrayModule()
+    webview = FakeWebviewModule()
+    adapter = OptionalWindowsDesktopShellAdapter(
+        pystray_module=pystray,
+        webview_module=webview,
+        icon_image_factory=lambda _status: object(),
+        start_webview_threaded=False,
+    )
+    settings_ui = HeadlessSettingsUI()
+    controller = SettingsController(make_config(str(settings_path)), ui=settings_ui)
+    tray = TrayApp(
+        shell_adapter=adapter,
+        settings_ui=settings_ui,
+        settings_controller=controller,
+    )
+
+    adapter.start()
+    tray.show_settings(make_config(str(settings_path)))
+    result = webview.windows[0].js_api.save_settings(
+        {
+            "model": "gpt-realtime-1.5",
+            "memory_enabled": False,
+            "desktop_shell_backend": "pystray_pywebview",
+        }
+    )
+    document = json.loads(settings_path.read_text(encoding="utf-8"))
+
+    assert result["success"] is True
+    assert document["settings"]["model"] == "gpt-realtime-1.5"
+    assert document["settings"]["memory_enabled"] is False
+    assert document["settings"]["desktop_shell_backend"] == "pystray_pywebview"
+    assert settings_ui.saved_events[-1]["memory_enabled"] is False
+    assert webview.windows[0].loaded_html
+
+
+def test_memory_privacy_callback_uses_tool_bridge_confirmation_boundary(tmp_path) -> None:
+    pystray = FakePystrayModule()
+    webview = FakeWebviewModule()
+    adapter = OptionalWindowsDesktopShellAdapter(
+        pystray_module=pystray,
+        webview_module=webview,
+        icon_image_factory=lambda _status: object(),
+        start_webview_threaded=False,
+    )
+    memory_ui = HeadlessMemoryUI()
+    memory = AtlasMemory(SQLiteStore(":memory:"))
+    memory.set_preference("preferred_language", "Turkish")
+    registry = ToolRegistry([MemoryTool(memory, ui=memory_ui)])
+    tray = TrayApp(shell_adapter=adapter, memory_ui=memory_ui)
+    bridge = build_tool_bridge(
+        registry=registry,
+        config=make_config(str(tmp_path / "atlas_settings.json")),
+        confirmation_ui=tray,
+    )
+    tray.bind_memory_action_handler(
+        lambda action_id, payload: bridge.handle_tool_call(
+            {"name": "memory.manage", "arguments": {**payload, "action": action_id}}
+        )
+    )
+
+    adapter.start()
+    adapter.show_settings(SettingsController(make_config()).load_view())
+    view_result = webview.windows[0].js_api.memory_action("view", {"limit": 1})
+    disable_result = webview.windows[0].js_api.memory_action("disable", {})
+
+    assert view_result["success"] is True
+    assert memory_ui.latest_view is not None
+    assert disable_result["success"] is False
+    assert disable_result["pending_confirmation_id"] is not None
+    assert memory.effective_enabled is True
+    assert tray.pending_confirmations
+
+
 def test_diagnostic_export_is_bounded_and_masks_sensitive_log_content(tmp_path) -> None:
     log_path = tmp_path / "atlas.log"
     export_path = tmp_path / "diagnostics" / "bundle.json"
@@ -444,6 +602,8 @@ def test_diagnostic_export_is_bounded_and_masks_sensitive_log_content(tmp_path) 
 
     assert result.success is True
     assert result.truncated is True
+    assert result.source_count == 1
+    assert result.included_source_ids == ("log_1",)
     assert result.included_bytes <= 160
     assert payload["schema_version"] == "atlas.diagnostics.v1"
     assert payload["created_at_utc"] == "2026-05-05T09:00:00Z"
@@ -542,4 +702,6 @@ def test_diagnostic_quick_action_exports_runtime_status_settings_and_logs(tmp_pa
         "audit_log",
         "extra_log_1",
     ]
+    assert shell.diagnostic_results[-1].source_count == 2
+    assert shell.diagnostic_results[-1].included_source_ids == ("audit_log", "extra_log_1")
     assert "super-secret-value" not in serialized

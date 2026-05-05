@@ -28,6 +28,8 @@ SETTINGS_FIELD_ENV_KEYS: dict[str, str] = {
     "diagnostic_max_files": "ATLAS_DIAGNOSTIC_MAX_FILES",
     "diagnostic_max_file_bytes": "ATLAS_DIAGNOSTIC_MAX_FILE_BYTES",
     "diagnostic_max_total_bytes": "ATLAS_DIAGNOSTIC_MAX_TOTAL_BYTES",
+    "desktop_shell_backend": "ATLAS_DESKTOP_SHELL_BACKEND",
+    "desktop_shell_fallback_to_headless": "ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS",
 }
 ENV_KEY_SETTINGS_FIELDS = {value: key for key, value in SETTINGS_FIELD_ENV_KEYS.items()}
 
@@ -138,6 +140,7 @@ def _json_value_for_setting(field_name: str, value: str) -> Any:
         "memory_record_command_history",
         "memory_record_conversation_summaries",
         "confirm_high_risk",
+        "desktop_shell_fallback_to_headless",
     }:
         return value.casefold() in {"1", "true", "yes", "y", "on"}
     if field_name in {

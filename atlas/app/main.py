@@ -10,6 +10,7 @@ from atlas.app.config import AtlasConfig, load_config
 from atlas.app.lifecycle import AtlasLifecycle
 from atlas.app.logging_config import setup_logging
 from atlas.app.orchestration import AtlasConversationOrchestrator
+from atlas.audio.devices import HeadlessAudioDeviceEnumerator, SoundDeviceAudioDeviceEnumerator
 from atlas.audio.microphone import create_microphone_input
 from atlas.audio.pipeline import AudioPipeline
 from atlas.audio.speaker import create_speaker_output
@@ -34,6 +35,16 @@ from atlas.tools.screen import ScreenTool
 from atlas.tools.whatsapp import WhatsAppTool
 from atlas.tools.youtube import YouTubeTool
 from atlas.ui.confirmation import ConfirmationUI
+from atlas.ui.memory import HeadlessMemoryUI
+from atlas.ui.settings import HeadlessSettingsUI, SettingsController
+from atlas.ui.shell import (
+    DesktopShellBackend,
+    DesktopShellUnavailable,
+    HeadlessDesktopShellAdapter,
+    OptionalWindowsDesktopShellAdapter,
+    create_desktop_shell_adapter,
+)
+from atlas.ui.status import TrayQuickAction
 from atlas.ui.tray import TrayApp
 
 logger = logging.getLogger(__name__)
@@ -48,7 +59,11 @@ def build_memory_service(config: AtlasConfig) -> AtlasMemory:
     )
 
 
-def build_default_registry(*, memory: AtlasMemory | None = None) -> ToolRegistry:
+def build_default_registry(
+    *,
+    memory: AtlasMemory | None = None,
+    memory_ui: HeadlessMemoryUI | None = None,
+) -> ToolRegistry:
     registry = ToolRegistry()
     for tool in (
         AppLauncherTool(),
@@ -61,7 +76,7 @@ def build_default_registry(*, memory: AtlasMemory | None = None) -> ToolRegistry
     ):
         registry.register(tool)
     if memory:
-        registry.register(MemoryTool(memory))
+        registry.register(MemoryTool(memory, ui=memory_ui))
     return registry
 
 
@@ -138,17 +153,18 @@ def build_conversation_orchestrator(
     registry: ToolRegistry,
     memory: AtlasMemory | None = None,
     confirmation_ui: ConfirmationUI | None = None,
+    tool_bridge: ToolBridge | None = None,
 ) -> tuple[AtlasConversationOrchestrator, object]:
     provider = create_wake_word_provider_from_config(config)
     wake_word_listener = WakeWordListener(config=config, provider=provider, lifecycle=lifecycle)
-    tool_bridge = build_tool_bridge(
+    active_tool_bridge = tool_bridge or build_tool_bridge(
         registry=registry,
         config=config,
         confirmation_ui=confirmation_ui,
     )
     realtime_client = build_realtime_client(
         registry=registry,
-        tool_bridge=tool_bridge,
+        tool_bridge=active_tool_bridge,
         config=config,
         memory=memory,
         confirmation_ui=confirmation_ui,
@@ -167,6 +183,137 @@ def build_conversation_orchestrator(
     )
 
 
+def build_desktop_shell_adapter(
+    config: AtlasConfig,
+    *,
+    backend: str | None = None,
+    fallback_to_headless: bool | None = None,
+) -> object:
+    requested_backend = _normalize_desktop_shell_backend(backend or config.desktop_shell_backend)
+    should_fallback = (
+        config.desktop_shell_fallback_to_headless
+        if fallback_to_headless is None
+        else fallback_to_headless
+    )
+    try:
+        adapter = create_desktop_shell_adapter(requested_backend)
+    except (ValueError, DesktopShellUnavailable) as exc:
+        if not should_fallback:
+            raise DesktopShellUnavailable(str(exc)) from exc
+        logger.warning(
+            "desktop_shell_backend_fell_back_to_headless",
+            extra={"backend": str(backend or config.desktop_shell_backend), "error": str(exc)},
+        )
+        return HeadlessDesktopShellAdapter()
+
+    missing_modules = getattr(adapter, "missing_modules", ())
+    if missing_modules:
+        message = "Desktop shell libraries are not installed: " + ", ".join(
+            str(module) for module in missing_modules
+        )
+        if not should_fallback:
+            raise DesktopShellUnavailable(message)
+        logger.warning(
+            "desktop_shell_dependency_missing_fell_back_to_headless",
+            extra={"backend": requested_backend, "missing_modules": tuple(missing_modules)},
+        )
+        return HeadlessDesktopShellAdapter()
+    return adapter
+
+
+def build_tray_app(
+    config: AtlasConfig,
+    *,
+    shell_backend: str | None = None,
+    fallback_to_headless: bool | None = None,
+) -> TrayApp:
+    shell_adapter = build_desktop_shell_adapter(
+        config,
+        backend=shell_backend,
+        fallback_to_headless=fallback_to_headless,
+    )
+    settings_ui = HeadlessSettingsUI()
+    settings_controller = SettingsController(
+        config,
+        ui=settings_ui,
+        device_enumerator=(
+            SoundDeviceAudioDeviceEnumerator()
+            if isinstance(shell_adapter, OptionalWindowsDesktopShellAdapter)
+            else HeadlessAudioDeviceEnumerator()
+        ),
+    )
+    return TrayApp(
+        settings_ui=settings_ui,
+        settings_controller=settings_controller,
+        shell_adapter=shell_adapter,
+    )
+
+
+def start_tray_app(
+    tray_app: TrayApp,
+    config: AtlasConfig,
+    *,
+    shell_backend: str | None = None,
+    fallback_to_headless: bool | None = None,
+) -> TrayApp:
+    try:
+        tray_app.start()
+        return tray_app
+    except DesktopShellUnavailable as exc:
+        should_fallback = (
+            config.desktop_shell_fallback_to_headless
+            if fallback_to_headless is None
+            else fallback_to_headless
+        )
+        if not should_fallback:
+            raise
+        logger.warning(
+            "desktop_shell_start_failed_fell_back_to_headless",
+            extra={"backend": shell_backend or config.desktop_shell_backend, "error": str(exc)},
+        )
+        fallback_tray = build_tray_app(config, shell_backend=DesktopShellBackend.HEADLESS.value)
+        fallback_tray.start()
+        return fallback_tray
+
+
+def _bind_tray_runtime_actions(
+    tray_app: TrayApp,
+    *,
+    config: AtlasConfig,
+    orchestrator: AtlasConversationOrchestrator,
+) -> None:
+    binder = getattr(tray_app.shell_adapter, "bind_quick_action_handler", None)
+    if not callable(binder):
+        return
+
+    def dispatch(action_id: str) -> object:
+        event = tray_app.handle_quick_action(action_id, config=config)
+        if not event.accepted:
+            return event
+        if action_id == TrayQuickAction.SLEEP.value:
+            orchestrator.enter_sleep_mode()
+        elif action_id == TrayQuickAction.WAKE.value:
+            orchestrator.start()
+        elif action_id == TrayQuickAction.SHUTDOWN.value:
+            logger.info("tray_shutdown_quick_action_requires_confirmation")
+            tray_app.status_message = "Shutdown confirmation required"
+        return event
+
+    binder(dispatch)
+
+
+def _normalize_desktop_shell_backend(value: str) -> str:
+    normalized = value.strip().casefold()
+    aliases = {
+        "desktop": DesktopShellBackend.PYSTRAY_PYWEBVIEW.value,
+        "windows": DesktopShellBackend.PYSTRAY_PYWEBVIEW.value,
+        "real": DesktopShellBackend.PYSTRAY_PYWEBVIEW.value,
+        "pywebview": DesktopShellBackend.PYSTRAY_PYWEBVIEW.value,
+        "pystray": DesktopShellBackend.PYSTRAY_PYWEBVIEW.value,
+    }
+    return aliases.get(normalized, normalized)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(argv)
     config = load_config()
@@ -174,15 +321,48 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     lifecycle = AtlasLifecycle()
     memory = build_memory_service(config)
-    registry = build_default_registry(memory=memory)
-    tray_app = TrayApp()
-    tray_app.start()
+    shell_fallback_override = False if args.no_shell_fallback else None
+    try:
+        tray_app = build_tray_app(
+            config,
+            shell_backend=args.shell_backend,
+            fallback_to_headless=shell_fallback_override,
+        )
+        tray_app = start_tray_app(
+            tray_app,
+            config,
+            shell_backend=args.shell_backend,
+            fallback_to_headless=shell_fallback_override,
+        )
+    except DesktopShellUnavailable as exc:
+        logger.error("desktop_shell_unavailable", extra={"error": str(exc)})
+        print(f"Atlas desktop shell unavailable: {exc}", flush=True)
+        memory.close()
+        return 1
+
+    registry = build_default_registry(memory=memory, memory_ui=tray_app.memory_ui)
+    tool_bridge = build_tool_bridge(
+        registry=registry,
+        config=config,
+        confirmation_ui=tray_app,
+    )
+    tray_app.bind_memory_action_handler(
+        lambda action_id, payload: tool_bridge.handle_tool_call(
+            {"name": "memory.manage", "arguments": {**payload, "action": action_id}}
+        )
+    )
     orchestrator, provider = build_conversation_orchestrator(
         config=config,
         lifecycle=lifecycle,
         registry=registry,
         memory=memory,
         confirmation_ui=tray_app,
+        tool_bridge=tool_bridge,
+    )
+    _bind_tray_runtime_actions(
+        tray_app,
+        config=config,
+        orchestrator=orchestrator,
     )
     tray_app.bind_lifecycle(
         lifecycle,
@@ -344,6 +524,17 @@ def _parse_args(argv: Sequence[str] | None) -> Namespace:
         type=float,
         default=0.02,
         help="Idle sleep between microphone/event polling iterations during live realtime use.",
+    )
+    parser.add_argument(
+        "--shell-backend",
+        choices=[DesktopShellBackend.HEADLESS.value, DesktopShellBackend.PYSTRAY_PYWEBVIEW.value],
+        default=None,
+        help="Select the UI shell backend for this run.",
+    )
+    parser.add_argument(
+        "--no-shell-fallback",
+        action="store_true",
+        help="Return an explicit error if the requested desktop shell cannot start.",
     )
     return parser.parse_args(argv)
 

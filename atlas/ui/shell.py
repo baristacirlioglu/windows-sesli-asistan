@@ -3,15 +3,17 @@ from __future__ import annotations
 import importlib.util
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, is_dataclass
 from enum import StrEnum
-from typing import Protocol
+from typing import Any, Protocol
 
 from atlas.ui.diagnostics import DiagnosticExportResult
-from atlas.ui.settings import SettingsViewModel, render_settings_shell_html
+from atlas.ui.settings import SettingsSaveResult, SettingsViewModel, render_settings_shell_html
 from atlas.ui.status import StatusModel
 
 QuickActionHandler = Callable[[str], object]
+SettingsSaveHandler = Callable[[dict[str, Any]], object]
+MemoryActionHandler = Callable[[str, dict[str, Any]], object]
 
 
 class DesktopShellBackend(StrEnum):
@@ -105,6 +107,8 @@ class HeadlessDesktopShellAdapter:
 class OptionalWindowsDesktopShellAdapter:
     decision: DesktopShellDecision = PHASE8_DESKTOP_SHELL_DECISION
     quick_action_handler: QuickActionHandler | None = None
+    settings_save_handler: SettingsSaveHandler | None = None
+    memory_action_handler: MemoryActionHandler | None = None
     pystray_module: object | None = field(default=None, repr=False)
     webview_module: object | None = field(default=None, repr=False)
     icon_image_factory: Callable[[StatusModel | None], object | None] | None = field(
@@ -120,6 +124,7 @@ class OptionalWindowsDesktopShellAdapter:
     _icon: object | None = field(default=None, init=False, repr=False)
     _settings_window: object | None = field(default=None, init=False, repr=False)
     _diagnostic_result_window: object | None = field(default=None, init=False, repr=False)
+    _settings_api: object | None = field(default=None, init=False, repr=False)
     _latest_status: StatusModel | None = field(default=None, init=False, repr=False)
     _webview_started: bool = field(default=False, init=False, repr=False)
     _webview_thread: threading.Thread | None = field(default=None, init=False, repr=False)
@@ -179,6 +184,8 @@ class OptionalWindowsDesktopShellAdapter:
     def show_settings(self, view: SettingsViewModel) -> None:
         webview = self._webview()
         html = render_settings_shell_html(view)
+        if self._settings_api is None:
+            self._settings_api = _SettingsWindowApi(self)
         if self.settings_window_open and self._settings_window is not None:
             if self._load_window_html(self._settings_window, html):
                 return
@@ -190,6 +197,7 @@ class OptionalWindowsDesktopShellAdapter:
             html=html,
             width=960,
             height=720,
+            js_api=self._settings_api,
         )
         self.settings_window_open = True
         self._attach_closed_handler(self._settings_window, "settings")
@@ -224,6 +232,36 @@ class OptionalWindowsDesktopShellAdapter:
 
     def bind_quick_action_handler(self, handler: QuickActionHandler) -> None:
         self.quick_action_handler = handler
+
+    def bind_settings_save_handler(self, handler: SettingsSaveHandler) -> None:
+        self.settings_save_handler = handler
+
+    def bind_memory_action_handler(self, handler: MemoryActionHandler) -> None:
+        self.memory_action_handler = handler
+
+    def _handle_settings_save(self, updates: dict[str, Any]) -> dict[str, Any]:
+        if self.settings_save_handler is None:
+            return {
+                "success": False,
+                "errors": {"settings": "settings save handler is not available"},
+            }
+        try:
+            result = self.settings_save_handler(dict(updates))
+        except Exception as exc:
+            return {"success": False, "errors": {"settings": str(exc)}}
+        return _settings_save_payload(result)
+
+    def _handle_memory_action(self, action_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        if self.memory_action_handler is None:
+            return {
+                "success": False,
+                "error": "memory action handler is not available",
+            }
+        try:
+            result = self.memory_action_handler(str(action_id), dict(payload))
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+        return _tool_result_payload(result)
 
     def _pystray(self) -> object:
         if self.pystray_module is None:
@@ -296,9 +334,15 @@ class OptionalWindowsDesktopShellAdapter:
         html: str,
         width: int,
         height: int,
+        js_api: object | None = None,
     ) -> object:
         create_window = webview.create_window
-        return create_window(title, html=html, width=width, height=height)
+        if js_api is None:
+            return create_window(title, html=html, width=width, height=height)
+        try:
+            return create_window(title, html=html, width=width, height=height, js_api=js_api)
+        except TypeError:
+            return create_window(title, html=html, width=width, height=height)
 
     def _load_window_html(self, window: object, html: str) -> bool:
         load_html = getattr(window, "load_html", None)
@@ -354,6 +398,24 @@ class OptionalWindowsDesktopShellAdapter:
         return None
 
 
+@dataclass
+class _SettingsWindowApi:
+    adapter: OptionalWindowsDesktopShellAdapter
+
+    def save_settings(self, updates: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(updates, dict):
+            return {"success": False, "errors": {"settings": "updates must be an object"}}
+        return self.adapter._handle_settings_save(updates)
+
+    def memory_action(
+        self, action_id: str, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        if not isinstance(action_id, str) or not action_id.strip():
+            return {"success": False, "error": "memory action is required"}
+        safe_payload = payload if isinstance(payload, dict) else {}
+        return self.adapter._handle_memory_action(action_id.strip(), safe_payload)
+
+
 def create_desktop_shell_adapter(
     backend: DesktopShellBackend | str = DesktopShellBackend.HEADLESS,
     *,
@@ -391,6 +453,9 @@ def _render_diagnostic_result_html(result: DiagnosticExportResult) -> str:
       <dt>Package</dt><dd>{_escape_html(result.export_path)}</dd>
       <dt>Location</dt><dd>{_escape_html(result.package_location)}</dd>
       <dt>Logs</dt><dd>{result.log_count}</dd>
+      <dt>Sources</dt><dd>{result.source_count}</dd>
+      <dt>Included</dt><dd>{_escape_html(_join_ids(result.included_source_ids))}</dd>
+      <dt>Missing</dt><dd>{_escape_html(_join_ids(result.missing_source_ids))}</dd>
       <dt>Included bytes</dt><dd>{result.included_bytes}</dd>
       <dt>Truncated</dt><dd>{str(result.truncated).lower()}</dd>
     </dl>
@@ -398,6 +463,45 @@ def _render_diagnostic_result_html(result: DiagnosticExportResult) -> str:
 </body>
 </html>
 """
+
+
+def _settings_save_payload(result: object) -> dict[str, Any]:
+    if isinstance(result, SettingsSaveResult):
+        return {
+            "success": result.success,
+            "saved_fields": _json_safe(result.saved_fields),
+            "errors": _json_safe(result.errors),
+            "view": _json_safe(asdict(result.view)),
+        }
+    return _tool_result_payload(result)
+
+
+def _tool_result_payload(result: object) -> dict[str, Any]:
+    to_dict = getattr(result, "to_dict", None)
+    if callable(to_dict):
+        payload = to_dict()
+        return _json_safe(payload) if isinstance(payload, dict) else {"success": False}
+    if isinstance(result, dict):
+        return _json_safe(result)
+    return {"success": False, "error": str(result)}
+
+
+def _json_safe(value: Any) -> Any:
+    if is_dataclass(value) and not isinstance(value, type):
+        return _json_safe(asdict(value))
+    if isinstance(value, StrEnum):
+        return value.value
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_json_safe(item) for item in value]
+    if isinstance(value, str | int | float | bool) or value is None:
+        return value
+    return str(value)
+
+
+def _join_ids(values: tuple[str, ...]) -> str:
+    return ", ".join(values) if values else "none"
 
 
 def _escape_html(value: str) -> str:

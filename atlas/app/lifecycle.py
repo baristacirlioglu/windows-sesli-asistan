@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from enum import StrEnum
 from typing import Any
 
@@ -18,6 +19,15 @@ class AtlasState(StrEnum):
 class AtlasLifecycle:
     def __init__(self) -> None:
         self.state = AtlasState.IDLE
+        self._state_listeners: list[Callable[[AtlasState], None]] = []
+
+    def add_state_listener(self, listener: Callable[[AtlasState], None]) -> None:
+        if listener not in self._state_listeners:
+            self._state_listeners.append(listener)
+
+    def remove_state_listener(self, listener: Callable[[AtlasState], None]) -> None:
+        if listener in self._state_listeners:
+            self._state_listeners.remove(listener)
 
     def start_wake_word_listening(self) -> AtlasState:
         if self.state is not AtlasState.SHUTTING_DOWN:
@@ -79,6 +89,11 @@ class AtlasLifecycle:
             "lifecycle_state_changed", extra={"from_state": self.state, "to_state": new_state}
         )
         self.state = new_state
+        for listener in list(self._state_listeners):
+            try:
+                listener(self.state)
+            except Exception:
+                logger.exception("lifecycle_state_listener_failed")
 
 
 def normalize_turkish_command(text: str) -> str:

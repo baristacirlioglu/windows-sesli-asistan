@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+SETTINGS_SCHEMA_VERSION = "atlas.settings.v1"
+DEFAULT_SETTINGS_PATH = "atlas_settings.json"
+
+SETTINGS_FIELD_ENV_KEYS: dict[str, str] = {
+    "model": "ATLAS_MODEL",
+    "wake_word": "ATLAS_WAKE_WORD",
+    "wake_word_provider": "ATLAS_WAKE_WORD_PROVIDER",
+    "wake_word_confidence_threshold": "ATLAS_WAKE_WORD_CONFIDENCE_THRESHOLD",
+    "wake_word_cooldown_seconds": "ATLAS_WAKE_WORD_COOLDOWN_SECONDS",
+    "audio_input_device": "ATLAS_AUDIO_INPUT_DEVICE",
+    "audio_output_device": "ATLAS_AUDIO_OUTPUT_DEVICE",
+    "audio_fake_mode": "ATLAS_AUDIO_FAKE_MODE",
+    "memory_enabled": "ATLAS_MEMORY_ENABLED",
+    "memory_record_command_history": "ATLAS_MEMORY_RECORD_COMMAND_HISTORY",
+    "memory_record_conversation_summaries": "ATLAS_MEMORY_RECORD_CONVERSATION_SUMMARIES",
+    "confirm_high_risk": "ATLAS_CONFIRM_HIGH_RISK",
+    "confirmation_timeout_seconds": "ATLAS_CONFIRMATION_TIMEOUT_SECONDS",
+    "diagnostic_export_path": "ATLAS_DIAGNOSTIC_EXPORT_PATH",
+    "diagnostic_max_files": "ATLAS_DIAGNOSTIC_MAX_FILES",
+    "diagnostic_max_file_bytes": "ATLAS_DIAGNOSTIC_MAX_FILE_BYTES",
+    "diagnostic_max_total_bytes": "ATLAS_DIAGNOSTIC_MAX_TOTAL_BYTES",
+}
+ENV_KEY_SETTINGS_FIELDS = {value: key for key, value in SETTINGS_FIELD_ENV_KEYS.items()}
+
+
+def read_persistent_settings(path: str | Path | None) -> dict[str, str]:
+    if not path:
+        return {}
+
+    document = read_settings_document(path)
+    settings = document.get("settings") if isinstance(document.get("settings"), dict) else document
+    values: dict[str, str] = {}
+    for field_name, env_key in SETTINGS_FIELD_ENV_KEYS.items():
+        if field_name in settings:
+            string_value = _stringify_setting_value(settings[field_name])
+        elif env_key in settings:
+            string_value = _stringify_setting_value(settings[env_key])
+        else:
+            continue
+
+        if string_value is not None:
+            values[env_key] = string_value
+    return values
+
+
+def read_settings_document(path: str | Path) -> dict[str, Any]:
+    settings_path = Path(path)
+    if not settings_path.exists():
+        return {"schema_version": SETTINGS_SCHEMA_VERSION, "settings": {}}
+
+    try:
+        raw_data = json.loads(settings_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.warning(
+            "settings_file_ignored_invalid_json",
+            extra={"path": str(settings_path), "error": str(exc)},
+        )
+        return {"schema_version": SETTINGS_SCHEMA_VERSION, "settings": {}}
+
+    if not isinstance(raw_data, dict):
+        logger.warning("settings_file_ignored_non_object", extra={"path": str(settings_path)})
+        return {"schema_version": SETTINGS_SCHEMA_VERSION, "settings": {}}
+
+    if "settings" in raw_data and not isinstance(raw_data.get("settings"), dict):
+        logger.warning("settings_file_ignored_invalid_settings", extra={"path": str(settings_path)})
+        return {"schema_version": SETTINGS_SCHEMA_VERSION, "settings": {}}
+    return raw_data
+
+
+def write_persistent_settings(
+    path: str | Path,
+    values: dict[str, Any],
+) -> dict[str, Any]:
+    settings_path = Path(path)
+    existing_document = read_settings_document(settings_path)
+    existing_settings = existing_document.get("settings")
+    if not isinstance(existing_settings, dict):
+        existing_settings = {}
+
+    updated_settings = dict(existing_settings)
+    for raw_key, raw_value in values.items():
+        field_name = _normalize_setting_field(str(raw_key))
+        if field_name is None:
+            logger.warning("settings_field_ignored_not_allowed", extra={"field": str(raw_key)})
+            continue
+
+        string_value = _stringify_setting_value(raw_value)
+        if string_value is None:
+            updated_settings.pop(field_name, None)
+            continue
+        updated_settings[field_name] = _json_value_for_setting(field_name, string_value)
+
+    document = {
+        "schema_version": SETTINGS_SCHEMA_VERSION,
+        "settings": updated_settings,
+    }
+    settings_path.parent.mkdir(parents=True, exist_ok=True)
+    settings_path.write_text(
+        json.dumps(document, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    return document
+
+
+def _normalize_setting_field(key: str) -> str | None:
+    normalized = key.strip()
+    if normalized in SETTINGS_FIELD_ENV_KEYS:
+        return normalized
+    return ENV_KEY_SETTINGS_FIELDS.get(normalized)
+
+
+def _stringify_setting_value(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return str(value)
+    if isinstance(value, str):
+        return value.strip()
+    logger.warning("settings_value_ignored_unsupported_type", extra={"type": type(value).__name__})
+    return None
+
+
+def _json_value_for_setting(field_name: str, value: str) -> Any:
+    if field_name in {
+        "audio_fake_mode",
+        "memory_enabled",
+        "memory_record_command_history",
+        "memory_record_conversation_summaries",
+        "confirm_high_risk",
+    }:
+        return value.casefold() in {"1", "true", "yes", "y", "on"}
+    if field_name in {
+        "wake_word_confidence_threshold",
+        "wake_word_cooldown_seconds",
+        "confirmation_timeout_seconds",
+    }:
+        try:
+            return float(value)
+        except ValueError:
+            return value
+    if field_name in {
+        "diagnostic_max_files",
+        "diagnostic_max_file_bytes",
+        "diagnostic_max_total_bytes",
+    }:
+        try:
+            return int(value)
+        except ValueError:
+            return value
+    return value

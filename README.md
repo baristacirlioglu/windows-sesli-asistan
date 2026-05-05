@@ -14,8 +14,10 @@ implementasyonlari icin daha belirgin guvenli adapter sinirlari, Phase 6 ile
 confirmation UI placeholder, audit event formati ve hassas veri maskeleme
 eklendi. Phase 7 ile SQLite migration'li memory store, preferences, command
 history, deterministic conversation summary ve memory privacy kontrolleri
-eklendi. Gercek Realtime baglanti sadece `--connect-realtime` ve
-`OPENAI_API_KEY` ile denenir.
+eklendi. Phase 8 ile gercek Windows tray dependency'si eklemeden headless tray
+status/quick action modeli, persisted settings UI sozlesmesi ve bounded
+diagnostic export siniri baslatildi. Gercek Realtime baglanti sadece
+`--connect-realtime` ve `OPENAI_API_KEY` ile denenir.
 
 ## Proje Hafizasi
 
@@ -37,7 +39,8 @@ Yeni bir calismaya baslamadan once su dosyalari oku:
   eventleri ve masking.
 - `atlas/memory`: SQLite migration'li memory store, preferences, command history
   ve conversation summary servisleri.
-- `atlas/ui`: tray/status ve confirmation UI placeholder modulleri.
+- `atlas/ui`: tray/status, settings, diagnostics, confirmation ve memory UI
+  placeholder modulleri.
 - `atlas/tests`: pytest testleri.
 
 ## Tool Sistemi
@@ -79,10 +82,11 @@ tutar:
 
 `atlas/ui/confirmation.py` icindeki `HeadlessConfirmationUI` test ve default
 dev akisi icin pending confirmation state'i tutar. `atlas/ui/tray.py` ayni
-sozlesmeyi uygulayan minimal tray placeholder olarak derinlestirildi; gercek
-Windows tray kutuphanesi bu branch'te eklenmedi. High risk islem onaylansa bile
-WhatsApp send, PowerShell execution ve screen control gibi tehlikeli gercek
-implementasyonlar aktif degildir.
+sozlesmeyi uygulayan minimal tray placeholder olarak derinlestirildi; lifecycle
+status, quick action eventleri ve settings view state'i fake-first sekilde
+tutulur. Gercek Windows tray kutuphanesi bu branch'te eklenmedi. High risk islem
+onaylansa bile WhatsApp send, PowerShell execution ve screen control gibi
+tehlikeli gercek implementasyonlar aktif degildir.
 
 Memory tarafinda `memory.manage` tool'u kullanilir. Memory view/status LOW risk
 kalir; preference yazma ve memory enable MEDIUM risk olarak loglanir; memory
@@ -129,6 +133,20 @@ ATLAS_MEMORY_RECORD_CONVERSATION_SUMMARIES=true
 `ATLAS_MEMORY_ENABLED=false` yazma davranisini devre disi birakir; mevcut store
 silinmez. Silme/clear islemleri `memory.manage` uzerinden HIGH risk confirmation
 sinirindan gecer.
+
+Phase 8 tray/settings ve diagnostics ayarlari:
+
+```dotenv
+ATLAS_SETTINGS_PATH=atlas_settings.json
+ATLAS_DIAGNOSTIC_EXPORT_PATH=diagnostics
+ATLAS_DIAGNOSTIC_MAX_FILES=20
+ATLAS_DIAGNOSTIC_MAX_FILE_BYTES=65536
+ATLAS_DIAGNOSTIC_MAX_TOTAL_BYTES=262144
+```
+
+`atlas_settings.json` secrets icermeyen UI ayarlari icindir ve `.gitignore`
+altindadir. Config precedence: process env > persisted settings JSON > `.env` >
+default. `OPENAI_API_KEY` bu settings dosyasindan okunmaz.
 
 Gercek openWakeWord adapterini denemek icin opsiyonel dependency grubu
 kurulabilir. Offline Vosk speech provider icin `speech` extra kullanilir:
@@ -596,6 +614,36 @@ desktop automation, gercek WhatsApp send, gercek PowerShell execution, gercek
 screen control ve destructive filesystem action'lar Phase 7 kapsaminda hala
 yoktur.
 
+## Phase 8 Tray UI ve Ayarlar
+
+Phase 8'in ilk dilimi, gercek Windows tray kutuphanesine baglanmadan UI
+sozlesmesini ve restart sonrasi ayar kaliciligini kurar:
+
+- `TrayApp`, `StatusModel` ve `TrayIndicator`; `idle`, `listening`, `active`,
+  `sleeping`, `shutting_down` ve `error` gorunumlerini lifecycle state'i ve
+  orchestrator error bilgisiyle esler.
+- Quick action modeli `open_settings`, `show_memory`, `sleep`, `wake`,
+  `export_diagnostics` ve `shutdown` eventlerini deterministic olarak tutar.
+- `AtlasLifecycle.add_state_listener(...)`, tray placeholder'in lifecycle
+  degisimlerini otomatik izlemesine izin verir.
+- `SettingsController` ve `HeadlessSettingsUI`; model, wake word provider,
+  audio input/output device, memory, confirmation policy ve diagnostic limit
+  ayarlarini validate edip settings store'a yazar.
+- `atlas_settings.json`, secrets icermeyen persisted UI settings dosyasidir.
+  `OPENAI_API_KEY` bu dosyadan okunmaz. Process env en yuksek onceliktedir,
+  sonra settings JSON, sonra `.env`, sonra default degerler gelir.
+- `DiagnosticExporter`, log/status/settings export'unu `atlas.diagnostics.v1`
+  JSON bundle olarak yazar; max file count, per-file bytes ve total bytes
+  limitlerini uygular ve Phase 6 masking/sanitize katmanini kullanir.
+
+Fake-first/test stratejisi:
+
+- `test_phase8_tray_settings.py`, settings persistence, lifecycle-tray sync,
+  quick action eventleri ve bounded masked diagnostic export akisini temp dosya
+  ve fake clock ile dogrular.
+- Gercek API, gercek audio device, gercek Windows tray/window dependency'si ve
+  desktop automation yoktur.
+
 ## Mevcut Tool'lar
 
 - `app.launch`: Whitelist + Windows/PATH discovery ile sinirli app acma.
@@ -611,7 +659,7 @@ yoktur.
 
 ## Sonraki Branch Plani
 
-1. Phase 8 tray UI ve ayarlar.
-2. Windows tray icon, lifecycle status ve quick actions.
-3. Settings UI: model/provider/devices/memory/confirmation policy.
-4. Log ve diagnostic export.
+1. Phase 8 tray UI ve ayarlar devam: real Windows tray/window adapter karari.
+2. Settings UI icin gercek desktop shell secimi ve device enumeration adapteri.
+3. Diagnostic export UX ve log kaynak listesini genisletme.
+4. Phase 9 Windows paketleme ve startup hazirligi.

@@ -1,6 +1,6 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-04
+Son guncelleme: 2026-05-05
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
@@ -370,17 +370,48 @@ Tamamlanan ciktilar:
 
 ## Phase 8 - Tray UI ve Ayarlar
 
+Durum: Basladi.
+
 Kapsam:
 
 - Windows tray icon, status indicator ve quick actions.
 - Wake word listening, active session, sleeping ve error durumlari.
-- Settings UI: model, provider, devices, confirmation policy.
+- Settings UI: model, provider, devices, memory ve confirmation policy.
 - Log ve diagnostic export.
 
 Kabul kriteri:
 
 - UI state modeli lifecycle ile senkron kalir.
 - Ayarlar restart sonrasi korunur.
+
+Tamamlanan ilk ciktilar:
+
+- Gercek Windows tray/window dependency'si eklenmeden `TrayApp`, `StatusModel`,
+  `TrayIndicator` ve quick action view modeli genisletildi.
+- `AtlasLifecycle.add_state_listener(...)`, headless tray state'inin lifecycle
+  degisimleriyle deterministik senkron kalmasini saglar.
+- `TrayApp.bind_lifecycle(...)`, wake word listening, active session, sleeping,
+  shutting down ve orchestrator error bilgisini UI status modeline yansitir.
+- `atlas_settings.json` icin secrets icermeyen persisted settings katmani
+  eklendi. Config precedence karari: process env > persisted settings JSON >
+  `.env` > default. `OPENAI_API_KEY` settings dosyasindan okunmaz.
+- `SettingsController` ve `HeadlessSettingsUI`, model, wake word provider,
+  audio input/output device, memory enable/history/summary ayarlari,
+  confirmation policy ve diagnostic limitleri validate edip store'a yazar.
+- `ATLAS_SETTINGS_PATH`, `ATLAS_DIAGNOSTIC_EXPORT_PATH`,
+  `ATLAS_DIAGNOSTIC_MAX_FILES`, `ATLAS_DIAGNOSTIC_MAX_FILE_BYTES` ve
+  `ATLAS_DIAGNOSTIC_MAX_TOTAL_BYTES` config degerleri eklendi.
+- `DiagnosticExporter`, `atlas.diagnostics.v1` JSON bundle formatinda bounded
+  ve masked log/status/settings export sozlesmesini ekledi.
+- Phase 8 fake tests settings persistence, tray lifecycle sync, quick actions ve
+  bounded diagnostic export davranislarini gercek API/cihaz/tray dependency'si
+  olmadan dogrular.
+
+Kalan isler:
+
+- Gercek Windows tray/window adapter kutuphanesi secimi ve adapter siniri.
+- Settings UI icin gercek desktop shell ve audio device enumeration adapteri.
+- Diagnostic export UX, log kaynak listesi ve paketleme konumu.
 
 ## Phase 9 - Windows Paketleme ve Startup
 

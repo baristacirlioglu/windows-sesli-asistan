@@ -1,15 +1,171 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from enum import StrEnum
 
 from atlas.app.lifecycle import AtlasState
+
+
+class TrayIndicator(StrEnum):
+    IDLE = "idle"
+    LISTENING = "listening"
+    ACTIVE = "active"
+    SLEEPING = "sleeping"
+    ERROR = "error"
+    SHUTTING_DOWN = "shutting_down"
+
+
+class TrayQuickAction(StrEnum):
+    OPEN_SETTINGS = "open_settings"
+    SHOW_MEMORY = "show_memory"
+    SLEEP = "sleep"
+    WAKE = "wake"
+    EXPORT_DIAGNOSTICS = "export_diagnostics"
+    SHUTDOWN = "shutdown"
+
+
+@dataclass(frozen=True)
+class QuickActionViewModel:
+    action_id: str
+    label: str
+    enabled: bool
+    description: str = ""
+    destructive: bool = False
+    requires_confirmation: bool = False
 
 
 @dataclass
 class StatusModel:
     state: AtlasState
+    indicator: TrayIndicator = TrayIndicator.IDLE
     message: str = ""
     pending_confirmation_count: int = 0
     audit_enabled: bool = True
     memory_enabled: bool = True
     memory_path: str | None = None
+    realtime_connected: bool = False
+    wake_word_listening: bool = False
+    last_error: str | None = None
+    quick_actions: list[QuickActionViewModel] = field(default_factory=list)
+
+
+def build_status_model(
+    *,
+    state: AtlasState,
+    wake_word: str,
+    realtime_connected: bool = False,
+    wake_word_listening: bool = False,
+    pending_confirmation_count: int = 0,
+    audit_enabled: bool = True,
+    memory_enabled: bool = True,
+    memory_path: str | None = None,
+    last_error: str | None = None,
+) -> StatusModel:
+    indicator = _indicator_for_state(state, last_error=last_error)
+    message = _message_for_indicator(
+        indicator,
+        wake_word=wake_word,
+        pending_confirmation_count=pending_confirmation_count,
+        last_error=last_error,
+    )
+    quick_actions = _quick_actions_for_indicator(indicator, memory_enabled=memory_enabled)
+    return StatusModel(
+        state=state,
+        indicator=indicator,
+        message=message,
+        pending_confirmation_count=pending_confirmation_count,
+        audit_enabled=audit_enabled,
+        memory_enabled=memory_enabled,
+        memory_path=memory_path,
+        realtime_connected=realtime_connected,
+        wake_word_listening=wake_word_listening,
+        last_error=last_error,
+        quick_actions=quick_actions,
+    )
+
+
+def _indicator_for_state(state: AtlasState, *, last_error: str | None) -> TrayIndicator:
+    if last_error:
+        return TrayIndicator.ERROR
+    if state is AtlasState.LISTENING:
+        return TrayIndicator.LISTENING
+    if state is AtlasState.ACTIVE:
+        return TrayIndicator.ACTIVE
+    if state is AtlasState.SLEEPING:
+        return TrayIndicator.SLEEPING
+    if state is AtlasState.SHUTTING_DOWN:
+        return TrayIndicator.SHUTTING_DOWN
+    return TrayIndicator.IDLE
+
+
+def _message_for_indicator(
+    indicator: TrayIndicator,
+    *,
+    wake_word: str,
+    pending_confirmation_count: int,
+    last_error: str | None,
+) -> str:
+    if pending_confirmation_count:
+        return f"{pending_confirmation_count} confirmation pending"
+    if indicator is TrayIndicator.LISTENING:
+        return f"Listening for '{wake_word}'"
+    if indicator is TrayIndicator.ACTIVE:
+        return "Active session"
+    if indicator is TrayIndicator.SLEEPING:
+        return "Sleeping"
+    if indicator is TrayIndicator.ERROR:
+        return f"Error: {last_error}" if last_error else "Error"
+    if indicator is TrayIndicator.SHUTTING_DOWN:
+        return "Shutting down"
+    return "Idle"
+
+
+def _quick_actions_for_indicator(
+    indicator: TrayIndicator,
+    *,
+    memory_enabled: bool,
+) -> list[QuickActionViewModel]:
+    is_shutting_down = indicator is TrayIndicator.SHUTTING_DOWN
+    is_active_or_listening = indicator in {TrayIndicator.ACTIVE, TrayIndicator.LISTENING}
+    can_wake = indicator in {TrayIndicator.IDLE, TrayIndicator.SLEEPING, TrayIndicator.ERROR}
+
+    return [
+        QuickActionViewModel(
+            action_id=TrayQuickAction.OPEN_SETTINGS.value,
+            label="Settings",
+            enabled=not is_shutting_down,
+            description="Open Atlas settings.",
+        ),
+        QuickActionViewModel(
+            action_id=TrayQuickAction.SHOW_MEMORY.value,
+            label="Memory",
+            enabled=memory_enabled and not is_shutting_down,
+            description="Open memory privacy controls.",
+        ),
+        QuickActionViewModel(
+            action_id=TrayQuickAction.SLEEP.value,
+            label="Sleep",
+            enabled=is_active_or_listening,
+            description="Pause the active/listening session.",
+        ),
+        QuickActionViewModel(
+            action_id=TrayQuickAction.WAKE.value,
+            label="Wake",
+            enabled=can_wake,
+            description="Return Atlas to wake word listening.",
+        ),
+        QuickActionViewModel(
+            action_id=TrayQuickAction.EXPORT_DIAGNOSTICS.value,
+            label="Export Diagnostics",
+            enabled=not is_shutting_down,
+            description="Create a bounded, masked diagnostic bundle.",
+        ),
+        QuickActionViewModel(
+            action_id=TrayQuickAction.SHUTDOWN.value,
+            label="Quit",
+            enabled=not is_shutting_down,
+            description="Request graceful shutdown.",
+            destructive=True,
+            requires_confirmation=True,
+        ),
+    ]

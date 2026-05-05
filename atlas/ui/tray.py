@@ -1,8 +1,25 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from atlas.app.config import AtlasConfig
+from atlas.app.lifecycle import AtlasLifecycle, AtlasState
 from atlas.ui.confirmation import ConfirmationViewModel
+from atlas.ui.settings import HeadlessSettingsUI, SettingsViewModel, settings_view_from_config
+from atlas.ui.status import (
+    QuickActionViewModel,
+    StatusModel,
+    TrayQuickAction,
+    build_status_model,
+)
+
+
+@dataclass(frozen=True)
+class TrayQuickActionEvent:
+    action_id: str
+    accepted: bool
+    reason: str | None = None
 
 
 @dataclass
@@ -12,6 +29,10 @@ class TrayApp:
     memory_enabled: bool = True
     pending_confirmations: dict[str, ConfirmationViewModel] = field(default_factory=dict)
     closed_confirmations: list[tuple[str, str]] = field(default_factory=list)
+    status: StatusModel = field(default_factory=lambda: StatusModel(state=AtlasState.IDLE))
+    status_history: list[StatusModel] = field(default_factory=list)
+    quick_action_events: list[TrayQuickActionEvent] = field(default_factory=list)
+    settings_ui: HeadlessSettingsUI = field(default_factory=HeadlessSettingsUI)
 
     def start(self) -> None:
         self.running = True
@@ -22,12 +43,114 @@ class TrayApp:
     def show_confirmation(self, confirmation: ConfirmationViewModel) -> None:
         self.pending_confirmations[confirmation.action_id] = confirmation
         self.status_message = f"Pending confirmation: {confirmation.tool_name}"
+        self.status.pending_confirmation_count = len(self.pending_confirmations)
 
     def close_confirmation(self, action_id: str, outcome: str) -> None:
         self.pending_confirmations.pop(action_id, None)
         self.closed_confirmations.append((action_id, outcome))
         self.status_message = f"Confirmation {outcome}: {action_id}"
+        self.status.pending_confirmation_count = len(self.pending_confirmations)
 
     def set_memory_enabled(self, enabled: bool) -> None:
         self.memory_enabled = enabled
         self.status_message = "Memory enabled" if enabled else "Memory disabled"
+        self.status.memory_enabled = enabled
+
+    def sync_status(self, status: StatusModel) -> None:
+        self.status = status
+        self.memory_enabled = status.memory_enabled
+        self.status_message = status.message
+        self.status_history.append(status)
+
+    def sync_from_runtime(
+        self,
+        *,
+        state: AtlasState,
+        config: AtlasConfig,
+        pending_confirmation_count: int | None = None,
+        memory_enabled: bool | None = None,
+        memory_path: str | None = None,
+        realtime_connected: bool = False,
+        wake_word_listening: bool = False,
+        last_error: str | None = None,
+    ) -> StatusModel:
+        status = build_status_model(
+            state=state,
+            wake_word=config.wake_word,
+            realtime_connected=realtime_connected,
+            wake_word_listening=wake_word_listening,
+            pending_confirmation_count=(
+                len(self.pending_confirmations)
+                if pending_confirmation_count is None
+                else pending_confirmation_count
+            ),
+            audit_enabled=True,
+            memory_enabled=config.memory_enabled if memory_enabled is None else memory_enabled,
+            memory_path=memory_path or config.memory_path,
+            last_error=last_error,
+        )
+        self.sync_status(status)
+        return status
+
+    def show_settings(self, config: AtlasConfig) -> SettingsViewModel:
+        view = settings_view_from_config(config)
+        self.settings_ui.show_settings(view)
+        self.status_message = "Settings opened"
+        return view
+
+    def bind_lifecycle(
+        self,
+        lifecycle: AtlasLifecycle,
+        config: AtlasConfig,
+        *,
+        realtime_connected: Callable[[], bool] | None = None,
+        wake_word_listening: Callable[[], bool] | None = None,
+        memory_enabled: Callable[[], bool] | None = None,
+        last_error: Callable[[], str | None] | None = None,
+    ) -> Callable[[AtlasState], None]:
+        def sync(state: AtlasState) -> None:
+            self.sync_from_runtime(
+                state=state,
+                config=config,
+                realtime_connected=realtime_connected() if realtime_connected else False,
+                wake_word_listening=wake_word_listening() if wake_word_listening else False,
+                memory_enabled=memory_enabled() if memory_enabled else None,
+                last_error=last_error() if last_error else None,
+            )
+
+        lifecycle.add_state_listener(sync)
+        sync(lifecycle.state)
+        return sync
+
+    def trigger_quick_action(self, action_id: str) -> TrayQuickActionEvent:
+        action = self._find_quick_action(action_id)
+        if action is None:
+            event = TrayQuickActionEvent(
+                action_id=action_id,
+                accepted=False,
+                reason="unknown_action",
+            )
+        elif not action.enabled:
+            event = TrayQuickActionEvent(action_id=action_id, accepted=False, reason="disabled")
+        else:
+            event = TrayQuickActionEvent(action_id=action_id, accepted=True)
+
+        self.quick_action_events.append(event)
+        self.status_message = (
+            f"Quick action requested: {action_id}"
+            if event.accepted
+            else f"Quick action rejected: {action_id}"
+        )
+        return event
+
+    def available_quick_actions(self) -> list[QuickActionViewModel]:
+        return list(self.status.quick_actions)
+
+    def _find_quick_action(self, action_id: str) -> QuickActionViewModel | None:
+        normalized = action_id.strip()
+        for action in self.status.quick_actions:
+            if action.action_id == normalized:
+                return action
+        if normalized in {action.value for action in TrayQuickAction}:
+            return None
+        return None

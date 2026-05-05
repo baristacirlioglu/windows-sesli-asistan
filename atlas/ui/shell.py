@@ -9,7 +9,7 @@ from enum import StrEnum
 from typing import Any, Protocol
 
 from atlas.ui.confirmation import ConfirmationViewModel
-from atlas.ui.diagnostics import DiagnosticExportResult
+from atlas.ui.diagnostics import DiagnosticExportResult, DiagnosticSourceResult
 from atlas.ui.settings import SettingsSaveResult, SettingsViewModel, render_settings_shell_html
 from atlas.ui.status import StatusModel
 
@@ -290,7 +290,10 @@ class OptionalWindowsDesktopShellAdapter:
     def show_confirmation(self, confirmation: ConfirmationViewModel) -> None:
         self.pending_confirmations[confirmation.action_id] = confirmation
         webview = self._webview()
-        html = _render_confirmation_html(confirmation)
+        html = _render_confirmation_html(
+            confirmation,
+            pending_confirmations=tuple(self.pending_confirmations.values()),
+        )
         if self._confirmation_api is None:
             self._confirmation_api = _ConfirmationWindowApi(self)
         if self.confirmation_window_open and self._confirmation_window is not None:
@@ -314,9 +317,19 @@ class OptionalWindowsDesktopShellAdapter:
         self.pending_confirmations.pop(action_id, None)
         self.closed_confirmations.append((action_id, outcome))
         if self._confirmation_window is not None:
+            remaining = tuple(self.pending_confirmations.values())
+            if remaining:
+                next_confirmation = remaining[-1]
+                html = _render_confirmation_html(
+                    next_confirmation,
+                    pending_confirmations=remaining,
+                    result_message=f"Confirmation {outcome}: {action_id}",
+                )
+            else:
+                html = _render_confirmation_closed_html(action_id, outcome)
             self._load_window_html(
                 self._confirmation_window,
-                _render_confirmation_closed_html(action_id, outcome),
+                html,
             )
 
     def bind_quick_action_handler(self, handler: QuickActionHandler) -> None:
@@ -562,6 +575,7 @@ def create_desktop_shell_adapter(
 def _render_diagnostic_result_html(result: DiagnosticExportResult) -> str:
     status = "Exported" if result.success else "Failed"
     error = f"<p>Error: {_escape_html(result.error or 'unknown error')}</p>" if result.error else ""
+    source_summary = _render_diagnostic_source_summary(result)
     source_rows = _render_diagnostic_source_rows(result)
     return f"""<!doctype html>
 <html lang="en">
@@ -574,10 +588,28 @@ def _render_diagnostic_result_html(result: DiagnosticExportResult) -> str:
     main {{ padding: 20px; }}
     dl {{ display: grid; grid-template-columns: 160px 1fr; gap: 8px 12px; }}
     dt {{ font-weight: 600; }}
+    section {{ margin-top: 18px; }}
+    .summary-grid {{
+      display: grid;
+      grid-template-columns: repeat(4, minmax(120px, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }}
+    .summary-item {{
+      border: 1px solid #d8dde6;
+      border-radius: 6px;
+      padding: 8px 10px;
+      background: #f8fafc;
+    }}
+    .summary-item strong {{ display: block; font-size: 20px; }}
+    .summary-item span {{ color: #4b5563; }}
+    .source-groups {{ display: grid; grid-template-columns: 160px 1fr; gap: 6px 12px; }}
     table {{ width: 100%; border-collapse: collapse; margin-top: 16px; }}
     th, td {{ border-bottom: 1px solid #d8dde6; padding: 7px 6px; text-align: left; }}
     th {{ font-weight: 600; }}
     td.path {{ word-break: break-all; }}
+    .muted {{ color: #6b7280; }}
+    .status {{ font-weight: 600; }}
   </style>
 </head>
 <body>
@@ -595,10 +627,12 @@ def _render_diagnostic_result_html(result: DiagnosticExportResult) -> str:
       <dt>Included bytes</dt><dd>{result.included_bytes}</dd>
       <dt>Truncated</dt><dd>{str(result.truncated).lower()}</dd>
     </dl>
+    {source_summary}
     <table>
       <thead>
         <tr>
           <th>Source</th>
+          <th>Status</th>
           <th>Included</th>
           <th>Missing</th>
           <th>Truncated</th>
@@ -622,6 +656,8 @@ def _render_memory_action_result_html(action_id: str, result: dict[str, Any]) ->
     snapshot_section = _render_memory_snapshot(snapshot) if isinstance(snapshot, dict) else ""
     raw_payload = _escape_html(json.dumps(_json_safe(result), indent=2, sort_keys=True))
     pending = _escape_html(str(pending_id)) if pending_id else "none"
+    status_text = _memory_result_status(success=success, pending_id=pending_id)
+    banner = _render_memory_result_banner(status_text, pending_id)
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -634,6 +670,10 @@ def _render_memory_action_result_html(action_id: str, result: dict[str, Any]) ->
     dl {{ display: grid; grid-template-columns: 160px 1fr; gap: 8px 12px; }}
     dt {{ font-weight: 600; }}
     section {{ margin-top: 18px; }}
+    .banner {{ border: 1px solid #d8dde6; border-radius: 6px; padding: 10px 12px; }}
+    .banner.pending {{ background: #fff7ed; border-color: #fed7aa; }}
+    .banner.success {{ background: #ecfdf5; border-color: #bbf7d0; }}
+    .banner.failed {{ background: #fff1f2; border-color: #fecdd3; }}
     pre {{ white-space: pre-wrap; overflow-wrap: anywhere; background: #f8fafc; padding: 12px; }}
     ul {{ margin: 8px 0 0; padding-left: 18px; }}
   </style>
@@ -641,9 +681,10 @@ def _render_memory_action_result_html(action_id: str, result: dict[str, Any]) ->
 <body>
   <main>
     <h1>Memory Privacy Result</h1>
+    {banner}
     <dl>
       <dt>Action</dt><dd>{_escape_html(action_id)}</dd>
-      <dt>Status</dt><dd>{"success" if success else "pending or failed"}</dd>
+      <dt>Status</dt><dd>{_escape_html(status_text)}</dd>
       <dt>Message</dt><dd>{_escape_html(str(result.get("message") or ""))}</dd>
       <dt>Pending confirmation</dt><dd>{pending}</dd>
       <dt>Error</dt><dd>{_escape_html(str(result.get("error") or "none"))}</dd>
@@ -699,11 +740,43 @@ def _render_memory_items(title: str, items: list[Any]) -> str:
     return f"<section><h3>{_escape_html(title)}</h3><ul>{rendered_items}{extra_line}</ul></section>"
 
 
-def _render_confirmation_html(confirmation: ConfirmationViewModel) -> str:
+def _memory_result_status(*, success: bool, pending_id: object | None) -> str:
+    if pending_id:
+        return "confirmation pending"
+    if success:
+        return "success"
+    return "failed"
+
+
+def _render_memory_result_banner(status_text: str, pending_id: object | None) -> str:
+    if pending_id:
+        return (
+            '<p class="banner pending">Confirmation pending before this memory action '
+            f"can change the store: {_escape_html(str(pending_id))}</p>"
+        )
+    if status_text == "success":
+        return '<p class="banner success">Memory privacy action completed.</p>'
+    return '<p class="banner failed">Memory privacy action did not complete.</p>'
+
+
+def _render_confirmation_html(
+    confirmation: ConfirmationViewModel,
+    *,
+    pending_confirmations: tuple[ConfirmationViewModel, ...] = (),
+    result_message: str | None = None,
+) -> str:
     args_preview = _escape_html(
         json.dumps(_json_safe(confirmation.arguments_preview), indent=2, sort_keys=True)
     )
     action_id = _escape_html(confirmation.action_id)
+    action_id_json = json.dumps(confirmation.action_id)
+    pending_items = _render_pending_confirmation_items(
+        pending_confirmations or (confirmation,),
+        active_action_id=confirmation.action_id,
+    )
+    result_banner = (
+        f'<p class="result-banner">{_escape_html(result_message)}</p>' if result_message else ""
+    )
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -715,6 +788,17 @@ def _render_confirmation_html(confirmation: ConfirmationViewModel) -> str:
     main {{ padding: 20px; }}
     dl {{ display: grid; grid-template-columns: 150px 1fr; gap: 8px 12px; }}
     dt {{ font-weight: 600; }}
+    .result-banner {{
+      border: 1px solid #bbf7d0;
+      background: #ecfdf5;
+      border-radius: 6px;
+      padding: 10px 12px;
+    }}
+    .pending-list {{ margin: 16px 0; }}
+    .pending-actions {{ margin: 8px 0 0; padding-left: 20px; }}
+    .pending-actions li {{ margin: 6px 0; }}
+    .pending-actions li.active {{ font-weight: 600; }}
+    .pending-meta {{ color: #6b7280; font-size: 13px; }}
     pre {{ white-space: pre-wrap; overflow-wrap: anywhere; background: #f8fafc; padding: 12px; }}
     .actions {{ display: flex; gap: 8px; margin-top: 16px; }}
     button {{
@@ -728,11 +812,18 @@ def _render_confirmation_html(confirmation: ConfirmationViewModel) -> str:
 </head>
 <body>
   <main>
+    {result_banner}
     <h1>{_escape_html(confirmation.title)}</h1>
+    <section class="pending-list" aria-label="Pending confirmations">
+      <h2>Pending actions</h2>
+      {pending_items}
+    </section>
     <dl>
+      <dt>Action ID</dt><dd>{action_id}</dd>
       <dt>Tool</dt><dd>{_escape_html(confirmation.tool_name)}</dd>
       <dt>Risk</dt><dd>{_escape_html(confirmation.risk_level)}</dd>
       <dt>Description</dt><dd>{_escape_html(confirmation.description)}</dd>
+      <dt>Requested</dt><dd>{_escape_html(confirmation.requested_at_utc)}</dd>
       <dt>Expires</dt><dd>{_escape_html(confirmation.expires_at_utc or "none")}</dd>
     </dl>
     <section>
@@ -753,13 +844,30 @@ def _render_confirmation_html(confirmation: ConfirmationViewModel) -> str:
       return await window.pywebview.api[method](actionId);
     }}
     const result = document.getElementById("result");
+    const approve = document.getElementById("approve");
+    const cancel = document.getElementById("cancel");
+    function setDecisionState(disabled) {{
+      approve.disabled = disabled;
+      cancel.disabled = disabled;
+    }}
+    function responseMessage(response, fallback) {{
+      if (response && response.message) return response.message;
+      if (response && response.error) return response.error;
+      return fallback;
+    }}
     document.getElementById("approve").addEventListener("click", async () => {{
-      const response = await callAtlasApi("approve_confirmation", "{action_id}");
-      result.value = response && response.success ? "Approved" : "Not approved";
+      setDecisionState(true);
+      const response = await callAtlasApi("approve_confirmation", {action_id_json});
+      result.value = response && response.success
+        ? responseMessage(response, "Approved")
+        : responseMessage(response, "Not approved");
     }});
     document.getElementById("cancel").addEventListener("click", async () => {{
-      const response = await callAtlasApi("cancel_confirmation", "{action_id}");
-      result.value = response && response.success ? "Cancelled" : "Not cancelled";
+      setDecisionState(true);
+      const response = await callAtlasApi("cancel_confirmation", {action_id_json});
+      result.value = response && response.success
+        ? responseMessage(response, "Cancelled")
+        : responseMessage(response, "Not cancelled");
     }});
   </script>
 </body>
@@ -783,20 +891,46 @@ def _render_confirmation_closed_html(action_id: str, outcome: str) -> str:
   <main>
     <h1>Confirmation {_escape_html(outcome)}</h1>
     <p>{_escape_html(action_id)}</p>
+    <p>No pending confirmations remain.</p>
   </main>
 </body>
 </html>
 """
 
 
+def _render_pending_confirmation_items(
+    confirmations: tuple[ConfirmationViewModel, ...],
+    *,
+    active_action_id: str,
+) -> str:
+    if not confirmations:
+        return "<p>No pending confirmations.</p>"
+    items: list[str] = []
+    for confirmation in confirmations:
+        active_class = ' class="active"' if confirmation.action_id == active_action_id else ""
+        items.append(
+            f"<li{active_class}>"
+            f"{_escape_html(confirmation.tool_name)} "
+            f'<span class="pending-meta">'
+            f"{_escape_html(confirmation.action_id)} | "
+            f"risk {_escape_html(confirmation.risk_level)} | "
+            f"expires {_escape_html(confirmation.expires_at_utc or 'none')}"
+            "</span></li>"
+        )
+    return f'<p>{len(confirmations)} pending</p><ol class="pending-actions">{"".join(items)}</ol>'
+
+
 def _render_diagnostic_source_rows(result: DiagnosticExportResult) -> str:
     if not result.source_results:
-        return '<tr><td colspan="6">none</td></tr>'
+        return '<tr><td colspan="7">none</td></tr>'
     rows: list[str] = []
     for source in result.source_results:
+        status = _diagnostic_source_status(source)
         rows.append(
             "<tr>"
-            f"<td>{_escape_html(source.source_id)}</td>"
+            f"<td>{_escape_html(source.source_id)}"
+            f'<br><span class="muted">{_escape_html(source.label)}</span></td>'
+            f'<td class="status">{_escape_html(status)}</td>'
             f"<td>{str(source.included).lower()}</td>"
             f"<td>{str(source.missing).lower()}</td>"
             f"<td>{str(source.truncated).lower()}</td>"
@@ -805,6 +939,54 @@ def _render_diagnostic_source_rows(result: DiagnosticExportResult) -> str:
             "</tr>"
         )
     return "\n".join(rows)
+
+
+def _render_diagnostic_source_summary(result: DiagnosticExportResult) -> str:
+    included = len(result.included_source_ids)
+    missing = len(result.missing_source_ids)
+    truncated = len(result.truncated_source_ids)
+    available = max(0, result.source_count - missing)
+    summary_items = "\n".join(
+        (
+            _render_summary_item(result.source_count, "configured"),
+            _render_summary_item(included, "included"),
+            _render_summary_item(missing, "missing"),
+            _render_summary_item(truncated, "truncated"),
+        )
+    )
+    return f"""<section aria-label="Diagnostic source summary">
+      <h2>Source summary</h2>
+      <div class="summary-grid">
+        {summary_items}
+      </div>
+      <dl class="source-groups">
+        <dt>Available sources</dt><dd>{available}</dd>
+        <dt>Included sources</dt><dd>{_escape_html(_join_ids(result.included_source_ids))}</dd>
+        <dt>Missing sources</dt><dd>{_escape_html(_join_ids(result.missing_source_ids))}</dd>
+        <dt>Truncated sources</dt><dd>{_escape_html(_join_ids(result.truncated_source_ids))}</dd>
+      </dl>
+    </section>"""
+
+
+def _render_summary_item(count: int, label: str) -> str:
+    return (
+        f'<div class="summary-item"><strong>{count}</strong>'
+        f"<span>{_escape_html(label)}</span></div>"
+    )
+
+
+def _diagnostic_source_status(source: DiagnosticSourceResult) -> str:
+    if not source.enabled:
+        return "disabled"
+    if source.missing:
+        return "missing"
+    if source.included and source.truncated:
+        return "included, truncated"
+    if source.included:
+        return "included"
+    if source.truncated:
+        return "skipped by limit"
+    return "not included"
 
 
 def _settings_save_payload(result: object) -> dict[str, Any]:

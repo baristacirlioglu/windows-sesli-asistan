@@ -292,6 +292,18 @@ eklendi.
 - Diagnostic export result modeli truncated source id'leri ve source-level
   included/missing/truncated/byte detaylariyla genisledi; result HTML'i export
   path, package location ve source detaylarini tablo olarak gosterir.
+- Pywebview confirmation penceresi artik birden fazla pending HIGH risk action'i
+  pending action listesiyle gosterir; approve/cancel sonrasi kalan pending varsa
+  pencere onu one alir, yoksa closed state'i netlestirir.
+- Memory privacy result/detail penceresi confirmation pending, success ve failed
+  durumlarini daha acik status/banner metniyle gosterir; pending result store'u
+  degistirmeden confirmation id'yi korur.
+- Diagnostic result penceresi source summary, included/missing/truncated grup
+  bilgisi ve okunur source status metinleriyle genisledi; export path, package
+  location, source table ve bounded/masked bundle davranisi korundu.
+- Optional real shell start/status/settings/memory/diagnostics/confirmation
+  smoke sozlesmesi fake pystray/webview testleriyle tek deterministik akista
+  dogrulandi.
 - Audio config degerleri `.env.example` ve `AtlasConfig` icine eklendi:
   sample rate, channel count, sample width, frame duration, buffer frames,
   input/output device ve fake mode.
@@ -327,8 +339,8 @@ eklendi.
 - Tool'larin tehlikeli bolumleri guvenlik nedeniyle disabled durumda:
   WhatsApp send, PowerShell execution ve screen control gercek calismaz.
 - Memory store uygulama akisina, settings/memory privacy callback sinirina ve
-  pywebview result/detail gorunumune baglandi; daha ileri UI polish Phase 8
-  icinde devam edebilir.
+  pywebview result/detail gorunumune baglandi; result/detail, confirmation ve
+  diagnostics gorunumlerinde Phase 8 polish devam ediyor.
 - Paketleme, Windows startup ve installer akislarina henuz gecilmedi.
 
 ## Dogrulama Komutlari
@@ -457,16 +469,17 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-05 tarihinde Phase 8 Windows shell UX hardening devaminda:
+2026-05-05 tarihinde Phase 8 shell UI polish ve fake real-shell smoke
+sozlesmesi devaminda:
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili oldu.
 - `python -m pytest atlas/tests/test_phase8_tray_settings.py` basarili oldu;
-  17 test gecti.
-- `python -m pytest` basarili oldu; 105 test gecti.
+  19 test gecti.
+- `python -m pytest` basarili oldu; 107 test gecti.
 
 ## Kesin Sonraki Asama
 
-Phase 8 devam: real shell UI ergonomisini polish etme; confirmation result
-akisini daha kullanisli hale getirme, diagnostic source discovery gorunumunu
-genisletme ve Phase 9 Windows paketleme/startup hazirligina yaklasma.
+Phase 8 devam: settings, memory ve diagnostics real shell ergonomisini fake
+pystray/webview test sinirinda polish etmeye devam etme ve Phase 9 Windows
+paketleme/startup hazirligina yaklasma.

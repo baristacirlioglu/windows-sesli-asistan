@@ -18,8 +18,9 @@ eklendi. Phase 8 ile gercek Windows tray dependency'si eklemeden headless tray
 status/quick action modeli, persisted settings UI sozlesmesi, desktop shell
 adapter karari, audio device catalog siniri ve bounded diagnostic export plan
 siniri baslatildi; devaminda opsiyonel `pystray` + `pywebview` adapterinin ilk
-real shell davranislari, memory result/detail penceresi, confirmation penceresi
-ve source-level diagnostic result UX'i eklendi. Gercek Realtime baglanti sadece
+real shell davranislari, memory result/detail penceresi, confirmation pending
+listesi/result polish'i ve source-level diagnostic result UX'i eklendi. Gercek
+Realtime baglanti sadece
 `--connect-realtime` ve `OPENAI_API_KEY` ile denenir. Real desktop shell
 varsayilan degildir; `ATLAS_DESKTOP_SHELL_BACKEND=pystray_pywebview` veya
 `--shell-backend pystray_pywebview` ile opsiyonel olarak acilir.
@@ -99,8 +100,9 @@ kalir; preference yazma ve memory enable MEDIUM risk olarak loglanir; memory
 delete/clear/disable HIGH risk olup confirmation lifecycle'ina girer. Tool
 result ve audit payload'lari Phase 6 masking katmanindan gecmeye devam eder.
 Real shell modunda pywebview confirmation penceresi pending HIGH risk
-action'lari gosterir; approve/cancel callback'i yine confirmation manager ve
-ToolBridge sinirindan gecer.
+action'lari liste halinde gosterir; approve/cancel callback'i yine confirmation
+manager ve ToolBridge sinirindan gecer, kapandiktan sonra result/closed state
+daha acik gosterilir.
 
 ## Kurulum
 
@@ -695,19 +697,22 @@ kurar:
   delete_all ve benzeri HIGH risk action'lar confirmation pending olmadan store
   mutasyonu yapmaz.
 - Pywebview confirmation penceresi memory HIGH risk pendingleri ve shutdown
-  quick action pendinglerini gosterir; shutdown onay gelmeden lifecycle
+  quick action pendinglerini okunur pending action listesiyle gosterir;
+  approve/cancel sonrasi kalan pending varsa pencere onu one alir, yoksa
+  closed state'i netlestirir. Shutdown onay gelmeden lifecycle
   `shutting_down` durumuna gecmez.
 - Diagnostic result penceresi export path, package location, source count,
-  included/missing/truncated source id'leri ve source-level byte/truncation
-  detaylarini gosterir; bounded/masked export davranisi korunur.
+  included/missing/truncated source id'leri, source summary ve source-level
+  byte/truncation detaylarini gosterir; bounded/masked export davranisi
+  korunur.
 
 Fake-first/test stratejisi:
 
 - `test_phase8_tray_settings.py`, settings persistence, lifecycle-tray sync,
   desktop shell boundary, fake pystray/pywebview adapter davranisi, audio device
   catalog, quick action eventleri, memory result/detail, confirmation boundary
-  ve bounded masked diagnostic export akisini temp dosya ve fake clock ile
-  dogrular.
+  ve pending listesi, fake real-shell smoke sozlesmesi ve bounded masked
+  diagnostic export akisini temp dosya ve fake clock ile dogrular.
 - Gercek API, gercek audio device, gercek Windows tray/window dependency'si ve
   desktop automation yoktur.
 
@@ -726,8 +731,6 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Phase 8 tray UI ve ayarlar devam: confirmation ve diagnostic result
-   pencerelerini daha ergonomik hale getirme.
-2. Fake pystray/pywebview test sinirini koruyarak real shell smoke sozlesmesini
-   toparlama.
-3. Phase 9 Windows paketleme ve startup hazirligi.
+1. Phase 8 tray UI ve ayarlar devam: settings/memory/diagnostics real shell
+   ergonomisini daha da toparlama.
+2. Phase 9 Windows paketleme ve startup hazirligi.

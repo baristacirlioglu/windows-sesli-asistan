@@ -16,6 +16,7 @@ from atlas.audio.devices import (
 from atlas.memory.service import AtlasMemory
 from atlas.memory.sqlite_store import SQLiteStore
 from atlas.safety.confirmation import ConfirmationManager
+from atlas.safety.risk import RiskLevel
 from atlas.tools.memory import MemoryTool
 from atlas.tools.registry import ToolRegistry
 from atlas.ui.diagnostics import (
@@ -143,6 +144,22 @@ class FakeWebviewModule:
     def start(self, *, debug=False) -> None:
         self.starts += 1
         self.debug = debug
+
+
+def confirmation_result(
+    manager: ConfirmationManager,
+    decision: str,
+    action_id: str,
+) -> dict[str, object]:
+    confirmation_decision = (
+        manager.approve(action_id) if decision == "approve" else manager.cancel(action_id)
+    )
+    status = confirmation_decision.status.value
+    return {
+        "success": status in {"approved", "cancelled"},
+        "message": f"Confirmation {status}.",
+        "data": {"confirmation_status": status},
+    }
 
 
 def test_persisted_settings_override_dotenv_but_not_process_env(tmp_path, monkeypatch) -> None:
@@ -532,6 +549,10 @@ def test_optional_windows_adapter_limits_settings_and_diagnostic_windows(tmp_pat
     assert len(webview.windows) == 2
     assert webview.windows[1].title == "Atlas Diagnostics"
     assert len(webview.windows[1].loaded_html) == 1
+    assert "Source summary" in diagnostic_detail_html
+    assert "Included sources" in diagnostic_detail_html
+    assert "Missing sources" in diagnostic_detail_html
+    assert "included, truncated" in diagnostic_detail_html
     assert "audit_log" in diagnostic_detail_html
     assert "missing_log" in diagnostic_detail_html
     assert "Truncated sources" in diagnostic_detail_html
@@ -673,6 +694,170 @@ def test_shutdown_quick_action_requires_confirmation_before_lifecycle_change() -
     assert lifecycle.state is AtlasState.SHUTTING_DOWN
     assert tray.status.indicator is TrayIndicator.SHUTTING_DOWN
     assert event.pending_confirmation_id not in tray.pending_confirmations
+
+
+def test_confirmation_window_lists_pending_actions_and_closes_clearly() -> None:
+    pystray = FakePystrayModule()
+    webview = FakeWebviewModule()
+    adapter = OptionalWindowsDesktopShellAdapter(
+        pystray_module=pystray,
+        webview_module=webview,
+        icon_image_factory=lambda _status: object(),
+        start_webview_threaded=False,
+    )
+    tray = TrayApp(shell_adapter=adapter)
+    manager = ConfirmationManager(
+        ui=tray,
+        clock=lambda: datetime(2026, 5, 5, 9, 3, tzinfo=UTC),
+    )
+    tray.bind_confirmation_action_handler(
+        lambda decision, action_id: confirmation_result(manager, decision, action_id)
+    )
+
+    adapter.start()
+    first = manager.create_pending_action(
+        "memory.manage",
+        {"action": "disable"},
+        RiskLevel.HIGH,
+        "Disable memory.",
+        timeout_seconds=60,
+    )
+    second = manager.create_pending_action(
+        "tray.quick_action.shutdown",
+        {"action": "shutdown"},
+        RiskLevel.HIGH,
+        "Shutdown Atlas.",
+        timeout_seconds=60,
+    )
+    confirmation_window = next(
+        window for window in webview.windows if window.title == "Atlas Confirmation"
+    )
+
+    assert "Pending actions" in confirmation_window.html
+    assert "2 pending" in confirmation_window.html
+    assert first.action_id in confirmation_window.html
+    assert second.action_id in confirmation_window.html
+
+    cancel = confirmation_window.js_api.cancel_confirmation(first.action_id)
+
+    assert cancel["success"] is True
+    assert "Confirmation cancelled" in confirmation_window.html
+    assert "1 pending" in confirmation_window.html
+    assert second.action_id in confirmation_window.html
+    assert first.action_id not in tray.pending_confirmations
+
+    approve = confirmation_window.js_api.approve_confirmation(second.action_id)
+
+    assert approve["success"] is True
+    assert "Confirmation approved" in confirmation_window.html
+    assert "No pending confirmations remain." in confirmation_window.html
+    assert not tray.pending_confirmations
+
+
+def test_optional_windows_adapter_fake_shell_smoke_contract_covers_core_flows(
+    tmp_path,
+) -> None:
+    pystray = FakePystrayModule()
+    webview = FakeWebviewModule()
+    adapter = OptionalWindowsDesktopShellAdapter(
+        pystray_module=pystray,
+        webview_module=webview,
+        icon_image_factory=lambda _status: object(),
+        start_webview_threaded=False,
+    )
+    config = make_config(str(tmp_path / "atlas_settings.json"))
+    settings_ui = HeadlessSettingsUI()
+    controller = SettingsController(config, ui=settings_ui)
+    tray = TrayApp(
+        shell_adapter=adapter,
+        settings_ui=settings_ui,
+        settings_controller=controller,
+    )
+    manager = ConfirmationManager(
+        ui=tray,
+        clock=lambda: datetime(2026, 5, 5, 9, 4, tzinfo=UTC),
+    )
+    tray.bind_confirmation_action_handler(
+        lambda decision, action_id: confirmation_result(manager, decision, action_id)
+    )
+    tray.bind_memory_action_handler(
+        lambda action_id, _payload: {
+            "success": True,
+            "message": f"Memory action applied: {action_id}",
+            "data": {
+                "snapshot": {
+                    "status": {"effective_enabled": True},
+                    "preferences": [],
+                    "command_history": [],
+                    "conversation_summaries": [],
+                }
+            },
+        }
+    )
+
+    adapter.start()
+    tray.sync_from_runtime(
+        state=AtlasState.LISTENING,
+        config=config,
+        wake_word_listening=True,
+    )
+    tray.show_settings(config)
+    settings_window = next(window for window in webview.windows if window.title == "Atlas Settings")
+    save = settings_window.js_api.save_settings({"model": "gpt-realtime-1.5"})
+    memory = settings_window.js_api.memory_action("view", {"limit": 1})
+    tray.show_diagnostic_export_result(
+        DiagnosticExportResult(
+            success=True,
+            export_path=str(tmp_path / "bundle.json"),
+            package_location=str(tmp_path),
+            log_count=0,
+            included_bytes=0,
+            truncated=False,
+            source_count=1,
+            included_source_ids=("runtime_log",),
+            source_results=(
+                DiagnosticSourceResult(
+                    source_id="runtime_log",
+                    label="Runtime log",
+                    path=str(tmp_path / "atlas.log"),
+                    enabled=True,
+                    exists=True,
+                    included=True,
+                    missing=False,
+                    truncated=False,
+                    included_bytes=0,
+                    original_bytes=0,
+                ),
+            ),
+        )
+    )
+    pending = manager.create_pending_action(
+        "tray.quick_action.shutdown",
+        {"action": "shutdown"},
+        RiskLevel.HIGH,
+        "Shutdown Atlas.",
+        timeout_seconds=60,
+    )
+    confirmation_window = next(
+        window for window in webview.windows if window.title == "Atlas Confirmation"
+    )
+    confirmation_html = confirmation_window.html
+    approval = confirmation_window.js_api.approve_confirmation(pending.action_id)
+
+    assert adapter.running is True
+    assert webview.starts == 1
+    assert pystray.icons[0].title == "Atlas - Listening for 'hey atlas'"
+    assert save["success"] is True
+    assert memory["success"] is True
+    assert adapter.memory_action_results[-1][1]["success"] is True
+    assert any(window.title == "Atlas Memory Privacy" for window in webview.windows)
+    assert any(window.title == "Atlas Diagnostics" for window in webview.windows)
+    assert "Source summary" in next(
+        window.html for window in webview.windows if window.title == "Atlas Diagnostics"
+    )
+    assert "Pending actions" in confirmation_html
+    assert approval["success"] is True
+    assert adapter.closed_confirmations[-1] == (pending.action_id, "approved")
 
 
 def test_diagnostic_export_is_bounded_and_masks_sensitive_log_content(tmp_path) -> None:

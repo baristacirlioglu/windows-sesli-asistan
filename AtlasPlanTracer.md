@@ -236,16 +236,29 @@ hala mock/dev guvenli moddur.
 - Diagnostic export result modeli truncated source id'leri ve source-level
   included/missing/truncated/byte detaylariyla genisledi; pywebview result
   HTML'i export path, package location ve source detaylarini gosterir.
+- Pywebview confirmation penceresi birden fazla pending HIGH risk action'i
+  pending action listesiyle gosterir; approve/cancel sonrasi kalan pending
+  varsa pencere onu one alir, yoksa closed state'i netlestirir.
+- Memory privacy result/detail penceresi confirmation pending, success ve failed
+  durumlarini daha okunur banner/status metniyle gosterir; pending result
+  confirmation id'yi korur ve store mutasyonu yapmaz.
+- Diagnostic result HTML'i source summary, included/missing/truncated kaynak
+  gruplari ve okunur source status metinleriyle genisledi; export path, package
+  location ve source table bilgileri korunur.
+- Optional Windows adapter start/status/settings/memory/diagnostics/confirmation
+  akislari fake pystray/webview module'leriyle tek smoke test sozlesmesinde
+  dogrulandi.
 
 ## Aktif Durum
 
-Phase 8 shell UX hardening devam dilimi tamamlandi.
+Phase 8 shell UI polish ve fake real-shell smoke sozlesmesi devam dilimi
+tamamlandi.
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili.
 - `python -m pytest atlas/tests/test_phase8_tray_settings.py` basarili;
-  17 test gecti.
-- `python -m pytest` basarili; 105 test gecti.
+  19 test gecti.
+- `python -m pytest` basarili; 107 test gecti.
 
 Degisen ana dosyalar:
 
@@ -299,14 +312,11 @@ Phase 8 devam: tray UI ve ayarlar.
 
 Siradaki net adimlar:
 
-1. Confirmation result penceresi ve pending action listesi icin real shell UI
-   polish yap.
-2. Diagnostic source discovery gorunumunu filtre/ozet detaylariyla genisletmeye
-   devam et.
-3. Real shell ergonomisini fake pystray/webview test siniriyle gelistir.
-4. Phase 9 Windows paketleme/startup hazirligina gecmeden once shell smoke
-   sozlesmesini toparla.
-5. UI/test akisini gercek API, cihaz veya desktop automation gerektirmeden
+1. Settings, memory ve diagnostics pencerelerinde kalan real shell ergonomisini
+   fake pystray/webview test siniriyle polish etmeye devam et.
+2. Phase 9 Windows paketleme/startup hazirligina gecmeden once shell smoke
+   sozlesmesini test-safe sinirda koru.
+3. UI/test akisini gercek API, cihaz veya desktop automation gerektirmeden
    deterministic fake modda tutmaya devam et.
 
 ## Karar Kaydi
@@ -392,9 +402,9 @@ Siradaki net adimlar:
   icin `pywebview`; ikisi de default dependency degil, `desktop` optional
   dependency grubundadir ve `atlas/ui/shell.py` opsiyonel adapter siniridir.
 - Optional shell adapter davranisi: pystray icon/menu status sync ve quick
-  action callback iletimi; pywebview settings/diagnostics result icin tek-window
-  siniri; notification/result display masked diagnostic bundle sonucunu
-  gostermekle sinirli.
+  action callback iletimi; pywebview settings/memory/diagnostics/confirmation
+  windows icin tek-window sinirlari; notification/result display masked
+  diagnostic bundle sonucunu gostermekle sinirli.
 - Shell backend secimi: default `headless`; real backend
   `pystray_pywebview`, `ATLAS_DESKTOP_SHELL_BACKEND` veya `--shell-backend`
   ile acilir.
@@ -426,14 +436,15 @@ Siradaki net adimlar:
   confirmation olmadan store mutasyonu yapmaz.
 - Memory privacy detail stratejisi: view result'lari pywebview result/detail
   penceresinde snapshot preview'lariyla gosterilir; HIGH risk action result'i
-  pending confirmation id ve masked payload olarak gorunur.
-- Confirmation shell stratejisi: pywebview confirmation window approve/cancel
-  callback'lerini runtime handler'a iletir; memory tool pendingleri ToolBridge,
-  shutdown quick action pendingleri tray quick action confirmation handler
-  sinirindan gecer.
-- Diagnostic result stratejisi: export path, package location, included/missing/
-  truncated source id'leri ve source-level byte/truncation bilgisi UI'da
-  gosterilir; bundle bounded/masked kalir.
+  pending confirmation id, status/banner ve masked payload olarak gorunur.
+- Confirmation shell stratejisi: pywebview confirmation window pending action
+  listesini gosterir ve approve/cancel callback'lerini runtime handler'a iletir;
+  memory tool pendingleri ToolBridge, shutdown quick action pendingleri tray
+  quick action confirmation handler sinirindan gecer; close sonrasi kalan
+  pending veya closed state net gosterilir.
+- Diagnostic result stratejisi: export path, package location, source summary,
+  included/missing/truncated source id'leri ve source-level byte/truncation
+  bilgisi UI'da gosterilir; bundle bounded/masked kalir.
 
 ## Yeni Sohbet Baslangic Checklist'i
 
@@ -446,5 +457,5 @@ Siradaki net adimlar:
 
 ## Acik Sorular
 
-- Su anda acik urun karari yok; Phase 8 icinde confirmation ve diagnostics UI
+- Su anda acik urun karari yok; Phase 8 icinde kalan real shell ergonomi
   polish seviyesi sonraki dilimde netlestirilebilir.

@@ -17,7 +17,8 @@ conversation summary, memory privacy kontrolleri, headless tray status/quick
 action modeli, persisted settings UI sozlesmesi, desktop shell adapter karari,
 audio device catalog siniri, bounded diagnostic export planning siniri ve
 opsiyonel `pystray` + `pywebview` Windows shell adapterinin ilk real davranis
-katmanina sahip; default davranis hala mock/dev guvenli moddur.
+katmanina ve app bootstrap/config/CLI secim sinirina sahip; default davranis
+hala mock/dev guvenli moddur.
 
 ## Son Yapilanlar
 
@@ -205,16 +206,32 @@ katmanina sahip; default davranis hala mock/dev guvenli moddur.
 - Phase 8 testleri fake pystray/webview module'leriyle real adapter davranisini
   dogrular; gercek desktop automation, cihaz, network veya OpenAI API cagrisi
   gerekmez.
+- App bootstrap/config/CLI siniri real shell backend secimini destekler:
+  `ATLAS_DESKTOP_SHELL_BACKEND=headless|pystray_pywebview`,
+  `ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS=true|false`,
+  `--shell-backend` ve `--no-shell-fallback` eklendi.
+- Default shell backend headless kalir. Opsiyonel real backend secilip
+  dependency eksikse fallback acikken headless adaptere kontrollu donulur;
+  fallback kapaliysa uygulama acik hata ile 1 doner.
+- `TrayApp` artik `SettingsController` ve `HeadlessMemoryUI` ile bootstrap
+  edilir; `MemoryTool` ayni UI sozlesmesiyle registry'ye kaydedilir.
+- Pywebview settings window `save_settings` callback'i
+  `SettingsController.save(...)` uzerinden persisted settings JSON'a baglandi.
+- Memory privacy UI callback'i `memory.manage` tool'u ve ToolBridge uzerinden
+  calisir; delete/disable HIGH risk action'lari confirmation pending olmadan
+  SQLite store'u degistirmez.
+- Diagnostic export result modeli source count, included source id ve missing
+  source id bilgileriyle genisledi; diagnostics result HTML'i bunlari gosterir.
 
 ## Aktif Durum
 
-Phase 8 Windows shell adapter ilk implementasyonu tamamlandi.
+Phase 8 shell bootstrap/config secimi ve pywebview callback siniri tamamlandi.
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili.
 - `python -m pytest atlas/tests/test_phase8_tray_settings.py` basarili;
-  12 test gecti.
-- `python -m pytest` basarili; 100 test gecti.
+  16 test gecti.
+- `python -m pytest` basarili; 104 test gecti.
 
 Degisen ana dosyalar:
 
@@ -228,9 +245,9 @@ Degisen ana dosyalar:
 - `atlas/ui/settings.py`
 - `atlas/ui/diagnostics.py`
 - `atlas/ui/tray.py`
+- `.env.example`
 - `pyproject.toml`
 - `atlas/tests/test_phase8_tray_settings.py`
-- `.env.example`
 - `.gitignore`
 - `README.md`
 - `CurrentState.md`
@@ -268,13 +285,13 @@ Phase 8 devam: tray UI ve ayarlar.
 
 Siradaki net adimlar:
 
-1. Optional real shell adapterini uygulama bootstrap/config secimine bagla.
-2. Pywebview settings save callback'lerini persisted settings controller'a
-   guvenli sekilde bagla.
-3. Memory privacy gorunumunden view/delete/disable aksiyonlarini HIGH risk
-   confirmation davranisini gevsetmeden UI callback sinirina tasi.
-4. Diagnostic export UX'ini gercek runtime log source discovery ve daha net
-   result/konum gosterimiyle genislet.
+1. Memory privacy gorunumunu snapshot/result detail penceresiyle daha
+   kullanilabilir hale getir.
+2. Shutdown gibi destructive quick action'lari explicit confirmation UI sinirina
+   tasi; confirmation olmadan gercek shutdown quick action'i calistirma.
+3. Diagnostic export UX'ini runtime log source discovery ve daha net
+   result/konum gosterimiyle genisletmeye devam et.
+4. Real shell ergonomisini fake pystray/webview test siniriyle gelistir.
 5. UI/test akisini gercek API, cihaz veya desktop automation gerektirmeden
    deterministic fake modda tutmaya devam et.
 
@@ -364,6 +381,12 @@ Siradaki net adimlar:
   action callback iletimi; pywebview settings/diagnostics result icin tek-window
   siniri; notification/result display masked diagnostic bundle sonucunu
   gostermekle sinirli.
+- Shell backend secimi: default `headless`; real backend
+  `pystray_pywebview`, `ATLAS_DESKTOP_SHELL_BACKEND` veya `--shell-backend`
+  ile acilir.
+- Shell fallback: `ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS=true` defaulttur;
+  dependency eksiginde headless adaptere donulur. `--no-shell-fallback` veya
+  config false ise acik hata ile cikilir.
 - Lifecycle UI sync stratejisi: `AtlasLifecycle.add_state_listener(...)` ve
   `TrayApp.bind_lifecycle(...)` state degisimlerini UI modeline deterministik
   yansitir; error gorunumu orchestrator `last_error` bilgisinden turetilir.
@@ -381,6 +404,12 @@ Siradaki net adimlar:
 - Diagnostics quick action stratejisi: runtime `StatusModel`,
   `SettingsViewModel` ve log source planindan bundle uretimi; OPENAI_API_KEY
   settings JSON'dan veya export payload'undan okunmaz.
+- Pywebview settings callback stratejisi: save callback yalnizca
+  `SettingsController.save(...)` validation/persistence sinirindan gecer;
+  unsupported field ve secret alanlari settings store'a yazilmaz.
+- Memory privacy callback stratejisi: UI action'lari `memory.manage` tool'una
+  ToolBridge uzerinden gider; HIGH risk delete/disable action'lari pending
+  confirmation olmadan store mutasyonu yapmaz.
 
 ## Yeni Sohbet Baslangic Checklist'i
 
@@ -393,5 +422,5 @@ Siradaki net adimlar:
 
 ## Acik Sorular
 
-- Real shell backend secimi CLI flag, env/config degeri veya ileride installer
-  profili uzerinden mi acilmali?
+- Memory privacy result/detail gorunumu settings window icinde mi kalmali,
+  yoksa ayri pywebview window olarak mi acilmali?

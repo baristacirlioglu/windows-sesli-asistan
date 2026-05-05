@@ -19,7 +19,9 @@ status/quick action modeli, persisted settings UI sozlesmesi, desktop shell
 adapter karari, audio device catalog siniri ve bounded diagnostic export plan
 siniri baslatildi; devaminda opsiyonel `pystray` + `pywebview` adapterinin ilk
 real shell davranislari eklendi. Gercek Realtime baglanti sadece
-`--connect-realtime` ve `OPENAI_API_KEY` ile denenir.
+`--connect-realtime` ve `OPENAI_API_KEY` ile denenir. Real desktop shell
+varsayilan degildir; `ATLAS_DESKTOP_SHELL_BACKEND=pystray_pywebview` veya
+`--shell-backend pystray_pywebview` ile opsiyonel olarak acilir.
 
 ## Proje Hafizasi
 
@@ -86,9 +88,10 @@ tutar:
 dev akisi icin pending confirmation state'i tutar. `atlas/ui/tray.py` ayni
 sozlesmeyi uygulayan minimal tray placeholder olarak derinlestirildi; lifecycle
 status, quick action eventleri ve settings view state'i fake-first sekilde
-tutulur. Gercek Windows tray kutuphanesi bu branch'te eklenmedi. High risk islem
-onaylansa bile WhatsApp send, PowerShell execution ve screen control gibi
-tehlikeli gercek implementasyonlar aktif degildir.
+tutulur. Real Windows shell adapteri opsiyonel `desktop` dependency grubundadir
+ve default headless davranisi bozmaz. High risk islem onaylansa bile WhatsApp
+send, PowerShell execution ve screen control gibi tehlikeli gercek
+implementasyonlar aktif degildir.
 
 Memory tarafinda `memory.manage` tool'u kullanilir. Memory view/status LOW risk
 kalir; preference yazma ve memory enable MEDIUM risk olarak loglanir; memory
@@ -144,11 +147,23 @@ ATLAS_DIAGNOSTIC_EXPORT_PATH=diagnostics
 ATLAS_DIAGNOSTIC_MAX_FILES=20
 ATLAS_DIAGNOSTIC_MAX_FILE_BYTES=65536
 ATLAS_DIAGNOSTIC_MAX_TOTAL_BYTES=262144
+ATLAS_DESKTOP_SHELL_BACKEND=headless
+ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS=true
 ```
 
 `atlas_settings.json` secrets icermeyen UI ayarlari icindir ve `.gitignore`
 altindadir. Config precedence: process env > persisted settings JSON > `.env` >
 default. `OPENAI_API_KEY` bu settings dosyasindan okunmaz.
+
+Desktop shell secenekleri:
+
+- `headless`: default ve test-safe backend.
+- `pystray_pywebview`: opsiyonel real Windows tray/settings/diagnostics shell.
+
+Real shell icin `desktop` extra gerekir; dependency yoksa
+`ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS=true` ile Atlas headless backend'e
+kontrollu doner. Acik hata istenirse `ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS=false`
+veya CLI'da `--no-shell-fallback` kullanilir.
 
 Gercek openWakeWord adapterini denemek icin opsiyonel dependency grubu
 kurulabilir. Offline Vosk speech provider icin `speech` extra kullanilir:
@@ -156,6 +171,13 @@ kurulabilir. Offline Vosk speech provider icin `speech` extra kullanilir:
 ```powershell
 python -m pip install -e ".[dev,wake-word]"
 python -m pip install -e ".[dev,speech]"
+python -m pip install -e ".[dev,desktop]"
+```
+
+Real shell denemesi:
+
+```powershell
+python -m atlas.app.main --shell-backend pystray_pywebview
 ```
 
 ## Test ve Kalite
@@ -644,6 +666,9 @@ kurar:
   altindadir. `OptionalWindowsDesktopShellAdapter`, lazy import ile pystray
   icon/menu status sync, quick action callback iletimi ve pywebview settings/
   diagnostics result window sinirini tasir.
+  App bootstrap `ATLAS_DESKTOP_SHELL_BACKEND` veya `--shell-backend` ile real
+  backend secimini destekler; dependency eksiginde default davranis kontrollu
+  headless fallback'tir.
   Kaynaklar: [pystray usage](https://pystray.readthedocs.io/en/latest/usage.html),
   [pywebview guide](https://pywebview.idepy.com/en/guide/).
 - Settings UI icin `atlas/audio/devices.py` altinda `AudioDeviceEnumerator`
@@ -658,6 +683,9 @@ kurar:
 - `TrayApp.handle_quick_action(...)`, diagnostics quick action'ini runtime
   status/settings/log kaynaklariyla masked ve bounded bundle uretimine
   baglamaya basladi.
+- Pywebview settings penceresi `SettingsController.save(...)` callback sinirina
+  baglandi; memory privacy action'lari `memory.manage` tool'u ve ToolBridge
+  confirmation lifecycle'i uzerinden gecmeden persistent store'u degistirmez.
 
 Fake-first/test stratejisi:
 

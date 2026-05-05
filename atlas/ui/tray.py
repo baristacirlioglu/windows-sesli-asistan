@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from atlas.app.config import AtlasConfig
 from atlas.app.lifecycle import AtlasLifecycle, AtlasState
@@ -14,7 +15,14 @@ from atlas.ui.diagnostics import (
     DiagnosticExportResult,
     export_runtime_diagnostics,
 )
-from atlas.ui.settings import HeadlessSettingsUI, SettingsViewModel, settings_view_from_config
+from atlas.ui.memory import HeadlessMemoryUI
+from atlas.ui.settings import (
+    HeadlessSettingsUI,
+    SettingsController,
+    SettingsSaveResult,
+    SettingsViewModel,
+    settings_view_from_config,
+)
 from atlas.ui.shell import DesktopShellAdapter, HeadlessDesktopShellAdapter
 from atlas.ui.status import (
     QuickActionViewModel,
@@ -42,6 +50,9 @@ class TrayApp:
     status_history: list[StatusModel] = field(default_factory=list)
     quick_action_events: list[TrayQuickActionEvent] = field(default_factory=list)
     settings_ui: HeadlessSettingsUI = field(default_factory=HeadlessSettingsUI)
+    memory_ui: HeadlessMemoryUI = field(default_factory=HeadlessMemoryUI)
+    settings_controller: SettingsController | None = None
+    memory_action_handler: Callable[[str, dict[str, Any]], object] | None = None
     shell_adapter: DesktopShellAdapter = field(default_factory=HeadlessDesktopShellAdapter)
     diagnostic_export_plans: list[DiagnosticExportPlan] = field(default_factory=list)
 
@@ -50,6 +61,8 @@ class TrayApp:
         existing_handler = getattr(self.shell_adapter, "quick_action_handler", None)
         if callable(binder) and existing_handler is None:
             binder(self.trigger_quick_action)
+        self._bind_shell_settings_save()
+        self._bind_shell_memory_actions()
 
     def start(self) -> None:
         self.running = True
@@ -113,11 +126,59 @@ class TrayApp:
         return status
 
     def show_settings(self, config: AtlasConfig) -> SettingsViewModel:
-        view = settings_view_from_config(config)
-        self.settings_ui.show_settings(view)
+        view = (
+            self.settings_controller.load_view()
+            if self.settings_controller is not None
+            else settings_view_from_config(config)
+        )
+        if self.settings_controller is None:
+            self.settings_ui.show_settings(view)
         self.shell_adapter.show_settings(view)
         self.status_message = "Settings opened"
         return view
+
+    def save_settings(self, updates: dict[str, Any]) -> SettingsSaveResult:
+        controller = self.settings_controller
+        if controller is None:
+            raise RuntimeError("settings controller is not configured")
+        result = controller.save(updates)
+        if result.success:
+            self.status_message = "Settings saved"
+            self.shell_adapter.show_settings(result.view)
+        else:
+            self.status_message = "Settings validation failed"
+        return result
+
+    def bind_memory_action_handler(
+        self,
+        handler: Callable[[str, dict[str, Any]], object],
+    ) -> None:
+        self.memory_action_handler = handler
+        self._bind_shell_memory_actions()
+
+    def handle_memory_privacy_action(
+        self,
+        action_id: str,
+        args: dict[str, Any] | None = None,
+    ) -> object:
+        if self.memory_action_handler is None:
+            return {
+                "success": False,
+                "message": "Memory action handler is not configured.",
+                "data": {"action": action_id},
+            }
+        payload = dict(args or {})
+        payload["action"] = action_id
+        if action_id == "view":
+            payload.setdefault("limit", 20)
+        result = self.memory_action_handler(action_id, payload)
+        success = bool(getattr(result, "success", False))
+        self.status_message = (
+            f"Memory action applied: {action_id}"
+            if success
+            else f"Memory action requested: {action_id}"
+        )
+        return result
 
     def show_diagnostic_export_result(self, result: DiagnosticExportResult) -> None:
         self.shell_adapter.show_diagnostic_export_result(result)
@@ -143,6 +204,8 @@ class TrayApp:
 
         if action_id == TrayQuickAction.OPEN_SETTINGS.value:
             self.show_settings(config)
+        elif action_id == TrayQuickAction.SHOW_MEMORY.value:
+            self.handle_memory_privacy_action("view", {"limit": 20})
         elif action_id == TrayQuickAction.EXPORT_DIAGNOSTICS.value:
             self.export_diagnostics(
                 config,
@@ -231,3 +294,13 @@ class TrayApp:
         if normalized in {action.value for action in TrayQuickAction}:
             return None
         return None
+
+    def _bind_shell_settings_save(self) -> None:
+        binder = getattr(self.shell_adapter, "bind_settings_save_handler", None)
+        if callable(binder) and self.settings_controller is not None:
+            binder(self.save_settings)
+
+    def _bind_shell_memory_actions(self) -> None:
+        binder = getattr(self.shell_adapter, "bind_memory_action_handler", None)
+        if callable(binder) and self.memory_action_handler is not None:
+            binder(self.handle_memory_privacy_action)

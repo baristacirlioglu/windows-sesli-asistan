@@ -345,6 +345,9 @@ def test_settings_shell_layout_exposes_devices_and_memory_privacy_tabs(tmp_path)
     assert "Studio Mic" in html
     assert "Desk Speakers" in html
     assert 'data-tab-panel="memory_privacy"' in html
+    assert "View Snapshot" in html
+    assert "Delete All Memory" in html
+    assert "Per-file byte limit" in html
 
 
 def test_settings_controller_rejects_unknown_provider_without_writing(tmp_path) -> None:
@@ -354,6 +357,18 @@ def test_settings_controller_rejects_unknown_provider_without_writing(tmp_path) 
     result = controller.save({"wake_word_provider": "internet_provider"})
 
     assert result.success is False
+    assert not settings_path.exists()
+
+
+def test_settings_controller_rejects_secret_and_unsupported_fields(tmp_path) -> None:
+    settings_path = tmp_path / "atlas_settings.json"
+    controller = SettingsController(make_config(str(settings_path)))
+
+    secret_result = controller.save({"OPENAI_API_KEY": "sk-should-not-save"})
+    unsupported_result = controller.save({"unsupported_setting": "value"})
+
+    assert secret_result.success is False
+    assert unsupported_result.success is False
     assert not settings_path.exists()
 
 
@@ -589,6 +604,7 @@ def test_pywebview_settings_save_callback_persists_through_controller(tmp_path) 
     document = json.loads(settings_path.read_text(encoding="utf-8"))
 
     assert result["success"] is True
+    assert result["message"] == "Settings saved: model, memory_enabled, desktop_shell_backend"
     assert document["settings"]["model"] == "gpt-realtime-1.5"
     assert document["settings"]["memory_enabled"] is False
     assert document["settings"]["desktop_shell_backend"] == "pystray_pywebview"
@@ -636,6 +652,10 @@ def test_memory_privacy_callback_uses_tool_bridge_confirmation_boundary(tmp_path
 
     assert view_result["success"] is True
     assert memory_ui.latest_view is not None
+    assert "Preferences" in memory_view_html
+    assert "length" in memory_view_html
+    assert "Command History" in memory_view_html
+    assert "No command history saved." in memory_view_html
     assert "preferred_language" in memory_view_html
     assert disable_result["success"] is False
     assert disable_result["pending_confirmation_id"] is not None
@@ -852,6 +872,9 @@ def test_optional_windows_adapter_fake_shell_smoke_contract_covers_core_flows(
     assert adapter.memory_action_results[-1][1]["success"] is True
     assert any(window.title == "Atlas Memory Privacy" for window in webview.windows)
     assert any(window.title == "Atlas Diagnostics" for window in webview.windows)
+    assert "No preferences saved." in next(
+        window.html for window in webview.windows if window.title == "Atlas Memory Privacy"
+    )
     assert "Source summary" in next(
         window.html for window in webview.windows if window.title == "Atlas Diagnostics"
     )

@@ -18,8 +18,9 @@ eklendi. Phase 8 ile gercek Windows tray dependency'si eklemeden headless tray
 status/quick action modeli, persisted settings UI sozlesmesi, desktop shell
 adapter karari, audio device catalog siniri ve bounded diagnostic export plan
 siniri baslatildi; devaminda opsiyonel `pystray` + `pywebview` adapterinin ilk
-real shell davranislari, memory result/detail penceresi, confirmation pending
-listesi/result polish'i ve source-level diagnostic result UX'i eklendi. Gercek
+real shell davranislari, settings save result/error polish'i, memory result/
+detail penceresi, confirmation pending listesi/result polish'i ve source-level
+diagnostic result UX'i eklendi. Gercek
 Realtime baglanti sadece
 `--connect-realtime` ve `OPENAI_API_KEY` ile denenir. Real desktop shell
 varsayilan degildir; `ATLAS_DESKTOP_SHELL_BACKEND=pystray_pywebview` veya
@@ -705,6 +706,12 @@ kurar:
   included/missing/truncated source id'leri, source summary ve source-level
   byte/truncation detaylarini gosterir; bounded/masked export davranisi
   korunur.
+- Final shell polish ile settings save sonucu kaydedilen alanlar veya validation
+  hatalari status panelinde daha net gorunur; memory aksiyon butonlari ve
+  diagnostics limit alanlari daha okunurdur.
+- Memory privacy snapshot listeleri preference, command history ve conversation
+  summary tablolarina ayrildi; bos listeler acik empty state metinleriyle
+  gosterilir.
 
 Fake-first/test stratejisi:
 
@@ -731,6 +738,6 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Phase 8 tray UI ve ayarlar devam: settings/memory/diagnostics real shell
-   ergonomisini daha da toparlama.
-2. Phase 9 Windows paketleme ve startup hazirligi.
+1. Phase 9 Windows paketleme ve startup hazirligi.
+2. Paketlenmis mock/headless smoke sozlesmesi, `.env`/settings konumu ve startup
+   shortcut/scheduled task stratejisini netlestirme.

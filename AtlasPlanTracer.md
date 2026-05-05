@@ -7,7 +7,7 @@ Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 
 ## Mevcut Asama
 
-Phase 8 basladi. Proje artik OpenAI Realtime WebSocket adapter
+Phase 8 tamamlandi. Proje artik OpenAI Realtime WebSocket adapter
 mimarisine, fake-first ses giris/cikis pipeline'ina, opsiyonel offline wake word
 provider sinirina, conversation orchestration katmanina ve derinlestirilmis
 guvenli tool implementasyon sinirlarina ek olarak deterministic confirmation
@@ -15,10 +15,10 @@ lifecycle, audit event formati, hassas veri maskeleme katmani, SQLite
 migration'li memory store, preferences, command history, deterministic
 conversation summary, memory privacy kontrolleri, headless tray status/quick
 action modeli, persisted settings UI sozlesmesi, desktop shell adapter karari,
-audio device catalog siniri, bounded diagnostic export planning siniri ve
-opsiyonel `pystray` + `pywebview` Windows shell adapterinin ilk real davranis
-katmanina ve app bootstrap/config/CLI secim sinirina sahip; default davranis
-hala mock/dev guvenli moddur.
+audio device catalog siniri, bounded diagnostic export planning siniri,
+opsiyonel `pystray` + `pywebview` Windows shell adapteri, settings/memory/
+diagnostics real shell polish'i ve app bootstrap/config/CLI secim sinirina
+sahip; default davranis hala mock/dev guvenli moddur.
 
 ## Son Yapilanlar
 
@@ -248,17 +248,27 @@ hala mock/dev guvenli moddur.
 - Optional Windows adapter start/status/settings/memory/diagnostics/confirmation
   akislari fake pystray/webview module'leriyle tek smoke test sozlesmesinde
   dogrulandi.
+- Settings shell save sonucu kaydedilen alanlari veya validation hatalarini
+  acik result/detail payload'i olarak doner; UI bu sonucu status panelinde
+  gosterir.
+- Memory privacy action butonlari ve diagnostics limit alanlari daha okunur hale
+  getirildi; `OPENAI_API_KEY` ve unsupported settings field'lari reddedilmeye
+  devam eder.
+- Memory privacy result/detail snapshot listeleri preference, command history ve
+  conversation summary tablolarina ayrildi; empty state metinleri eklendi.
+- Diagnostic result HTML'i basari/hata banner'i ve source-level status siniflari
+  ile final okunabilirlik polish'i aldi.
 
 ## Aktif Durum
 
-Phase 8 shell UI polish ve fake real-shell smoke sozlesmesi devam dilimi
-tamamlandi.
+Phase 8 final shell polish tamamlandi; Phase 9 Windows paketleme/startup
+hazirligina gecilmeye hazir.
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili.
 - `python -m pytest atlas/tests/test_phase8_tray_settings.py` basarili;
-  19 test gecti.
-- `python -m pytest` basarili; 107 test gecti.
+  20 test gecti.
+- `python -m pytest` basarili; 108 test gecti.
 
 Degisen ana dosyalar:
 
@@ -308,16 +318,14 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 8 devam: tray UI ve ayarlar.
+Phase 9: Windows paketleme ve startup.
 
 Siradaki net adimlar:
 
-1. Settings, memory ve diagnostics pencerelerinde kalan real shell ergonomisini
-   fake pystray/webview test siniriyle polish etmeye devam et.
-2. Phase 9 Windows paketleme/startup hazirligina gecmeden once shell smoke
-   sozlesmesini test-safe sinirda koru.
-3. UI/test akisini gercek API, cihaz veya desktop automation gerektirmeden
-   deterministic fake modda tutmaya devam et.
+1. PyInstaller veya uygun Windows paketleme stratejisini sec.
+2. Paketlenmis uygulamanin mock/headless release smoke sozlesmesini tanimla.
+3. `.env`/`atlas_settings.json` konumunu ve startup shortcut/scheduled task
+   stratejisini release modu icin netlestir.
 
 ## Karar Kaydi
 

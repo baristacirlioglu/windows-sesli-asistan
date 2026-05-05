@@ -1,6 +1,6 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-05
+Son guncelleme: 2026-05-05 (Phase 9 tamamlandi)
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
@@ -508,6 +508,8 @@ Kapanis notu:
 
 ## Phase 9 - Windows Paketleme ve Startup
 
+Durum: Tamamlandi.
+
 Kapsam:
 
 - PyInstaller veya uygun paketleme stratejisini sec.
@@ -519,6 +521,74 @@ Kabul kriteri:
 
 - Temiz Windows ortaminda kurulum adimlari dokumante edilir.
 - Paketlenmis uygulama mock modda acilir.
+
+Kararlar:
+
+- Paketleme aracı: **PyInstaller --onedir** secildi. Gerekceler:
+  - Python ekosisteminde en yaygin, en cok test edilmis Windows freezer.
+  - `--onedir` modu tek .exe yerine klasor bazli bundle uretir; bu sayede
+    `.env`, `atlas_settings.json`, `atlas_memory.sqlite3` ve `diagnostics/`
+    kullanici dosyalari bundle root'ta tutulabilir.
+  - Opsiyonel dependency'ler (pystray, pywebview, openwakeword, vosk)
+    spec `excludes` listesinde tutulur; temel bundle onlari icermez.
+  - Yeni dependency eklenmedi; `pyinstaller` yalnizca build-time gereklidir.
+  - Alternatifler (`cx_Freeze`, `Nuitka`, `briefcase`) daha az kullanilan
+    veya daha yavaş derleme sureleri nedeniyle elendi.
+
+- Startup stratejisi: **Startup folder shortcut** secildi. Gerekceler:
+  - Yonetici yetkisi gerektirmez (standard user ile calisir).
+  - Kullanıcı `shell:startup` ile kolayca bulup kaldirabilir.
+  - Task Scheduler'a kiyasla `schtasks.exe` veya COM bağımlılığı yok.
+  - Shortcut olusturma COM (WScript.Shell) veya PowerShell fallback ile
+    yapılır; `pywin32` zorunlu dependency olmaz.
+  - Dezavantaj: yalnizca interaktif logon'da calisir; crash sonrasi
+    otomatik restart yok — ancak Atlas zaten temiz hata logluyor.
+
+- `.env` ve `atlas_settings.json` konum davranisi:
+  - Dev modda: `Path.cwd()` bazli (mevcut davranis korunur).
+  - Frozen (paketlenmis) modda: `sys.executable` parent dizini bazli;
+    `.env`, `atlas_settings.json`, `atlas_memory.sqlite3` ve `diagnostics/`
+    bundle root icinde tutulur.
+  - `ATLAS_ENV_FILE` env override'i ile kullanici isterse farkli .env
+    konumu verebilir.
+  - `OPENAI_API_KEY` yine settings JSON'dan okunmaz; yalnizca `.env` veya
+    process env ile verilir.
+
+Tamamlanan ilk ciktilar:
+
+- `atlas/packaging/` subpackage olusturuldu: `paths.py`, `startup.py`,
+  `smoke.py`.
+- `atlas/packaging/paths.py`, `is_frozen()`, `bundle_root()`,
+  `resolve_user_data_path()` ve `env_file_path()` ile dev/frozen mod
+  farkini soyutlar.
+- `atlas/packaging/startup.py`, `install_startup_shortcut()`,
+  `remove_startup_shortcut()` ve `is_startup_enabled()` ile Windows
+  Startup klasorune .lnk shortcut yonetimi saglar; COM + PowerShell
+  fallback stratejisi kullanir.
+- `atlas/packaging/smoke.py`, `run_release_smoke()` fonksiyonu ile
+  paketlenmis bundle icinde config, lifecycle, tool registry, memory,
+  shell, wake word mock trigger ve startup path resolution akislarini
+  gercek API/audio/desktop dependency'si olmadan dogrular.
+- `--release-smoke` CLI flag'i `main.py`'a eklendi; calistirildığinda
+  full bootstrap oncesi smoke test yapar ve exit code 0 (basarili) veya
+  2 (basarisiz) ile cikar.
+- `atlas.spec` PyInstaller spec dosyası olusturuldu; tum atlas
+  subpackage'leri hiddenimports olarak tanimlandi, opsiyonel heavy
+  dependency'ler excludes listesinde tutuldu, `.env.example` data
+  olarak bundle'a dahil edildi.
+- `scripts/build.py` build orkestrasyonu: ruff format check -> ruff lint
+  -> pytest -> PyInstaller bundle -> opsiyonel release smoke.
+- Frozen modda `main()`, `.env` dosyasini bundle root'tan yuklemek icin
+  `env_file_path()` kullanir.
+- Phase 9 testleri (`test_phase9_packaging.py`): bundle root resolution,
+  user-data path, startup shortcut yonetimi, release smoke ve
+  `--release-smoke` CLI flag davranislarini deterministik dogrular.
+- README'ye paketleme, startup, release smoke ve bundle layout dokumantasyonu
+  eklendi.
+- Ilk gercek PyInstaller build basarili; bundle boyutu ~59 MB, exe ~5.2 MB.
+- `dist/atlas-assistant/atlas-assistant.exe --release-smoke` frozen bundle
+  uzerinde basarili oldu.
+- 124 test basarili (108 mevcut + 16 yeni Phase 9).
 
 ## Phase 10 - QA, Observability ve Stabilizasyon
 

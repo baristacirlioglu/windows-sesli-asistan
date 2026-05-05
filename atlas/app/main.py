@@ -20,6 +20,7 @@ from atlas.audio.wake_word import (
 )
 from atlas.memory.service import AtlasMemory
 from atlas.memory.sqlite_store import SQLiteStore
+from atlas.packaging.paths import env_file_path, is_frozen
 from atlas.realtime.client import RealtimeClient
 from atlas.realtime.tool_bridge import ToolBridge
 from atlas.safety.audit import AuditLogger, JsonlAuditSink
@@ -346,7 +347,16 @@ def _normalize_desktop_shell_backend(value: str) -> str:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(argv)
-    config = load_config()
+
+    # Release smoke test — runs before full bootstrap and exits.
+    if args.release_smoke:
+        from atlas.packaging.smoke import run_release_smoke
+
+        return run_release_smoke()
+
+    # Use bundle-aware .env path when running frozen.
+    env_path = env_file_path() if is_frozen() else None
+    config = load_config(env_file=env_path)
     setup_logging(config.log_level)
 
     lifecycle = AtlasLifecycle()
@@ -567,6 +577,11 @@ def _parse_args(argv: Sequence[str] | None) -> Namespace:
         "--no-shell-fallback",
         action="store_true",
         help="Return an explicit error if the requested desktop shell cannot start.",
+    )
+    parser.add_argument(
+        "--release-smoke",
+        action="store_true",
+        help="Run headless release smoke test and exit with code 0 (pass) or 2 (fail).",
     )
     return parser.parse_args(argv)
 

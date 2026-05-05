@@ -1,24 +1,17 @@
 # AtlasPlanTracer
 
-Son guncelleme: 2026-05-05
+Son guncelleme: 2026-05-05 (Phase 9 tamamlandi)
 
 Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 `CurrentState.md` ve `FullAtlasImplementationPlan.md` ile durum dogrulanmalidir.
 
 ## Mevcut Asama
 
-Phase 8 tamamlandi. Proje artik OpenAI Realtime WebSocket adapter
-mimarisine, fake-first ses giris/cikis pipeline'ina, opsiyonel offline wake word
-provider sinirina, conversation orchestration katmanina ve derinlestirilmis
-guvenli tool implementasyon sinirlarina ek olarak deterministic confirmation
-lifecycle, audit event formati, hassas veri maskeleme katmani, SQLite
-migration'li memory store, preferences, command history, deterministic
-conversation summary, memory privacy kontrolleri, headless tray status/quick
-action modeli, persisted settings UI sozlesmesi, desktop shell adapter karari,
-audio device catalog siniri, bounded diagnostic export planning siniri,
-opsiyonel `pystray` + `pywebview` Windows shell adapteri, settings/memory/
-diagnostics real shell polish'i ve app bootstrap/config/CLI secim sinirina
-sahip; default davranis hala mock/dev guvenli moddur.
+Phase 9 tamamlandi. Proje artik Phase 1-8'deki tum sinirlar ve Phase 9
+PyInstaller paketleme, Startup folder shortcut yonetimi, release smoke testi
+ve bundle-aware path resolution sinirina sahiptir. Ilk gercek build basarili
+oldu ve frozen bundle uzerinde smoke testi gecti. Default davranis hala
+mock/dev guvenli moddur.
 
 ## Son Yapilanlar
 
@@ -261,34 +254,31 @@ sahip; default davranis hala mock/dev guvenli moddur.
 
 ## Aktif Durum
 
-Phase 8 final shell polish tamamlandi; Phase 9 Windows paketleme/startup
-hazirligina gecilmeye hazir.
+Phase 9 tamamlandi; PyInstaller build, frozen smoke testi ve README
+dokumantasyonu basariyla eklendi.
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili.
-- `python -m pytest atlas/tests/test_phase8_tray_settings.py` basarili;
-  20 test gecti.
-- `python -m pytest` basarili; 108 test gecti.
+- `python -m pytest` basarili; 124 test gecti (108 mevcut + 16 yeni).
+- `python -m atlas.app.main --release-smoke` basarili; exit code 0.
+- `dist/atlas-assistant/atlas-assistant.exe --release-smoke` basarili;
+  frozen bundle exit code 0.
+- Bundle boyutu: ~59 MB toplam, ~5.2 MB exe.
 
-Degisen ana dosyalar:
+Phase 9 kapsaminda degisen/eklenen dosyalar:
 
-- `atlas/app/settings.py`
-- `atlas/app/config.py`
-- `atlas/app/lifecycle.py`
-- `atlas/app/main.py`
-- `atlas/audio/devices.py`
-- `atlas/ui/shell.py`
-- `atlas/ui/status.py`
-- `atlas/ui/settings.py`
-- `atlas/ui/diagnostics.py`
-- `atlas/ui/tray.py`
-- `.env.example`
-- `pyproject.toml`
-- `atlas/tests/test_phase8_tray_settings.py`
-- `.gitignore`
-- `README.md`
-- `CurrentState.md`
+- `atlas/packaging/__init__.py` (yeni)
+- `atlas/packaging/paths.py` (yeni)
+- `atlas/packaging/startup.py` (yeni)
+- `atlas/packaging/smoke.py` (yeni)
+- `atlas/app/main.py` (--release-smoke flag, frozen env path)
+- `atlas.spec` (yeni — PyInstaller spec)
+- `scripts/build.py` (yeni — build orkestrasyonu)
+- `atlas/tests/test_phase9_packaging.py` (yeni — 16 test)
+- `.gitignore` (PyInstaller artifact'leri eklendi)
+- `README.md` (Phase 9 paketleme/startup dokumantasyonu)
 - `FullAtlasImplementationPlan.md`
+- `CurrentState.md`
 - `AtlasPlanTracer.md`
 
 Onceki Phase 6 ana dosyalari:
@@ -318,14 +308,14 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 9: Windows paketleme ve startup.
+Phase 10: QA, observability ve stabilizasyon.
 
 Siradaki net adimlar:
 
-1. PyInstaller veya uygun Windows paketleme stratejisini sec.
-2. Paketlenmis uygulamanin mock/headless release smoke sozlesmesini tanimla.
-3. `.env`/`atlas_settings.json` konumunu ve startup shortcut/scheduled task
-   stratejisini release modu icin netlestir.
+1. Unit, integration ve smoke testlerini genislet.
+2. Structured logging ve hata raporlama akislarini iyilestir.
+3. Long-running session stabilite testleri ekle.
+4. Permission, privacy ve recovery senaryolarini dogrula.
 
 ## Karar Kaydi
 
@@ -453,6 +443,15 @@ Siradaki net adimlar:
 - Diagnostic result stratejisi: export path, package location, source summary,
   included/missing/truncated source id'leri ve source-level byte/truncation
   bilgisi UI'da gosterilir; bundle bounded/masked kalir.
+- Paketleme stratejisi: PyInstaller `--onedir` bundle; `atlas.spec` ile
+  hiddenimports tanimli, opsiyonel dependency'ler excluded.
+- Startup stratejisi: Windows Startup folder `.lnk` shortcut; COM + PowerShell
+  fallback. Yonetici yetkisi gerekmez.
+- Frozen path davranisi: `sys.frozen` kontrolu ile `.env`, settings JSON,
+  memory SQLite ve diagnostics bundle root'a cozulur; dev modda `Path.cwd()`
+  korunur.
+- Release smoke: `--release-smoke` CLI flag'i ile full bootstrap oncesi
+  headless smoke; exit 0 basari, exit 2 hata.
 
 ## Yeni Sohbet Baslangic Checklist'i
 
@@ -461,9 +460,13 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 8 tray UI ve ayarlar'a devam et.
+6. Aktif sonraki is olarak Phase 10'a (QA/stabilizasyon) devam et.
 
 ## Acik Sorular
 
-- Su anda acik urun karari yok; Phase 8 icinde kalan real shell ergonomi
-  polish seviyesi sonraki dilimde netlestirilebilir.
+- `console=True` olarak birakildi; tray-only release moduna geciste
+  `console=False` + `windowed=True` karari stabilizasyon sonrasi
+  verilebilir.
+- Opsiyonel dependency'ler (pystray, pywebview, openwakeword) bundle'a
+  ihtiyac duyuldugunda nasil dahil edilecegi Phase 10 icinde
+  netlestirilebilir.

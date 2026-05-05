@@ -471,15 +471,25 @@ Devam dilimi ciktilari:
   davranisi korunur.
 - Phase 8 testleri, real desktop automation calistirmadan fake pystray/webview
   module'leriyle real adapter davranisini dogrular.
+- Pywebview confirmation penceresi birden fazla pending HIGH risk action'i
+  pending action listesiyle gosterir; approve/cancel sonrasi result/closed state
+  daha net hale getirildi ve kalan pending varsa pencere onu one alir.
+- Memory privacy result/detail penceresi pending confirmation, success ve failed
+  durumlarini banner/status metniyle daha okunur gosterir; HIGH risk pending
+  action'lar onay gelmeden store'u degistirmez.
+- Diagnostic result penceresi source summary, included/missing/truncated kaynak
+  gruplari ve okunur source status metinleriyle genisledi; export path, package
+  location ve source table bilgileri korunur.
+- Optional adapter start/status/settings/memory/diagnostics/confirmation smoke
+  sozlesmesi fake pystray/webview module'leriyle tek deterministik test akisi
+  altinda dogrulandi.
 
 Kalan isler:
 
-- Confirmation result penceresi ve pending action listesi icin daha ergonomik
-  desktop UI polish yapmak.
-- Diagnostic source discovery gorunumunu kullaniciya daha okunur filtre/ozet
-  modelleriyle genisletmeye devam etmek.
+- Settings, memory ve diagnostics pencerelerinde daha ileri ergonomi polish'i
+  yapmak.
 - Phase 9 Windows paketleme, startup ve release mode hazirligina gecmeden once
-  real shell smoke akisini test-safe sinirda toparlamak.
+  shell smoke sozlesmesini test-safe sinirda korumaya devam etmek.
 
 ## Phase 9 - Windows Paketleme ve Startup
 

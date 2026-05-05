@@ -407,11 +407,31 @@ Tamamlanan ilk ciktilar:
   bounded diagnostic export davranislarini gercek API/cihaz/tray dependency'si
   olmadan dogrular.
 
+Devam dilimi ciktilari:
+
+- Gercek tray/window kutuphane karari `pystray` + `pywebview` olarak verildi:
+  `pystray` tray icon/menu, `pywebview` settings/memory/diagnostics window icin
+  secildi. Bu kutuphaneler henuz default dependency degil; karar
+  `atlas/ui/shell.py` icinde lazy/opsiyonel adapter siniri olarak kayitlidir.
+- `HeadlessDesktopShellAdapter`, `TrayApp` state'ini desktop shell sozlesmesine
+  yansitir ve tests icin status/settings/diagnostic result olaylarini kaydeder.
+- Settings UI icin audio device enumeration siniri eklendi:
+  `AudioDeviceEnumerator`, `HeadlessAudioDeviceEnumerator` ve lazy
+  `SoundDeviceAudioDeviceEnumerator`. Settings view input/output device catalog
+  ve enumeration error bilgisini tasir.
+- Diagnostic UX icin `DiagnosticExportPlan`, `DiagnosticLogSource`,
+  `build_diagnostic_export_plan(...)` ve audit/extra log source discovery
+  eklendi. Bundle konumu timestamp'li `atlas-diagnostics-...json` path'iyle
+  planlanir.
+
 Kalan isler:
 
-- Gercek Windows tray/window adapter kutuphanesi secimi ve adapter siniri.
-- Settings UI icin gercek desktop shell ve audio device enumeration adapteri.
-- Diagnostic export UX, log kaynak listesi ve paketleme konumu.
+- `pystray` + `pywebview` adapterinin gercek Windows implementasyonunu
+  opsiyonel dependency grubu arkasinda eklemek.
+- Settings window layout'unu ve memory privacy kontrollerini desktop shell'e
+  baglamak.
+- Diagnostic export quick action'ini runtime status/settings/log source
+  bilgilerinden gercek bundle uretimine baglamak.
 
 ## Phase 9 - Windows Paketleme ve Startup
 

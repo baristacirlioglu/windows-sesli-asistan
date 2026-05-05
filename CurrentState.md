@@ -39,8 +39,8 @@ Phase 7 ile SQLite migration'li memory store, allowlist'li preferences,
 command history, deterministic conversation summary kaydi ve memory
 view/delete/disable kontrolleri uygulama akisina baglandi. Phase 8 ile gercek
 Windows tray dependency'si eklemeden headless tray status/quick action modeli,
-persisted settings UI sozlesmesi ve bounded diagnostic export siniri
-baslatildi.
+persisted settings UI sozlesmesi, desktop shell adapter karari, audio device
+catalog siniri ve bounded diagnostic export/planning siniri baslatildi.
 
 ## Mevcut Mimari
 
@@ -232,6 +232,18 @@ baslatildi.
     degisimlerini deterministic olarak izlemesini saglar.
   - `DiagnosticExporter`, `atlas.diagnostics.v1` JSON bundle formatinda
     bounded ve masked log/status/settings export sozlesmesini ekledi.
+  - Gercek Windows tray/window adapter karari `pystray` + `pywebview` olarak
+    kayda alindi; iki kutuphane de henuz default dependency degil ve
+    `atlas/ui/shell.py` altinda lazy/opsiyonel adapter sinirinda tutuluyor.
+  - `HeadlessDesktopShellAdapter`, mevcut headless `TrayApp` sozlesmesini
+    bozmadan status/settings/diagnostic result state'ini deterministic kaydeder.
+  - `atlas/audio/devices.py`, `AudioDeviceEnumerator`,
+    `HeadlessAudioDeviceEnumerator` ve lazy `SoundDeviceAudioDeviceEnumerator`
+    ile settings UI icin input/output device catalog sozlesmesini ekledi.
+  - `SettingsViewModel`, audio input/output device listesi ve enumeration error
+    alanlarini tasir; testler fake catalog ile gercek cihaz gerektirmez.
+  - Diagnostic export UX icin export package konumu, timestamp'li bundle dosya
+    adi ve audit/extra log kaynak listesi plan modeli eklendi.
   - Phase 8 testleri gercek API, cihaz, tray/window dependency'si veya desktop
     automation gerektirmeden temp dosya ve fake clock ile calisir.
 - Audio config degerleri `.env.example` ve `AtlasConfig` icine eklendi:
@@ -263,8 +275,9 @@ baslatildi.
 - Barge-in/interrupt orchestration henuz yok.
 - Offline wake word adapter siniri var, ancak repo'ya gomulu `Hey Atlas` model
   dosyasi yok; gercek kullanim icin custom ONNX model path gerekir.
-- Gercek Windows tray/window UI henuz yoktur; Phase 8 headless tray status,
-  quick action, settings ve diagnostics sozlesmesini baslatti.
+- Gercek Windows tray/window UI henuz yoktur; Phase 8 `pystray` + `pywebview`
+  adapter kararini ve headless shell sozlesmesini ekledi, ancak gercek UI
+  dependency'si default kuruluma alinmadi.
 - Tool'larin tehlikeli bolumleri guvenlik nedeniyle disabled durumda:
   WhatsApp send, PowerShell execution ve screen control gercek calismaz.
 - Memory store uygulama akisina baglandi; gercek tray/settings UI ile
@@ -288,6 +301,8 @@ Phase 8 ilk dilim kapsaminda degisen ana dosyalar:
 - `atlas/app/config.py`
 - `atlas/app/lifecycle.py`
 - `atlas/app/main.py`
+- `atlas/audio/devices.py`
+- `atlas/ui/shell.py`
 - `atlas/ui/status.py`
 - `atlas/ui/settings.py`
 - `atlas/ui/diagnostics.py`
@@ -394,13 +409,15 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-05 tarihinde Phase 8 ilk dilim sonunda:
+2026-05-05 tarihinde Phase 8 devam dilimi sonunda:
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest` basarili oldu; 93 test gecti.
+- `python -m pytest` basarili oldu; 96 test gecti.
 
 ## Kesin Sonraki Asama
 
-Phase 8 devam: real Windows tray/window adapter karari, settings UI shell,
-device enumeration adapteri ve diagnostic export UX/log kaynaklarini genisletme.
+Phase 8 devam: secilen `pystray` + `pywebview` shell sinirini gercek Windows
+adapter implementasyonuna baglama, settings window layout/memory privacy
+ekranini derinlestirme ve diagnostic export quick action akisini uygulama
+runtime'ina baglama.

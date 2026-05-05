@@ -15,9 +15,10 @@ confirmation UI placeholder, audit event formati ve hassas veri maskeleme
 eklendi. Phase 7 ile SQLite migration'li memory store, preferences, command
 history, deterministic conversation summary ve memory privacy kontrolleri
 eklendi. Phase 8 ile gercek Windows tray dependency'si eklemeden headless tray
-status/quick action modeli, persisted settings UI sozlesmesi ve bounded
-diagnostic export siniri baslatildi. Gercek Realtime baglanti sadece
-`--connect-realtime` ve `OPENAI_API_KEY` ile denenir.
+status/quick action modeli, persisted settings UI sozlesmesi, desktop shell
+adapter karari, audio device catalog siniri ve bounded diagnostic export plan
+siniri baslatildi. Gercek Realtime baglanti sadece `--connect-realtime` ve
+`OPENAI_API_KEY` ile denenir.
 
 ## Proje Hafizasi
 
@@ -616,8 +617,9 @@ yoktur.
 
 ## Phase 8 Tray UI ve Ayarlar
 
-Phase 8'in ilk dilimi, gercek Windows tray kutuphanesine baglanmadan UI
-sozlesmesini ve restart sonrasi ayar kaliciligini kurar:
+Phase 8, gercek Windows tray kutuphanesine hemen baglanmadan UI sozlesmesini,
+restart sonrasi ayar kaliciligini ve gercek desktop shell icin adapter sinirini
+kurar:
 
 - `TrayApp`, `StatusModel` ve `TrayIndicator`; `idle`, `listening`, `active`,
   `sleeping`, `shutting_down` ve `error` gorunumlerini lifecycle state'i ve
@@ -635,12 +637,28 @@ sozlesmesini ve restart sonrasi ayar kaliciligini kurar:
 - `DiagnosticExporter`, log/status/settings export'unu `atlas.diagnostics.v1`
   JSON bundle olarak yazar; max file count, per-file bytes ve total bytes
   limitlerini uygular ve Phase 6 masking/sanitize katmanini kullanir.
+- Gercek Windows shell icin karar `pystray` + `pywebview`: `pystray` tray
+  icon/menu, `pywebview` settings/memory/diagnostics window icin secildi.
+  Kutuphaneler bu dilimde default dependency degildir; `atlas/ui/shell.py`
+  sadece opsiyonel/lazy adapter sinirini ve headless shell contract'ini tasir.
+  Kaynaklar: [pystray usage](https://pystray.readthedocs.io/en/latest/usage.html),
+  [pywebview guide](https://pywebview.idepy.com/en/guide/).
+- Settings UI icin `atlas/audio/devices.py` altinda `AudioDeviceEnumerator`
+  protokolu, deterministic `HeadlessAudioDeviceEnumerator` ve lazy
+  `SoundDeviceAudioDeviceEnumerator` eklendi. View model input/output device
+  catalog ve enumeration error bilgisini tasir.
+- Diagnostic UX icin `DiagnosticExportPlan`, `DiagnosticLogSource` ve
+  `build_diagnostic_export_plan(...)` eklendi. Varsayilan package path'i
+  `ATLAS_DIAGNOSTIC_EXPORT_PATH` altinda timestamp'li
+  `atlas-diagnostics-...json` dosyasidir; audit log ve ekstra log kaynaklari
+  listelenir.
 
 Fake-first/test stratejisi:
 
 - `test_phase8_tray_settings.py`, settings persistence, lifecycle-tray sync,
-  quick action eventleri ve bounded masked diagnostic export akisini temp dosya
-  ve fake clock ile dogrular.
+  desktop shell boundary, audio device catalog, quick action eventleri ve
+  bounded masked diagnostic export akisini temp dosya ve fake clock ile
+  dogrular.
 - Gercek API, gercek audio device, gercek Windows tray/window dependency'si ve
   desktop automation yoktur.
 
@@ -659,7 +677,10 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Phase 8 tray UI ve ayarlar devam: real Windows tray/window adapter karari.
-2. Settings UI icin gercek desktop shell secimi ve device enumeration adapteri.
-3. Diagnostic export UX ve log kaynak listesini genisletme.
+1. Phase 8 tray UI ve ayarlar devam: `pystray` + `pywebview` real adapterini
+   opsiyonel dependency grubu arkasinda implement etme.
+2. Settings UI shell layout'unu device selection ve memory privacy sekmeleriyle
+   derinlestirme.
+3. Diagnostic export quick action'ini runtime status/settings/log kaynaklariyla
+   bundle uretimine baglama.
 4. Phase 9 Windows paketleme ve startup hazirligi.

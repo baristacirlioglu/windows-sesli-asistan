@@ -14,8 +14,9 @@ guvenli tool implementasyon sinirlarina ek olarak deterministic confirmation
 lifecycle, audit event formati, hassas veri maskeleme katmani, SQLite
 migration'li memory store, preferences, command history, deterministic
 conversation summary, memory privacy kontrolleri, headless tray status/quick
-action modeli, persisted settings UI sozlesmesi ve bounded diagnostic export
-sinirina sahip; default davranis hala mock/dev guvenli moddur.
+action modeli, persisted settings UI sozlesmesi, desktop shell adapter karari,
+audio device catalog siniri ve bounded diagnostic export planning sinirina
+sahip; default davranis hala mock/dev guvenli moddur.
 
 ## Son Yapilanlar
 
@@ -173,14 +174,26 @@ sinirina sahip; default davranis hala mock/dev guvenli moddur.
   eklenmedi.
 - Phase 8 testleri settings persistence, tray lifecycle sync, quick action ve
   diagnostic export davranislarini temp dosya/fake clock ile dogrular.
+- Phase 8 devam diliminde gercek Windows shell karari `pystray` + `pywebview`
+  olarak verildi; dependency default kuruluma eklenmedi ve karar
+  `atlas/ui/shell.py` altinda opsiyonel/lazy adapter sinirinda tutuldu.
+- `HeadlessDesktopShellAdapter`, `TrayApp` status/settings/diagnostic result
+  yansimasini fake-first desktop shell contract'i olarak kaydeder.
+- `atlas/audio/devices.py`, settings UI icin `AudioDeviceEnumerator`,
+  deterministic `HeadlessAudioDeviceEnumerator` ve lazy
+  `SoundDeviceAudioDeviceEnumerator` sinirini ekledi.
+- `SettingsViewModel`, audio input/output device catalog ve enumeration error
+  alanlarini tasir.
+- Diagnostic UX icin `DiagnosticExportPlan`, `DiagnosticLogSource`,
+  timestamp'li package path ve audit/extra log source discovery eklendi.
 
 ## Aktif Durum
 
-Phase 8 ilk dilim implementasyonu tamamlandi.
+Phase 8 devam dilimi implementasyonu tamamlandi.
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili.
-- `python -m pytest` basarili; 93 test gecti.
+- `python -m pytest` basarili; 96 test gecti.
 
 Degisen ana dosyalar:
 
@@ -188,6 +201,8 @@ Degisen ana dosyalar:
 - `atlas/app/config.py`
 - `atlas/app/lifecycle.py`
 - `atlas/app/main.py`
+- `atlas/audio/devices.py`
+- `atlas/ui/shell.py`
 - `atlas/ui/status.py`
 - `atlas/ui/settings.py`
 - `atlas/ui/diagnostics.py`
@@ -231,11 +246,12 @@ Phase 8 devam: tray UI ve ayarlar.
 
 Siradaki net adimlar:
 
-1. Gercek Windows tray/window adapter kutuphanesi secimini yap ve adapter
-   sinirini placeholder sozlesmeye bagla.
-2. Settings UI icin gercek desktop shell ve audio device enumeration adapterini
-   tasarla.
-3. Diagnostic export UX, log kaynak listesi ve paketleme konumunu genislet.
+1. `pystray` + `pywebview` real Windows shell implementasyonunu opsiyonel
+   dependency grubu ve lazy imports arkasinda ekle.
+2. Settings UI shell layout'unu memory privacy/device selection sekmeleriyle
+   derinlestir.
+3. Diagnostic export quick action'ini runtime status/settings/log source
+   bilgilerinden bundle uretimine bagla.
 4. UI/test akisini gercek API, cihaz veya desktop automation gerektirmeden
    deterministic fake modda tutmaya devam et.
 
@@ -318,15 +334,23 @@ Siradaki net adimlar:
 - Tray UI stratejisi: gercek Windows tray dependency'sinden once `TrayApp`,
   `StatusModel`, `TrayIndicator` ve quick action event sozlesmesi headless fake
   akista tutulur.
+- Windows shell karari: tray icin `pystray`, settings/memory/diagnostics window
+  icin `pywebview`; ikisi de henuz default dependency degil ve `atlas/ui/shell.py`
+  opsiyonel adapter siniridir.
 - Lifecycle UI sync stratejisi: `AtlasLifecycle.add_state_listener(...)` ve
   `TrayApp.bind_lifecycle(...)` state degisimlerini UI modeline deterministik
   yansitir; error gorunumu orchestrator `last_error` bilgisinden turetilir.
 - Settings UI kapsami: model, wake word provider, wake phrase/threshold/cooldown,
   audio input/output device, fake audio mode, memory toggles, confirmation
   timeout/policy ve diagnostic limitler; secret/API key yazimi yoktur.
+- Audio device enumeration stratejisi: `AudioDeviceEnumerator` protokolu,
+  deterministic `HeadlessAudioDeviceEnumerator` ve lazy `sounddevice` sorgusu
+  yapan `SoundDeviceAudioDeviceEnumerator`; tests gercek cihaz sorgulamaz.
 - Diagnostics export formati: `atlas.diagnostics.v1` JSON bundle; max file
   count, per-file bytes ve total bytes limitleri uygulanir, log/status/settings
   icerigi Phase 6 masking/sanitize katmanindan gecer.
+- Diagnostics UX stratejisi: `DiagnosticExportPlan`, timestamp'li package path
+  ve audit/extra log source listesi; bundle yazimi yine bounded/masked kalir.
 
 ## Yeni Sohbet Baslangic Checklist'i
 
@@ -339,6 +363,5 @@ Siradaki net adimlar:
 
 ## Acik Sorular
 
-- Gercek Windows tray/window adapteri icin hangi kutuphane secilmeli?
 - Settings UI icinde memory privacy kontrolleri ana ekranda mi, ayri privacy
   sekmesinde mi gorunmeli?

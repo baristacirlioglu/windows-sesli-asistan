@@ -6,7 +6,9 @@ from dataclasses import dataclass, field
 from atlas.app.config import AtlasConfig
 from atlas.app.lifecycle import AtlasLifecycle, AtlasState
 from atlas.ui.confirmation import ConfirmationViewModel
+from atlas.ui.diagnostics import DiagnosticExportResult
 from atlas.ui.settings import HeadlessSettingsUI, SettingsViewModel, settings_view_from_config
+from atlas.ui.shell import DesktopShellAdapter, HeadlessDesktopShellAdapter
 from atlas.ui.status import (
     QuickActionViewModel,
     StatusModel,
@@ -33,12 +35,15 @@ class TrayApp:
     status_history: list[StatusModel] = field(default_factory=list)
     quick_action_events: list[TrayQuickActionEvent] = field(default_factory=list)
     settings_ui: HeadlessSettingsUI = field(default_factory=HeadlessSettingsUI)
+    shell_adapter: DesktopShellAdapter = field(default_factory=HeadlessDesktopShellAdapter)
 
     def start(self) -> None:
         self.running = True
+        self.shell_adapter.start()
 
     def stop(self) -> None:
         self.running = False
+        self.shell_adapter.stop()
 
     def show_confirmation(self, confirmation: ConfirmationViewModel) -> None:
         self.pending_confirmations[confirmation.action_id] = confirmation
@@ -61,6 +66,7 @@ class TrayApp:
         self.memory_enabled = status.memory_enabled
         self.status_message = status.message
         self.status_history.append(status)
+        self.shell_adapter.sync_status(status)
 
     def sync_from_runtime(
         self,
@@ -95,8 +101,17 @@ class TrayApp:
     def show_settings(self, config: AtlasConfig) -> SettingsViewModel:
         view = settings_view_from_config(config)
         self.settings_ui.show_settings(view)
+        self.shell_adapter.show_settings(view)
         self.status_message = "Settings opened"
         return view
+
+    def show_diagnostic_export_result(self, result: DiagnosticExportResult) -> None:
+        self.shell_adapter.show_diagnostic_export_result(result)
+        self.status_message = (
+            f"Diagnostics exported: {result.export_path}"
+            if result.success
+            else f"Diagnostics export failed: {result.error}"
+        )
 
     def bind_lifecycle(
         self,

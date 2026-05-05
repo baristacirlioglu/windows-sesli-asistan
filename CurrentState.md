@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-05
+Son guncelleme: 2026-05-05 (Phase 9 tamamlandi)
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -44,6 +44,9 @@ catalog siniri ve bounded diagnostic export/planning siniri baslatildi; devam
 dilimlerinde opsiyonel `pystray` + `pywebview` adapterinin ilk gercek
 davranislari ve bootstrap/config/CLI secim siniri headless sozlesmeyi bozmadan
 eklendi.
+Phase 9 ile PyInstaller --onedir paketleme karari, Startup folder shortcut
+stratejisi, bundle-aware path resolution, release smoke testi ve build
+orkestrasyonu iskeleti eklendi.
 
 ## Mevcut Mimari
 
@@ -349,9 +352,10 @@ eklendi.
 - Tool'larin tehlikeli bolumleri guvenlik nedeniyle disabled durumda:
   WhatsApp send, PowerShell execution ve screen control gercek calismaz.
 - Memory store uygulama akisina, settings/memory privacy callback sinirina ve
-  pywebview result/detail gorunumune baglandi; Phase 8 real shell ergonomi
-  polish'i fake pystray/webview test sinirinda kapatildi.
-- Paketleme, Windows startup ve installer akislarina henuz gecilmedi.
+  pywebview result/detail gorunumune baglandi.
+- Paketleme iskeleti eklendi ancak sistemin tam kapsamli `one-file` veya
+  `one-dir` olarak build edilip son kullanici makinesinde test edilmesi
+  Phase 9 kapsaminda hedeflenmektedir.
 
 ## Dogrulama Komutlari
 
@@ -362,7 +366,20 @@ python -m pytest
 python -m atlas.app.main --mock-trigger
 ```
 
-## Son Degisen Dosyalar
+Phase 9 kapsaminda degisen/eklenen ana dosyalar:
+
+- `atlas/packaging/__init__.py` (yeni)
+- `atlas/packaging/paths.py` (yeni)
+- `atlas/packaging/startup.py` (yeni)
+- `atlas/packaging/smoke.py` (yeni)
+- `atlas/app/main.py`
+- `atlas.spec` (yeni)
+- `scripts/build.py` (yeni)
+- `atlas/tests/test_phase9_packaging.py` (yeni)
+- `.gitignore`
+- `FullAtlasImplementationPlan.md`
+- `CurrentState.md`
+- `AtlasPlanTracer.md`
 
 Phase 8 kapsaminda degisen ana dosyalar:
 
@@ -479,16 +496,18 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-05 tarihinde Phase 8 final shell polish devaminda:
+2026-05-05 tarihinde Phase 9 tamamlandiktan sonra:
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest atlas/tests/test_phase8_tray_settings.py` basarili oldu;
-  20 test gecti.
-- `python -m pytest` basarili oldu; 108 test gecti.
+- `python -m pytest` basarili oldu; 124 test gecti (108 mevcut + 16 yeni).
+- `python -m atlas.app.main --release-smoke` basarili oldu; exit code 0.
+- `dist/atlas-assistant/atlas-assistant.exe --release-smoke` frozen bundle
+  uzerinde basarili oldu; exit code 0.
+- Bundle boyutu: ~59 MB toplam, ~5.2 MB exe.
 
 ## Kesin Sonraki Asama
 
-Phase 9: Windows paketleme ve startup hazirligi. Ilk net adim paketleme
-stratejisini secmek, mock/headless release smoke'unu tanimlamak ve
-`.env`/settings dosyasi konumunu release modu icin netlestirmektir.
+Phase 10: QA, observability ve stabilizasyon. Unit/integration/smoke testlerini
+genisletme, structured logging, hata raporlama ve long-running session stabilite
+testleri.

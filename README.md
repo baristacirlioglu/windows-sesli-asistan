@@ -5,25 +5,16 @@ temiz ve test edilebilir mimari iskeleti icerir.
 
 Bu branch varsayilan olarak gercek Realtime API baglantisi, gercek wake word
 model dosyasi, gercek audio cihaz zorunlulugu, WhatsApp gonderimi, PowerShell
-komut calistirma ve ekran kontrolu yapmaz. Phase 1 ile OpenAI Realtime
-WebSocket adapter mimarisi, Phase 2 ile fake-first ses giris/cikis pipeline'i,
-Phase 3 ile opsiyonel offline wake word provider siniri, Phase 4 ile wake word,
-Realtime session, audio pipeline, tool result ve sleep/shutdown akislarini
-baglayan conversation orchestration katmani, Phase 5 ile de tool
-implementasyonlari icin daha belirgin guvenli adapter sinirlari, Phase 6 ile
-confirmation UI placeholder, audit event formati ve hassas veri maskeleme
-eklendi. Phase 7 ile SQLite migration'li memory store, preferences, command
-history, deterministic conversation summary ve memory privacy kontrolleri
-eklendi. Phase 8 ile gercek Windows tray dependency'si eklemeden headless tray
-status/quick action modeli, persisted settings UI sozlesmesi, desktop shell
-adapter karari, audio device catalog siniri ve bounded diagnostic export plan
-siniri baslatildi; devaminda opsiyonel `pystray` + `pywebview` adapterinin ilk
-real shell davranislari, settings save result/error polish'i, memory result/
-detail penceresi, confirmation pending listesi/result polish'i ve source-level
-diagnostic result UX'i eklendi. Gercek
-Realtime baglanti sadece
-`--connect-realtime` ve `OPENAI_API_KEY` ile denenir. Real desktop shell
-varsayilan degildir; `ATLAS_DESKTOP_SHELL_BACKEND=pystray_pywebview` veya
+komut calistirma ve ekran kontrolu yapmaz. Phase 1-8 ile Realtime adapter,
+fake-first audio, wake word, orchestration, tool guvenlik sinirlari,
+confirmation/audit/masking, SQLite memory, persisted settings ve desktop shell
+adapter sinirlari eklendi. Phase 9 ile PyInstaller `--onedir` paketleme,
+Windows Startup folder shortcut yonetimi, bundle-aware path resolution ve
+release smoke testi eklendi.
+
+Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
+denenir. Real desktop shell varsayilan degildir;
+`ATLAS_DESKTOP_SHELL_BACKEND=pystray_pywebview` veya
 `--shell-backend pystray_pywebview` ile opsiyonel olarak acilir.
 
 ## Proje Hafizasi
@@ -48,6 +39,8 @@ Yeni bir calismaya baslamadan once su dosyalari oku:
   ve conversation summary servisleri.
 - `atlas/ui`: tray/status, settings, diagnostics, confirmation ve memory UI
   placeholder modulleri.
+- `atlas/packaging`: PyInstaller bundle path resolution, Windows Startup
+  shortcut yonetimi ve release smoke testi.
 - `atlas/tests`: pytest testleri.
 
 ## Tool Sistemi
@@ -193,6 +186,7 @@ python -m atlas.app.main --shell-backend pystray_pywebview
 python -m ruff format .
 python -m ruff check .
 python -m pytest
+python -m atlas.app.main --release-smoke
 ```
 
 ## Phase 1 Realtime WebSocket Mimarisi
@@ -723,6 +717,114 @@ Fake-first/test stratejisi:
 - Gercek API, gercek audio device, gercek Windows tray/window dependency'si ve
   desktop automation yoktur.
 
+## Phase 9 Windows Paketleme ve Startup
+
+Phase 9, uygulamayi tek klasor halinde dagitilabilir bir Windows bundle'ina
+donusturur ve bilgisayar acilisinda otomatik baslatma altyapisini kurar.
+
+### Paketleme: PyInstaller --onedir
+
+PyInstaller `--onedir` modu secildi. Bundle layout:
+
+```
+dist/atlas-assistant/
+├── atlas-assistant.exe        ← frozen entry point
+├── _internal/                 ← Python runtime + deps
+├── .env.example               ← template
+├── .env                       ← kullanici olusturur (API key)
+├── atlas_settings.json        ← runtime settings (auto-created)
+├── atlas_memory.sqlite3       ← memory store (auto-created)
+└── diagnostics/               ← diagnostic exports (auto-created)
+```
+
+Build komutu:
+
+```powershell
+# Tek adimda: lint → test → bundle → smoke
+python scripts/build.py
+
+# Sadece bundle (smoke atla)
+python scripts/build.py --skip-smoke
+
+# Manuel PyInstaller
+python -m PyInstaller atlas.spec --noconfirm
+```
+
+Bundle icinde opsiyonel dependency'ler (pystray, pywebview, openwakeword, vosk)
+**dahil edilmez**; temel bundle yalnizca zorunlu runtime'i icerir.
+
+### Release Smoke Testi
+
+Paketlenmis veya source haliyle calistirma:
+
+```powershell
+# Source'dan
+python -m atlas.app.main --release-smoke
+
+# Frozen bundle'dan
+.\dist\atlas-assistant\atlas-assistant.exe --release-smoke
+```
+
+Smoke testi su adimlari dogrular (gercek API/audio/desktop yok):
+
+1. Config loading (`.env` / `atlas_settings.json`)
+2. Headless desktop shell adapter bootstrap
+3. Tool registry construction (≥7 default tool)
+4. ToolBridge + confirmation manager wiring
+5. Memory service open/close (temp SQLite)
+6. Mock wake-word trigger → lifecycle transition
+7. Startup shortcut path resolution
+8. Bundle root resolution
+9. Clean exit → **exit 0** (basarili) veya **exit 2** (hata)
+
+### .env ve Settings Konum Davranisi
+
+| Mod | Base dizin | Override |
+|-----|:----------:|:--------:|
+| **Dev** (source) | `Path.cwd()` | — |
+| **Frozen** (PyInstaller) | `sys.executable` parent | `ATLAS_ENV_FILE` |
+
+Frozen modda `.env`, `atlas_settings.json`, `atlas_memory.sqlite3` ve
+`diagnostics/` exe'nin bulundugu dizine cozulur. `OPENAI_API_KEY` yalnizca
+`.env` veya process env ile verilir; settings JSON'dan okunmaz.
+
+### Windows Startup Shortcut
+
+Startup folder shortcut stratejisi secildi (Task Scheduler yerine):
+
+- Yonetici yetkisi gerektirmez.
+- `Win+R → shell:startup` ile kullanici kolayca bulup kaldirabilir.
+- COM (WScript.Shell) + PowerShell fallback ile `pywin32` zorunlu degil.
+
+```python
+from atlas.packaging.startup import (
+    install_startup_shortcut,   # .lnk olusturur → Path
+    remove_startup_shortcut,    # .lnk siler → bool
+    is_startup_enabled,         # .lnk var mi? → bool
+)
+```
+
+Kullanici kurulumu:
+
+```powershell
+# Bundle dizininde .env olustur
+Copy-Item .env.example .env
+# .env icinde OPENAI_API_KEY doldur
+
+# Calistir
+.\atlas-assistant.exe
+
+# Bilgisayar acilisinda otomatik baslatma (opsiyonel, Python ile)
+python -c "from atlas.packaging.startup import install_startup_shortcut; install_startup_shortcut()"
+```
+
+Fake-first/test stratejisi:
+
+- `test_phase9_packaging.py`: bundle root resolution (frozen vs dev), user-data
+  path, startup shortcut enable/remove, release smoke ve `--release-smoke` CLI
+  flag davranislarini gercek PyInstaller build veya gercek shortcut olusturma
+  olmadan deterministik dogrular.
+
 ## Mevcut Tool'lar
 
 - `app.launch`: Whitelist + Windows/PATH discovery ile sinirli app acma.
@@ -738,6 +840,6 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Phase 9 Windows paketleme ve startup hazirligi.
-2. Paketlenmis mock/headless smoke sozlesmesi, `.env`/settings konumu ve startup
-   shortcut/scheduled task stratejisini netlestirme.
+1. Phase 10: QA, observability ve stabilizasyon.
+2. Unit, integration ve smoke testlerini genisletme.
+3. Structured logging, hata raporlama ve long-running session stabilite testleri.

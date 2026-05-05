@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-05 (Phase 9 tamamlandi)
+Son guncelleme: 2026-05-05 (Phase 10 tamamlandi)
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -47,6 +47,10 @@ eklendi.
 Phase 9 ile PyInstaller --onedir paketleme karari, Startup folder shortcut
 stratejisi, bundle-aware path resolution, release smoke testi ve build
 orkestrasyonu iskeleti eklendi.
+Phase 10 ile yapisal (structured JSON) loglama, hassas veri maskeleme,
+global crash/error raporlama (DiagnosticExporter entegrasyonu ile birlikte) ve
+long-running oturumlar (websocket kopmalari vs.) icin session reconnect/recovery
+mekanizmasi orchestrator seviyesinde uygulandi; test kapsami genisletildi.
 
 ## Mevcut Mimari
 

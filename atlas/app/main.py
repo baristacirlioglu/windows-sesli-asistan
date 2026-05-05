@@ -357,7 +357,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     # Use bundle-aware .env path when running frozen.
     env_path = env_file_path() if is_frozen() else None
     config = load_config(env_file=env_path)
-    setup_logging(config.log_level)
+    setup_logging(config.log_level, log_path=config.log_path)
 
     lifecycle = AtlasLifecycle()
     memory = build_memory_service(config)

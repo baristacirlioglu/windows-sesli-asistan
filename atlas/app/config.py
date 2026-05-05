@@ -20,6 +20,7 @@ class AtlasConfig:
     wake_word_confidence_threshold: float
     log_level: str
     confirm_high_risk: bool
+    log_path: str | None = "atlas.log"
     settings_path: str = DEFAULT_SETTINGS_PATH
     confirmation_timeout_seconds: float = 30.0
     audit_log_path: str | None = None
@@ -91,6 +92,7 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
             default=True,
         ),
         log_level=(_get_value("ATLAS_LOG_LEVEL", file_values, settings_values) or "INFO").upper(),
+        log_path=_get_value("ATLAS_LOG_PATH", file_values, settings_values) or "atlas.log",
         confirm_high_risk=_parse_bool(
             _get_value("ATLAS_CONFIRM_HIGH_RISK", file_values, settings_values),
             default=True,

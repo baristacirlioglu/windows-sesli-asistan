@@ -308,14 +308,12 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 10: QA, observability ve stabilizasyon.
+Phase 11: Telemetry & Production Analytics (Opsiyonel/Planlanan) veya dogrudan Release.
 
 Siradaki net adimlar:
 
-1. Unit, integration ve smoke testlerini genislet.
-2. Structured logging ve hata raporlama akislarini iyilestir.
-3. Long-running session stabilite testleri ekle.
-4. Permission, privacy ve recovery senaryolarini dogrula.
+1. Opsiyonel olarak, uretim (production) performansini ve asistan metriklerini takip etmek icin telemetry altyapisinin tasarimi.
+2. Eger telemetry istenmiyorsa, projenin tamamen release (v1.0) hazirliginin yapilmasi ve yayinlanmasi.
 
 ## Karar Kaydi
 

@@ -17,7 +17,7 @@ from atlas.audio.pipeline import (
 )
 from atlas.audio.wake_word import WakeWordEvent, WakeWordListener
 from atlas.memory.service import AtlasMemory
-from atlas.realtime.client import RealtimeClient
+from atlas.realtime.client import RealtimeClient, RealtimeTransportError
 from atlas.realtime.events import RealtimeEvent, normalize_realtime_event
 from atlas.realtime.session import RealtimeSessionState
 from atlas.safety.masking import preview_text
@@ -198,7 +198,18 @@ class AtlasConversationOrchestrator:
             return False
 
         sent_before = len(self.realtime_client.sent_events)
-        did_send = self.audio_pipeline.pump_microphone_once()
+        try:
+            did_send = self.audio_pipeline.pump_microphone_once()
+        except RealtimeTransportError as exc:
+            self.last_error = str(exc)
+            logger.warning("realtime_transport_error_during_audio_pump", extra={"error": str(exc)})
+            self._record(
+                ConversationRecordKind.ERROR, message=f"Transport error during audio: {exc}"
+            )
+            self.close_active_session()
+            self._resume_wake_word_listening()
+            return False
+
         if did_send:
             self._record_sent_events_since(sent_before)
         return did_send
@@ -208,7 +219,18 @@ class AtlasConversationOrchestrator:
             return None
 
         sent_before = len(self.realtime_client.sent_events)
-        event = self.realtime_client.handle_next_event()
+        try:
+            event = self.realtime_client.handle_next_event()
+        except RealtimeTransportError as exc:
+            self.last_error = str(exc)
+            logger.warning("realtime_transport_error_during_receive", extra={"error": str(exc)})
+            self._record(
+                ConversationRecordKind.ERROR, message=f"Transport error during receive: {exc}"
+            )
+            self.close_active_session()
+            self._resume_wake_word_listening()
+            return None
+
         if event is None:
             return None
 

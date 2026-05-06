@@ -123,6 +123,7 @@ class TrayApp:
         wake_word_listening: bool = False,
         push_to_talk_state: str = "idle",
         last_error: str | None = None,
+        realtime_latency: object | None = None,
     ) -> StatusModel:
         status = build_status_model(
             state=state,
@@ -144,6 +145,7 @@ class TrayApp:
             push_to_talk_hotkey=config.push_to_talk_hotkey,
             model=config.model,
             model_preset=config.model_preset,
+            realtime_latency=realtime_latency,
         )
         self.sync_status(status)
         return status
@@ -392,6 +394,7 @@ class TrayApp:
         push_to_talk_state: Callable[[], str] | None = None,
         memory_enabled: Callable[[], bool] | None = None,
         last_error: Callable[[], str | None] | None = None,
+        realtime_latency: Callable[[], object] | None = None,
     ) -> Callable[[AtlasState], None]:
         def sync(state: AtlasState) -> None:
             self.sync_from_runtime(
@@ -402,6 +405,7 @@ class TrayApp:
                 push_to_talk_state=push_to_talk_state() if push_to_talk_state else "idle",
                 memory_enabled=memory_enabled() if memory_enabled else None,
                 last_error=last_error() if last_error else None,
+                realtime_latency=realtime_latency() if realtime_latency else None,
             )
 
         lifecycle.add_state_listener(sync)

@@ -942,9 +942,16 @@ def create_wake_word_provider(
 ) -> WakeWordProvider:
     normalized = provider_name.strip().casefold()
     if normalized in {"windows_speech", "windowsspeech", "windows"}:
-        return WindowsSpeechWakeWordProvider(
+        provider = WindowsSpeechWakeWordProvider(
             wake_word,
             inference_threshold=inference_threshold,
+        )
+        if not allow_mock_fallback:
+            return provider
+
+        return FallbackWakeWordProvider(
+            primary=provider,
+            fallback=MockWakeWordProvider(wake_word=wake_word),
         )
 
     if normalized == "vosk":

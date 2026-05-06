@@ -15,14 +15,22 @@ and are resolved at runtime via ``atlas.packaging.paths``.
 """
 
 from pathlib import Path
+import importlib.util
 
 block_cipher = None
 project_root = Path(SPECPATH)
+vosk_spec = importlib.util.find_spec("vosk")
+vosk_package_dir = Path(vosk_spec.origin).parent if vosk_spec and vosk_spec.origin else None
+vosk_binaries = (
+    [(str(path), "vosk") for path in vosk_package_dir.glob("*.dll")]
+    if vosk_package_dir
+    else []
+)
 
 a = Analysis(
     [str(project_root / "atlas" / "app" / "main.py")],
     pathex=[str(project_root)],
-    binaries=[],
+    binaries=vosk_binaries,
     datas=[
         # Ship .env.example so the user has a template next to the .exe
         (str(project_root / ".env.example"), "."),
@@ -41,6 +49,7 @@ a = Analysis(
         "atlas.audio.pipeline",
         "atlas.audio.speaker",
         "atlas.audio.wake_word",
+        "vosk",
         "atlas.memory",
         "atlas.memory.service",
         "atlas.memory.sqlite_store",
@@ -86,7 +95,6 @@ a = Analysis(
     excludes=[
         # Optional deps — not bundled by default
         "openwakeword",
-        "vosk",
         "pystray",
         "pywebview",
         # Heavy scientific stack — sounddevice is included but numpy/scipy

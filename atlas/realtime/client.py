@@ -34,6 +34,9 @@ from atlas.tools.schemas import ToolResult
 
 logger = logging.getLogger(__name__)
 
+RESPONSE_CANCEL_EVENT = "response.cancel"
+CONVERSATION_ITEM_TRUNCATE_EVENT = "conversation.item.truncate"
+
 TOOL_RESULT_RESPONSE_INSTRUCTIONS = """
 Araç sonucundan sonra yalnızca sonucu söyle.
 "Tamam", "harika", "elbette", "olur" gibi dolgu/onay kelimeleriyle başlama.
@@ -301,6 +304,30 @@ class RealtimeClient:
     def commit_audio_turn(self) -> None:
         self.commit_input_audio_buffer()
         self.request_response()
+
+    def cancel_response(self) -> None:
+        self._send_event({"type": RESPONSE_CANCEL_EVENT})
+        logger.info("realtime_response_cancel_sent")
+
+    def truncate_conversation_item(
+        self,
+        *,
+        item_id: str,
+        content_index: int = 0,
+        audio_end_ms: int,
+    ) -> None:
+        self._send_event(
+            {
+                "type": CONVERSATION_ITEM_TRUNCATE_EVENT,
+                "item_id": item_id,
+                "content_index": max(0, int(content_index)),
+                "audio_end_ms": max(0, int(audio_end_ms)),
+            }
+        )
+        logger.info(
+            "realtime_conversation_item_truncate_sent",
+            extra={"item_id": item_id, "audio_end_ms": audio_end_ms},
+        )
 
     def send_event(self, event: dict[str, Any]) -> None:
         self._send_event(event)

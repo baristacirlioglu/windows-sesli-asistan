@@ -13,7 +13,8 @@ from atlas.tools.schemas import ToolResult
 class WhatsAppTool(BaseTool):
     name: ClassVar[str] = "whatsapp.message"
     description: ClassVar[str] = (
-        "Prepare WhatsApp message drafts. Sending is high risk and not implemented."
+        "Prepare WhatsApp message drafts only. Do not use this to open WhatsApp; "
+        "for 'WhatsApp ac' or opening the app, use app.launch."
     )
     risk_level: ClassVar[RiskLevel] = RiskLevel.HIGH
     input_schema: ClassVar[dict[str, Any]] = {

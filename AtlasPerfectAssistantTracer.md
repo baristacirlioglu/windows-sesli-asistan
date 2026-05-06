@@ -250,7 +250,7 @@ python -m pytest -q
 
 ## Phase 13 - Realtime Latency, Barge-in ve Recovery
 
-Durum: Beklemede.
+Durum: Tamamlandi.
 
 Amac:
 
@@ -295,6 +295,87 @@ python -m pytest atlas/tests/test_realtime_client.py atlas/tests/test_realtime_t
 python -m pytest atlas/tests/test_phase10_orchestration_recovery.py -q
 python -m pytest -q
 ```
+
+Tamamlanan ciktilar:
+
+- Realtime interruption davranisi coding oncesi resmi OpenAI Realtime
+  dokumanlarindan tekrar dogrulandi:
+  - WebSocket audio akisinda client, Base64 audio chunk gonderme/alma ve
+    playback yonetiminden sorumlu.
+  - `input_audio_buffer.speech_started` kullanici konusmasinin basladigini
+    bildirir; WebSocket client mevcut playback'i hemen durdurup oynanmamis
+    audio icin `conversation.item.truncate` gondermelidir.
+  - Push-to-talk WebSocket akisinda yeni input baslarken aktif response varsa
+    `response.cancel`, ongoing playback varsa `conversation.item.truncate`,
+    release sonrasinda `input_audio_buffer.commit` ve `response.create`
+    beklenen eventlerdir.
+- `RealtimeLatencyTracer` ve `RealtimeLatencySnapshot` eklendi. Runtime artik
+  su alanlari fake-first ve diagnostics uyumlu olarak tasir:
+  `session_connect_ms`, `first_audio_frame_ms`, `first_assistant_audio_ms`,
+  `interruption_cutoff_ms`, `reconnect_ms`, `reconnect_attempts`, `last_error`.
+- Orchestrator aktif assistant response/item state'ini takip eder. Assistant
+  audio delta suresi PCM byte sayisindan hesaplanir; barge-in sirasinda oynanan
+  kisim kadar `audio_end_ms` ile truncate edilir.
+- Barge-in policy testli hale getirildi:
+  - `input_audio_buffer.speech_started` -> speaker playback clear,
+    aktif response icin `response.cancel`, aktif assistant item varsa
+    `conversation.item.truncate`.
+  - PTT awaiting-response durumundayken yeni button down/toggle tekrar
+    dinlemeye gecer, onceki assistant playback/response'u keser ve input
+    buffer'i temizler.
+  - Transcript/history kayitlari korunur; interruption ayrica
+    `ASSISTANT_INTERRUPTED` conversation record'i olarak tutulur.
+- Recovery policy sertlestirildi:
+  - Transport error, audio pump veya receive tarafinda yakalanir; session/audio
+    kapatilir, lifecycle wake/PTT/manual moda temiz geri dondurulur.
+  - `ATLAS_REALTIME_RECONNECT_MAX_ATTEMPTS` ve
+    `ATLAS_REALTIME_RECONNECT_BACKOFF_SECONDS` eklendi. Default retry 0'dur;
+    retry acilirsa bounded calisir ve `reconnect_ms` snapshot'a yansir.
+  - Recovery basarili olursa `last_error` temizlenir; retry basarisizsa son
+    hata status/diagnostics tarafinda gorunur kalir.
+- Status/diagnostics sozlesmesi latency snapshot'i okuyacak sekilde genisledi.
+  `StatusModel.realtime_latency`, tray runtime sync ve diagnostic export
+  payload'i ayni snapshot'i maskelenmis JSON icinde tasiyabilir.
+- Runtime loop siniri mevcut bounded `pump_realtime_io_once` uzerinden korundu;
+  Phase 13 degisiklikleri polling/backpressure davranisini fake-first testlerle
+  bozmadan audio pump ve receive error sinirlarini tek recovery yoluna topladi.
+- Kullanici dirty degisiklikleri korunarak kapsamla uyumlu kaldi:
+  app discovery/tool aciklamalari, Vosk bundle siniri, speaker jitter buffer ve
+  build sirasinda kullanici dosyalarini koruma degisiklikleri revert edilmedi.
+- Yeni test dosyasi:
+  `atlas/tests/test_phase13_realtime_latency_barge_in_recovery.py`.
+
+OpenAI dokuman kontrolu:
+
+- Resmi Realtime conversations dokumaninin interruption/truncation bolumu,
+  WebSocket client'in `input_audio_buffer.speech_started` eventini izlemesini,
+  playback'i durdurmasini ve `conversation.item.truncate` ile oynanmamis audio
+  kismini conversation state'ten cikarmasini dogrular.
+- Resmi Realtime conversations WebSocket PTT bolumu, push down sirasinda
+  gerekirse `response.cancel` ve `conversation.item.truncate`, push up
+  sonrasinda `input_audio_buffer.commit` ve `response.create` eventlerini
+  dogrular.
+- Resmi Realtime WebSocket dokumani, session'in client-sent/server-sent JSON
+  eventleriyle yonetildigini ve WebSocket client'in Base64 audio chunk'larini
+  islemekten sorumlu oldugunu dogrular.
+
+Dogrulama:
+
+```powershell
+python -m ruff check .
+python -m pytest atlas/tests/test_realtime_client.py atlas/tests/test_realtime_transport.py -q
+python -m pytest atlas/tests/test_phase10_orchestration_recovery.py -q
+python -m pytest atlas/tests/test_phase13_realtime_latency_barge_in_recovery.py -q
+python -m pytest -q
+```
+
+Son sonuc:
+
+- `python -m ruff check .` basarili.
+- Realtime client/transport testleri: 8 passed.
+- Phase 10 recovery testleri: 2 passed.
+- Phase 13 testleri: 5 passed.
+- Full suite: 156 passed.
 
 ## Phase 14 - Ana Asistan Arayuzu
 
@@ -468,8 +549,8 @@ Kabul kriterleri:
 | --- | --- | --- |
 | 11 - Plan Reconciliation ve Control Plane | Tamamlandi | Voice mode + model preset config/UI testleri gecti |
 | 12 - Bas-Konus Runtime | Tamamlandi | PTT hold/toggle fake runtime testleri gecti |
-| 13 - Realtime Latency/Barge-in/Recovery | Siradaki | interruption + reconnect + latency tracer testleri gecer |
-| 14 - Ana Asistan Arayuzu | Beklemede | Main window PTT/model/status callbacks test edilir |
+| 13 - Realtime Latency/Barge-in/Recovery | Tamamlandi | interruption + reconnect + latency tracer testleri gecti |
+| 14 - Ana Asistan Arayuzu | Siradaki | Main window PTT/model/status callbacks test edilir |
 | 15 - Gercek Ses Deneyimi | Beklemede | live audio checklist ve voice UX smoke tamamlanir |
 | 16 - Tool Yetkinligi ve Guvenlik | Beklemede | guvenli tool kapsam genisler, HIGH policy bozulmaz |
 | 17 - Release Hardening | Beklemede | dev + frozen smoke gecer |
@@ -490,13 +571,9 @@ Kabul kriterleri:
 
 ## Kesin Sonraki Adim
 
-Phase 13 ile devam et:
+Phase 14 ile devam et:
 
-1. Realtime latency, barge-in ve recovery davranislarini resmi OpenAI
-   dokumanlariyla tekrar dogrula.
-2. Assistant response cancel/interruption politikasini fake transport ile testli
-   hale getir.
-3. Playback clear, response cancel ve transcript/history reconciliation
-   sinirlarini sertlestir.
-4. Reconnect ve latency tracer eventlerini diagnostic status ile uyumlu hale
-   getir.
+1. Ana Atlas penceresini headless/fake shell sozlesmesiyle ekle.
+2. PTT button, model segmented control, realtime connection indicator,
+   transcript/activity feed ve last error/retry yuzeyini status modelden besle.
+3. Phase 13 latency/recovery snapshot'ini UI'da okunabilir hale getir.

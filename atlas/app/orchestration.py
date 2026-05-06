@@ -4,6 +4,7 @@ import base64
 import binascii
 import json
 import logging
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -20,6 +21,7 @@ from atlas.audio.wake_word import WakeWordEvent, WakeWordListener
 from atlas.memory.service import AtlasMemory
 from atlas.realtime.client import RealtimeClient, RealtimeTransportError
 from atlas.realtime.events import RealtimeEvent, RealtimeEventType, normalize_realtime_event
+from atlas.realtime.latency import RealtimeLatencySnapshot, RealtimeLatencyTracer
 from atlas.realtime.session import RealtimeSessionState
 from atlas.safety.masking import preview_text
 
@@ -40,6 +42,7 @@ class ConversationRecordKind(StrEnum):
     PUSH_TO_TALK_FINISHED = "push_to_talk_finished"
     PUSH_TO_TALK_RESPONSE_COMPLETED = "push_to_talk_response_completed"
     PUSH_TO_TALK_CANCELLED = "push_to_talk_cancelled"
+    ASSISTANT_INTERRUPTED = "assistant_interrupted"
     SLEEP_REQUESTED = "sleep_requested"
     SHUTDOWN_REQUESTED = "shutdown_requested"
     ERROR = "error"
@@ -49,6 +52,22 @@ class ConversationRecordKind(StrEnum):
 class ConversationRecord:
     kind: ConversationRecordKind
     payload: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class AssistantPlaybackState:
+    response_id: str | None = None
+    item_id: str | None = None
+    content_index: int = 0
+    audio_played_ms: int = 0
+    in_progress: bool = False
+
+    def reset(self) -> None:
+        self.response_id = None
+        self.item_id = None
+        self.content_index = 0
+        self.audio_played_ms = 0
+        self.in_progress = False
 
 
 class AtlasConversationOrchestrator:
@@ -61,6 +80,7 @@ class AtlasConversationOrchestrator:
         realtime_client: RealtimeClient,
         audio_pipeline: AudioPipeline | None = None,
         memory: AtlasMemory | None = None,
+        clock: Callable[[], float] | None = None,
     ) -> None:
         self.config = config
         self.lifecycle = lifecycle
@@ -68,12 +88,14 @@ class AtlasConversationOrchestrator:
         self.realtime_client = realtime_client
         self.audio_pipeline = audio_pipeline
         self.memory = memory
+        self.latency_tracer = RealtimeLatencyTracer(clock=clock)
         self.last_error: str | None = None
         self._history: list[ConversationRecord] = []
         self._wake_callback_registered = False
         self._active_session_start_index: int | None = None
         self._active_input_source: str | None = None
         self._push_to_talk_response_listeners: list[Callable[[RealtimeEvent], None]] = []
+        self._active_assistant_playback = AssistantPlaybackState()
 
     @property
     def history(self) -> list[ConversationRecord]:
@@ -86,6 +108,10 @@ class AtlasConversationOrchestrator:
     @property
     def active_input_source(self) -> str | None:
         return self._active_input_source
+
+    @property
+    def latency_snapshot(self) -> RealtimeLatencySnapshot:
+        return self.latency_tracer.snapshot()
 
     @property
     def is_push_to_talk_active(self) -> bool:
@@ -195,15 +221,20 @@ class AtlasConversationOrchestrator:
                 if session is None:
                     raise RuntimeError("Realtime session is connected without session state.")
             else:
+                self.latency_tracer.mark_session_connect_started()
                 session = self.realtime_client.connect(force_real_transport=force_real_transport)
                 self._record_sent_events_since(sent_before)
                 if session.state is RealtimeSessionState.ERROR:
                     raise RuntimeError(session.last_error or "Realtime session failed.")
+                self.latency_tracer.mark_session_connected()
 
-            if self.audio_pipeline and not self.audio_pipeline.is_running:
+            if self.audio_pipeline and (
+                not self.audio_pipeline.is_running or not self.audio_pipeline.is_input_enabled
+            ):
                 self.audio_pipeline.start()
         except Exception as exc:
             self.last_error = str(exc)
+            self.latency_tracer.mark_error(str(exc))
             logger.exception("conversation_start_failed")
             self._record(ConversationRecordKind.ERROR, message=str(exc))
             self.close_active_session()
@@ -211,6 +242,7 @@ class AtlasConversationOrchestrator:
             return False
 
         self._active_input_source = requested_source
+        self.latency_tracer.mark_turn_started()
         self._record(
             ConversationRecordKind.SESSION_STARTED,
             session_id=session.session_id or session.local_session_id,
@@ -235,12 +267,15 @@ class AtlasConversationOrchestrator:
 
         sent_before = len(self.realtime_client.sent_events)
         try:
+            self.latency_tracer.mark_session_connect_started()
             session = self.realtime_client.connect(force_real_transport=force_real_transport)
             self._record_sent_events_since(sent_before)
             if session.state is RealtimeSessionState.ERROR:
                 raise RuntimeError(session.last_error or "Realtime session failed.")
+            self.latency_tracer.mark_session_connected()
         except Exception as exc:
             self.last_error = str(exc)
+            self.latency_tracer.mark_error(str(exc))
             logger.warning("realtime_preconnect_failed", extra={"error": str(exc)})
             self._record(ConversationRecordKind.ERROR, message=f"Realtime preconnect: {exc}")
             return False
@@ -273,15 +308,18 @@ class AtlasConversationOrchestrator:
 
         sent_before = len(self.realtime_client.sent_events)
         try:
+            self.interrupt_active_assistant_response(reason="push_to_talk_begin")
             self.realtime_client.clear_input_audio_buffer()
         except Exception as exc:
             self.last_error = str(exc)
+            self.latency_tracer.mark_error(str(exc))
             logger.warning("push_to_talk_clear_buffer_failed", extra={"error": str(exc)})
             self._record(ConversationRecordKind.ERROR, message=f"PTT clear buffer: {exc}")
             self.cancel_push_to_talk()
             return False
 
         self._record_sent_events_since(sent_before)
+        self.latency_tracer.mark_turn_started()
         self._record(
             ConversationRecordKind.PUSH_TO_TALK_STARTED,
             lifecycle_state=self.lifecycle.state.value,
@@ -301,6 +339,7 @@ class AtlasConversationOrchestrator:
             self.realtime_client.commit_audio_turn()
         except Exception as exc:
             self.last_error = str(exc)
+            self.latency_tracer.mark_error(str(exc))
             logger.warning("push_to_talk_commit_failed", extra={"error": str(exc)})
             self._record(ConversationRecordKind.ERROR, message=f"PTT commit: {exc}")
             self.cancel_push_to_talk()
@@ -377,6 +416,32 @@ class AtlasConversationOrchestrator:
             self._record_sent_events_since(sent_before)
         return self.lifecycle.state
 
+    def interrupt_active_assistant_response(self, *, reason: str) -> bool:
+        playback = self._active_assistant_playback
+        if not (playback.in_progress or playback.response_id or playback.item_id):
+            return False
+
+        audio_end_ms = max(0, int(playback.audio_played_ms))
+        if playback.in_progress or playback.response_id:
+            self.realtime_client.cancel_response()
+        if playback.item_id and audio_end_ms >= 0:
+            self.realtime_client.truncate_conversation_item(
+                item_id=playback.item_id,
+                content_index=playback.content_index,
+                audio_end_ms=audio_end_ms,
+            )
+
+        self.latency_tracer.mark_interruption(audio_end_ms=audio_end_ms)
+        self._record(
+            ConversationRecordKind.ASSISTANT_INTERRUPTED,
+            reason=reason,
+            response_id=playback.response_id,
+            item_id=playback.item_id,
+            audio_end_ms=audio_end_ms,
+        )
+        playback.reset()
+        return True
+
     def pump_audio_once(self) -> bool:
         if not self.audio_pipeline or not self.realtime_client.connected:
             return False
@@ -385,13 +450,7 @@ class AtlasConversationOrchestrator:
         try:
             did_send = self.audio_pipeline.pump_microphone_once()
         except RealtimeTransportError as exc:
-            self.last_error = str(exc)
-            logger.warning("realtime_transport_error_during_audio_pump", extra={"error": str(exc)})
-            self._record(
-                ConversationRecordKind.ERROR, message=f"Transport error during audio: {exc}"
-            )
-            self.close_active_session()
-            self._resume_wake_word_listening()
+            self._recover_from_transport_error(exc, operation="audio")
             return False
 
         if did_send:
@@ -406,25 +465,26 @@ class AtlasConversationOrchestrator:
         try:
             event = self.realtime_client.handle_next_event()
         except RealtimeTransportError as exc:
-            self.last_error = str(exc)
-            logger.warning("realtime_transport_error_during_receive", extra={"error": str(exc)})
-            self._record(
-                ConversationRecordKind.ERROR, message=f"Transport error during receive: {exc}"
-            )
-            self.close_active_session()
-            self._resume_wake_word_listening()
+            self._recover_from_transport_error(exc, operation="receive")
             return None
 
         if event is None:
             return None
 
-        self._handle_realtime_side_effects(event, sent_before=sent_before)
+        try:
+            self._handle_realtime_side_effects(event, sent_before=sent_before)
+        except RealtimeTransportError as exc:
+            self._recover_from_transport_error(exc, operation="receive_side_effect")
+            return None
         return event
 
     def handle_realtime_event(self, event: RealtimeEvent | Mapping[str, Any]) -> RealtimeEvent:
         sent_before = len(self.realtime_client.sent_events)
         realtime_event = self.realtime_client.handle_event(event)
-        self._handle_realtime_side_effects(realtime_event, sent_before=sent_before)
+        try:
+            self._handle_realtime_side_effects(realtime_event, sent_before=sent_before)
+        except RealtimeTransportError as exc:
+            self._recover_from_transport_error(exc, operation="event_side_effect")
         return realtime_event
 
     def enter_sleep_mode(self) -> AtlasState:
@@ -452,6 +512,7 @@ class AtlasConversationOrchestrator:
         sent_before: int,
     ) -> None:
         self._record(ConversationRecordKind.REALTIME_EVENT, event_type=str(event.type))
+        self._track_realtime_response_lifecycle(event)
 
         user_text = _extract_user_text(event)
         if user_text:
@@ -467,11 +528,62 @@ class AtlasConversationOrchestrator:
         if assistant_text:
             self._record(ConversationRecordKind.ASSISTANT_TEXT, text=assistant_text)
 
-        if self.audio_pipeline and self.audio_pipeline.handle_realtime_event(event):
+        audio_handled = False
+        if event.type == RealtimeEventType.INPUT_AUDIO_BUFFER_SPEECH_STARTED:
+            if self.audio_pipeline:
+                self.audio_pipeline.handle_realtime_event(event)
+            self.interrupt_active_assistant_response(reason="speech_started")
+        elif self.audio_pipeline:
+            audio_handled = self.audio_pipeline.handle_realtime_event(event)
+
+        if audio_handled:
+            self._track_assistant_audio_delta(event)
             self._record(ConversationRecordKind.ASSISTANT_AUDIO, event_type=str(event.type))
 
         self._record_sent_events_since(sent_before)
         self._notify_push_to_talk_response_listeners(event)
+
+    def _track_realtime_response_lifecycle(self, event: RealtimeEvent) -> None:
+        raw_event = event.raw_event
+        event_type = raw_event.get("type")
+        if event_type == RealtimeEventType.RESPONSE_CREATED:
+            response_id = _extract_response_id(raw_event)
+            self._active_assistant_playback = AssistantPlaybackState(
+                response_id=response_id,
+                in_progress=True,
+            )
+            return
+
+        if event_type in {
+            RealtimeEventType.RESPONSE_OUTPUT_ITEM_ADDED,
+            RealtimeEventType.RESPONSE_OUTPUT_ITEM_CREATED,
+        }:
+            item = raw_event.get("item")
+            if isinstance(item, Mapping):
+                item_id = item.get("id")
+                if isinstance(item_id, str) and item_id.strip():
+                    self._active_assistant_playback.item_id = item_id.strip()
+                    self._active_assistant_playback.content_index = _extract_content_index(
+                        raw_event
+                    )
+                    self._active_assistant_playback.in_progress = True
+            return
+
+        if event_type in {RealtimeEventType.RESPONSE_DONE, RealtimeEventType.RESPONSE_CANCELLED}:
+            self._active_assistant_playback.reset()
+
+    def _track_assistant_audio_delta(self, event: RealtimeEvent) -> None:
+        duration_ms = _audio_delta_duration_ms(
+            event.raw_event,
+            sample_rate=self.config.audio_sample_rate,
+            channels=self.config.audio_channels,
+            sample_width=self.config.audio_sample_width,
+        )
+        if duration_ms is None:
+            return
+        self._active_assistant_playback.in_progress = True
+        self._active_assistant_playback.audio_played_ms += duration_ms
+        self.latency_tracer.mark_first_assistant_audio()
 
     def _resume_wake_word_listening(self) -> None:
         if self.lifecycle.state is AtlasState.SHUTTING_DOWN:
@@ -485,6 +597,69 @@ class AtlasConversationOrchestrator:
         self.wake_word_listener.reset_cooldown()
         if self.wake_word_listener.start() and self.lifecycle.state is not AtlasState.LISTENING:
             self.lifecycle.start_wake_word_listening()
+
+    def _recover_from_transport_error(
+        self,
+        exc: RealtimeTransportError,
+        *,
+        operation: str,
+    ) -> None:
+        error = str(exc)
+        self.last_error = error
+        self.latency_tracer.mark_error(error)
+        logger.warning(
+            "realtime_transport_error_during_runtime",
+            extra={"operation": operation, "error": error},
+        )
+        self._record(
+            ConversationRecordKind.ERROR,
+            message=f"Transport error during {operation}: {error}",
+        )
+        self.close_active_session()
+        self._attempt_bounded_reconnect()
+        self._resume_wake_word_listening()
+
+    def _attempt_bounded_reconnect(self) -> bool:
+        max_attempts = max(0, int(self.config.realtime_reconnect_max_attempts))
+        if max_attempts <= 0 or self.lifecycle.state is AtlasState.SHUTTING_DOWN:
+            return False
+
+        for attempt in range(1, max_attempts + 1):
+            backoff = max(0.0, float(self.config.realtime_reconnect_backoff_seconds))
+            if backoff:
+                time.sleep(backoff)
+
+            sent_before = len(self.realtime_client.sent_events)
+            self.latency_tracer.mark_reconnect_started()
+            try:
+                session = self.realtime_client.connect()
+                self._record_sent_events_since(sent_before)
+                if session.state is RealtimeSessionState.ERROR:
+                    raise RealtimeTransportError(
+                        session.last_error or "Realtime reconnect failed."
+                    )
+            except Exception as retry_exc:
+                self.last_error = str(retry_exc)
+                self.latency_tracer.mark_error(str(retry_exc))
+                logger.warning(
+                    "realtime_reconnect_attempt_failed",
+                    extra={
+                        "attempt": attempt,
+                        "max_attempts": max_attempts,
+                        "error": str(retry_exc),
+                    },
+                )
+                continue
+
+            self.last_error = None
+            self.latency_tracer.mark_reconnect_finished()
+            logger.info(
+                "realtime_reconnect_attempt_succeeded",
+                extra={"attempt": attempt, "max_attempts": max_attempts},
+            )
+            return True
+
+        return False
 
     def _notify_push_to_talk_response_listeners(self, event: RealtimeEvent) -> None:
         if (
@@ -510,11 +685,16 @@ class AtlasConversationOrchestrator:
         for event in self.realtime_client.sent_events[sent_before:]:
             event_type = event.get("type")
             if event_type == INPUT_AUDIO_BUFFER_APPEND_EVENT:
+                self.latency_tracer.mark_first_audio_frame_sent()
                 self._record(
                     ConversationRecordKind.USER_AUDIO,
                     event_type=event_type,
                     audio_bytes=_encoded_audio_byte_count(event.get("audio")),
                 )
+                continue
+
+            if event_type == "response.create":
+                self.latency_tracer.mark_response_requested()
                 continue
 
             if _is_tool_result_event(event):
@@ -728,6 +908,46 @@ def _encoded_audio_byte_count(value: Any) -> int | None:
         return len(base64.b64decode(value, validate=True))
     except (binascii.Error, ValueError):
         return None
+
+
+def _audio_delta_duration_ms(
+    event: Mapping[str, Any],
+    *,
+    sample_rate: int,
+    channels: int,
+    sample_width: int,
+) -> int | None:
+    delta = event.get("delta")
+    if not isinstance(delta, str) or not delta.strip():
+        return None
+    try:
+        byte_count = len(base64.b64decode(delta, validate=True))
+    except (binascii.Error, ValueError):
+        return None
+
+    bytes_per_ms = max(1, sample_rate * channels * sample_width / 1000)
+    return max(0, int(round(byte_count / bytes_per_ms)))
+
+
+def _extract_response_id(raw_event: Mapping[str, Any]) -> str | None:
+    response_id = raw_event.get("response_id")
+    if isinstance(response_id, str) and response_id.strip():
+        return response_id.strip()
+
+    response = raw_event.get("response")
+    if isinstance(response, Mapping):
+        nested_id = response.get("id")
+        if isinstance(nested_id, str) and nested_id.strip():
+            return nested_id.strip()
+    return None
+
+
+def _extract_content_index(raw_event: Mapping[str, Any]) -> int:
+    for key in ("content_index", "output_index"):
+        value = raw_event.get(key)
+        if isinstance(value, int):
+            return max(0, value)
+    return 0
 
 
 def _count_records(

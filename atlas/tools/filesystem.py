@@ -28,19 +28,24 @@ class FileSystemTool(BaseTool):
                 "type": "string",
                 "description": (
                     "Folder path, relative to the user's home or absolute under the "
-                    "user's home. Aliases: home, desktop, documents, downloads."
+                    "user's home. Aliases: home, desktop/masaustu, documents/belgeler, "
+                    "downloads/indirilenler."
                 ),
             }
         },
         "required": ["path"],
         "additionalProperties": False,
     }
-    FOLDER_ALIASES: ClassVar[dict[str, str]] = {
-        "home": ".",
-        "~": ".",
-        "desktop": "Desktop",
-        "documents": "Documents",
-        "downloads": "Downloads",
+    FOLDER_ALIASES: ClassVar[dict[str, tuple[str, ...]]] = {
+        "home": (".",),
+        "~": (".",),
+        "desktop": ("Desktop", "OneDrive/Desktop", "Masaüstü", "OneDrive/Masaüstü"),
+        "masaüstü": ("Masaüstü", "OneDrive/Masaüstü", "Desktop", "OneDrive/Desktop"),
+        "masaustu": ("Masaüstü", "OneDrive/Masaüstü", "Desktop", "OneDrive/Desktop"),
+        "documents": ("Documents", "OneDrive/Documents", "Belgeler", "OneDrive/Belgeler"),
+        "belgeler": ("Belgeler", "OneDrive/Belgeler", "Documents", "OneDrive/Documents"),
+        "downloads": ("Downloads", "İndirilenler"),
+        "indirilenler": ("İndirilenler", "Downloads"),
     }
 
     def __init__(
@@ -147,7 +152,7 @@ class FileSystemTool(BaseTool):
     def _candidate_path(self, raw_path: str) -> Path:
         alias = self.FOLDER_ALIASES.get(raw_path.casefold())
         if alias is not None:
-            return self._home_root / alias
+            return self._first_existing_alias(alias)
 
         if raw_path.startswith(("~/", "~\\")):
             return self._home_root / raw_path[2:]
@@ -157,6 +162,13 @@ class FileSystemTool(BaseTool):
         if not candidate.is_absolute():
             candidate = self._home_root / candidate
         return candidate
+
+    def _first_existing_alias(self, aliases: tuple[str, ...]) -> Path:
+        candidates = [self._home_root / alias for alias in aliases]
+        for candidate in candidates:
+            if candidate.exists():
+                return candidate
+        return candidates[0]
 
     @staticmethod
     def _default_opener(path: Path) -> bool:

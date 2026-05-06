@@ -391,8 +391,20 @@ def test_openwakeword_factory_falls_back_to_mock_when_model_file_is_missing(
     assert isinstance(provider, MockWakeWordProvider)
 
 
-def test_windows_speech_factory_uses_real_voice_provider_boundary() -> None:
+def test_windows_speech_factory_uses_mock_fallback_when_allowed() -> None:
     provider = create_wake_word_provider("windows_speech", "hey atlas")
+
+    assert isinstance(provider, FallbackWakeWordProvider)
+    assert isinstance(provider.primary, WindowsSpeechWakeWordProvider)
+    assert isinstance(provider.fallback, MockWakeWordProvider)
+
+
+def test_windows_speech_factory_uses_real_voice_provider_when_fallback_disabled() -> None:
+    provider = create_wake_word_provider(
+        "windows_speech",
+        "hey atlas",
+        allow_mock_fallback=False,
+    )
 
     assert isinstance(provider, WindowsSpeechWakeWordProvider)
     assert provider.provider_name == "windows_speech"

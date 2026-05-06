@@ -17,7 +17,10 @@ YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtu
 
 class YouTubeTool(BaseTool):
     name: ClassVar[str] = "youtube.search"
-    description: ClassVar[str] = "Open safe YouTube search or video URLs in the default browser."
+    description: ClassVar[str] = (
+        "Open safe YouTube search or video URLs in the default browser. Use this for "
+        "Turkish commands like 'YouTube'da ara', 'sarki ac', or 'video oynat'."
+    )
     risk_level: ClassVar[RiskLevel] = RiskLevel.LOW
     input_schema: ClassVar[dict[str, Any]] = {
         "type": "object",

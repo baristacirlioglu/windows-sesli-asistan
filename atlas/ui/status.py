@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 from atlas.app.control_plane import (
     DEFAULT_MODEL,
@@ -64,6 +66,7 @@ class StatusModel:
     selected_model: str = DEFAULT_MODEL
     selected_model_preset: str | None = DEFAULT_MODEL_PRESET
     selected_model_label: str = "GPT Mini"
+    realtime_latency: dict[str, Any] = field(default_factory=dict)
     last_error: str | None = None
     quick_actions: list[QuickActionViewModel] = field(default_factory=list)
 
@@ -85,6 +88,7 @@ def build_status_model(
     push_to_talk_hotkey: str | None = None,
     model: str = DEFAULT_MODEL,
     model_preset: str | None = DEFAULT_MODEL_PRESET,
+    realtime_latency: Mapping[str, Any] | object | None = None,
 ) -> StatusModel:
     indicator = _indicator_for_state(state, last_error=last_error)
     normalized_voice_mode = normalize_voice_input_mode(voice_input_mode)
@@ -122,6 +126,7 @@ def build_status_model(
         selected_model=selected_model,
         selected_model_preset=selected_model_preset,
         selected_model_label=selected_model_label,
+        realtime_latency=_realtime_latency_payload(realtime_latency),
         last_error=last_error,
         quick_actions=quick_actions,
     )
@@ -179,6 +184,21 @@ def _normalize_push_to_talk_state(value: str | None) -> str:
 
 def _is_push_to_talk_active(state: str) -> bool:
     return state in {"listening", "awaiting_response"}
+
+
+def _realtime_latency_payload(value: Mapping[str, Any] | object | None) -> dict[str, Any]:
+    if value is None:
+        return {}
+    to_dict = getattr(value, "to_dict", None)
+    if callable(to_dict):
+        payload = to_dict()
+        return dict(payload) if isinstance(payload, Mapping) else {"value": payload}
+    if isinstance(value, Mapping):
+        return dict(value)
+    try:
+        return {key: item for key, item in vars(value).items() if not key.startswith("_")}
+    except TypeError:
+        return {"value": value}
 
 
 def _quick_actions_for_indicator(

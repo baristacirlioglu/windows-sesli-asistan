@@ -127,7 +127,7 @@ class SoundDeviceMicrophoneInput:
         try:
             import sounddevice as sd
         except ImportError as exc:
-            raise AudioDeviceError("sounddevice is required for real microphone input.") from exc
+            raise AudioDeviceError("Real microphone requires sounddevice.") from exc
 
         dtype = _dtype_for_sample_width(self.sample_width)
         blocksize = max(1, int(self.sample_rate * self.frame_duration_ms / 1000))
@@ -143,7 +143,7 @@ class SoundDeviceMicrophoneInput:
             self._stream.start()
         except Exception as exc:
             self._stream = None
-            raise AudioDeviceError("Could not start microphone input stream.") from exc
+            raise AudioDeviceError("Microphone could not start.") from exc
 
         self._running = True
         logger.info(
@@ -151,6 +151,7 @@ class SoundDeviceMicrophoneInput:
             extra={
                 "sample_rate": self.sample_rate,
                 "channels": self.channels,
+                "sample_width": self.sample_width,
                 "frame_duration_ms": self.frame_duration_ms,
                 "device": self.device,
             },

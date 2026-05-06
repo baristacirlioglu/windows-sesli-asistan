@@ -12,6 +12,7 @@ from typing import Any
 
 from atlas.app.config import AtlasConfig
 from atlas.app.control_plane import normalize_voice_input_mode
+from atlas.app.errors import technical_error_message, user_facing_error_message
 from atlas.app.lifecycle import AtlasLifecycle, AtlasState, normalize_turkish_command
 from atlas.audio.pipeline import (
     INPUT_AUDIO_BUFFER_APPEND_EVENT,
@@ -44,6 +45,7 @@ class ConversationRecordKind(StrEnum):
     PUSH_TO_TALK_CANCELLED = "push_to_talk_cancelled"
     ASSISTANT_INTERRUPTED = "assistant_interrupted"
     SLEEP_REQUESTED = "sleep_requested"
+    WAKE_REQUESTED = "wake_requested"
     SHUTDOWN_REQUESTED = "shutdown_requested"
     ERROR = "error"
 
@@ -233,10 +235,18 @@ class AtlasConversationOrchestrator:
             ):
                 self.audio_pipeline.start()
         except Exception as exc:
-            self.last_error = str(exc)
-            self.latency_tracer.mark_error(str(exc))
-            logger.exception("conversation_start_failed")
-            self._record(ConversationRecordKind.ERROR, message=str(exc))
+            technical_error = technical_error_message(exc) or "Conversation start failed."
+            self.last_error = technical_error
+            self.latency_tracer.mark_error(technical_error)
+            logger.exception(
+                "conversation_start_failed",
+                extra={"user_error": user_facing_error_message(exc)},
+            )
+            self._record(
+                ConversationRecordKind.ERROR,
+                message=technical_error,
+                user_message=user_facing_error_message(exc),
+            )
             self.close_active_session()
             self._resume_wake_word_listening()
             return False
@@ -404,6 +414,8 @@ class AtlasConversationOrchestrator:
         control_command = _classify_control_command(clean_text)
         if control_command == "sleep":
             return self.enter_sleep_mode()
+        if control_command == "wake":
+            return self.wake_from_sleep()
         if control_command == "shutdown":
             return self.shutdown()
 
@@ -452,6 +464,22 @@ class AtlasConversationOrchestrator:
         except RealtimeTransportError as exc:
             self._recover_from_transport_error(exc, operation="audio")
             return False
+        except Exception as exc:
+            technical_error = technical_error_message(exc) or "Audio pipeline failed."
+            self.last_error = technical_error
+            self.latency_tracer.mark_error(technical_error)
+            logger.exception(
+                "audio_pipeline_pump_failed",
+                extra={"user_error": user_facing_error_message(exc)},
+            )
+            self._record(
+                ConversationRecordKind.ERROR,
+                message=technical_error,
+                user_message=user_facing_error_message(exc),
+            )
+            self.close_active_session()
+            self._resume_wake_word_listening()
+            return False
 
         if did_send:
             self._record_sent_events_since(sent_before)
@@ -495,6 +523,14 @@ class AtlasConversationOrchestrator:
         logger.info("conversation_entered_sleep_mode", extra={"state": self.lifecycle.state})
         return self.lifecycle.state
 
+    def wake_from_sleep(self) -> AtlasState:
+        self._record(ConversationRecordKind.WAKE_REQUESTED)
+        if self.lifecycle.state is AtlasState.SLEEPING:
+            self.lifecycle.return_to_idle()
+        self._resume_wake_word_listening()
+        logger.info("conversation_wake_requested", extra={"state": self.lifecycle.state})
+        return self.lifecycle.state
+
     def shutdown(self) -> AtlasState:
         self._record(ConversationRecordKind.SHUTDOWN_REQUESTED)
         try:
@@ -521,6 +557,8 @@ class AtlasConversationOrchestrator:
             control_command = _classify_control_command(user_text)
             if control_command == "sleep":
                 self.enter_sleep_mode()
+            elif control_command == "wake":
+                self.wake_from_sleep()
             elif control_command == "shutdown":
                 self.shutdown()
 
@@ -804,9 +842,11 @@ class AtlasConversationOrchestrator:
 
 def _classify_control_command(text: str) -> str | None:
     normalized = normalize_turkish_command(text)
-    if normalized == "uyku moduna gec":
+    if normalized in {"uyku moduna gec", "uykuya gec", "uyku"}:
         return "sleep"
-    if normalized == "kendini kapat":
+    if normalized in {"uyan", "atlas uyan", "uyandir"}:
+        return "wake"
+    if normalized in {"kendini kapat", "kapat", "atlas kapat"}:
         return "shutdown"
     return None
 

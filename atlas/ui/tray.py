@@ -8,6 +8,8 @@ from typing import Any
 
 from atlas.app.config import AtlasConfig
 from atlas.app.lifecycle import AtlasLifecycle, AtlasState
+from atlas.audio.health import build_live_audio_checklist
+from atlas.audio.wake_word import describe_wake_word_setup
 from atlas.safety.confirmation import ConfirmationDecision, ConfirmationManager, ConfirmationStatus
 from atlas.safety.risk import RiskLevel
 from atlas.tools.schemas import ToolResult
@@ -159,6 +161,9 @@ class TrayApp:
             model=config.model,
             model_preset=config.model_preset,
             realtime_latency=realtime_latency,
+            audio_summary=build_live_audio_checklist(config).to_status_summary(),
+            wake_word_provider=config.wake_word_provider,
+            wake_word_setup=describe_wake_word_setup(config),
         )
         self.sync_status(status)
         return status

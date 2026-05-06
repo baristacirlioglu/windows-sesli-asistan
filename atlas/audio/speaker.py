@@ -100,7 +100,7 @@ class SoundDeviceSpeakerOutput:
         try:
             import sounddevice as sd
         except ImportError as exc:
-            raise AudioDeviceError("sounddevice is required for real speaker output.") from exc
+            raise AudioDeviceError("Real speaker output requires sounddevice.") from exc
 
         dtype = _dtype_for_sample_width(self.sample_width)
         try:
@@ -114,7 +114,7 @@ class SoundDeviceSpeakerOutput:
             self._stream.start()
         except Exception as exc:
             self._stream = None
-            raise AudioDeviceError("Could not start speaker output stream.") from exc
+            raise AudioDeviceError("Speaker could not start.") from exc
 
         self._running = True
         logger.info(
@@ -122,6 +122,7 @@ class SoundDeviceSpeakerOutput:
             extra={
                 "sample_rate": self.sample_rate,
                 "channels": self.channels,
+                "sample_width": self.sample_width,
                 "device": self.device,
                 "jitter_buffer_ms": self.jitter_buffer_ms,
             },

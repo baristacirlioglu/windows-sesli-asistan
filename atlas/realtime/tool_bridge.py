@@ -76,6 +76,7 @@ class ToolBridge:
         )
 
         if decision.requires_confirmation:
+            spoken_message = _spoken_confirmation_message(tool.name)
             pending = self.confirmation_manager.create_pending_action(
                 tool_name=tool.name,
                 args=request.arguments,
@@ -86,12 +87,14 @@ class ToolBridge:
             )
             return ToolResult(
                 success=False,
-                message=decision.reason,
+                message=spoken_message,
                 data={
                     "tool_name": tool.name,
                     "risk_level": risk_level.value,
                     "requires_confirmation": True,
                     "confirmation_status": "pending",
+                    "status_text": spoken_message,
+                    "spoken_confirmation_message": spoken_message,
                     "confirmation_expires_at": pending.expires_at.isoformat()
                     if pending.expires_at
                     else None,
@@ -284,6 +287,11 @@ def _decode_arguments(raw_arguments: Any) -> dict[str, Any]:
     if isinstance(raw_arguments, Mapping):
         return dict(raw_arguments)
     raise ValueError("Tool call arguments must be an object or JSON object string.")
+
+
+def _spoken_confirmation_message(tool_name: str) -> str:
+    _ = tool_name
+    return "Bu islem icin onay gerekiyor. Atlas penceresindeki onayi bekliyorum."
 
 
 def _confirmation_decision_result(decision: ConfirmationDecision) -> ToolResult:

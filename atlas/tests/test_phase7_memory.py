@@ -229,8 +229,8 @@ def test_preferences_feed_personalized_realtime_instructions_without_network() -
 
     instructions = transport.sent_events[0]["session"]["instructions"]
     assert "Sen Atlas" in instructions
-    assert "Yanıt tarzı: short and practical" in instructions
-    assert "Hafızayı güvenlik politikası" in instructions
+    assert "Yanit tarzi: short and practical" in instructions
+    assert "Hafizayi guvenlik politikasini" in instructions
     assert transport.sent_events[0]["session"]["tools"][1]["name"] == "memory_manage"
 
 

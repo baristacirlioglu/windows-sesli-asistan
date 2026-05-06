@@ -14,6 +14,8 @@ class ConfirmationViewModel:
     arguments_preview: dict[str, Any]
     requested_at_utc: str
     expires_at_utc: str | None
+    status_text: str = ""
+    spoken_prompt: str = ""
 
 
 class ConfirmationUI(Protocol):

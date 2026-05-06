@@ -421,6 +421,70 @@ Bu phase'te desktop automation, gercek WhatsApp gonderimi, PowerShell execution
 ve screen control kapsam disidir. Bu wake word siniri Phase 4 orchestration
 akisina asagida baglanir.
 
+## Phase 15 Gercek Ses Deneyimi
+
+Phase 15, gercek ses kurulumunu urun yuzeyine tasir ama test sozlesmesini
+degistirmez: unit testler fake mikrofon, fake hoparlor, fake Realtime transport
+ve headless UI ile calisir. Gercek mikrofon/hoparlor, OpenAI network, API key
+ve desktop automation yalnizca manuel smoke akislari icindir.
+
+Live audio checklist:
+
+```powershell
+# Config ve UI gorunurlugu; stream baslatmaz.
+python -m atlas.app.main --live-audio-check
+
+# Manuel real stream probe. Gercek cihazlari bir kez baslatir, OpenAI network kullanmaz.
+$env:ATLAS_AUDIO_FAKE_MODE = "false"
+python -m atlas.app.main --live-audio-check --live-audio-check-start-streams
+```
+
+Checklist su konulari tek yerde gosterir: mikrofon start/failure, speaker
+start/failure, sample rate/channel/sample width uyumu, input/output device
+secimi, input buffer frame sayisi ve speaker jitter buffer milisaniyesi.
+Teknik hata log/diagnostics tarafinda korunur; ana UI kisa kullanici hatasi
+gosterir.
+
+Real wake word yollari:
+
+```dotenv
+ATLAS_WAKE_WORD_PROVIDER=openwakeword
+ATLAS_WAKE_WORD_MODEL_PATH=C:/Users/<user>/AppData/Local/Atlas/models/hey-atlas.onnx
+ATLAS_WAKE_WORD_INFERENCE_FRAMEWORK=onnx
+ATLAS_WAKE_WORD_ALLOW_MOCK_FALLBACK=true
+```
+
+```powershell
+python -m pip install -e ".[dev,wake-word]"
+python -m atlas.app.main --live-wake-word --live-wake-word-timeout-seconds 120
+```
+
+Windows speech fallback yolu:
+
+```dotenv
+ATLAS_WAKE_WORD_PROVIDER=windows_speech
+ATLAS_WAKE_WORD_ALLOW_MOCK_FALLBACK=true
+```
+
+Windows `System.Speech` recognizer yoksa veya provider baslayamazsa mock
+fallback UI/status tarafinda gorunur kalir. Fallback kapatilirsa Atlas kisa bir
+kurulum hatasi gosterir ve teknik ayrinti loglarda kalir.
+
+Gercek ses + Realtime manuel smoke:
+
+```powershell
+$env:OPENAI_API_KEY = "sk-..."
+$env:ATLAS_REALTIME_ENABLED = "true"
+$env:ATLAS_REALTIME_MOCK_MODE = "false"
+$env:ATLAS_AUDIO_FAKE_MODE = "false"
+$env:ATLAS_DESKTOP_SHELL_BACKEND = "pystray_pywebview"
+python -m atlas.app.main --shell-backend pystray_pywebview
+```
+
+HIGH risk tool istekleri hem confirmation UI'da hem de sesli sonuc metninde
+"Bu islem icin onay gerekiyor. Atlas penceresindeki onayi bekliyorum." olarak
+gorunur. Onay gelmeden HIGH risk mutasyon calismaz.
+
 ## Phase 4 Conversation Orchestration
 
 Phase 4, onceki adapterleri tek bir uygulama akisi altinda birlestirir.

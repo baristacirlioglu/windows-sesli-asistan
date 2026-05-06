@@ -45,6 +45,15 @@ class SettingsViewModel:
     wake_word_provider: str
     wake_word_confidence_threshold: float
     wake_word_cooldown_seconds: float
+    wake_word_model_path: str | None
+    wake_word_inference_framework: str
+    wake_word_allow_mock_fallback: bool
+    audio_sample_rate: int
+    audio_channels: int
+    audio_sample_width: int
+    audio_frame_duration_ms: int
+    audio_buffer_frames: int
+    audio_output_jitter_buffer_ms: int
     audio_input_device: str | None
     audio_output_device: str | None
     audio_fake_mode: bool
@@ -191,6 +200,15 @@ def settings_view_from_config(
         wake_word_provider=config.wake_word_provider,
         wake_word_confidence_threshold=config.wake_word_confidence_threshold,
         wake_word_cooldown_seconds=config.wake_word_cooldown_seconds,
+        wake_word_model_path=config.wake_word_model_path,
+        wake_word_inference_framework=config.wake_word_inference_framework,
+        wake_word_allow_mock_fallback=config.wake_word_allow_mock_fallback,
+        audio_sample_rate=config.audio_sample_rate,
+        audio_channels=config.audio_channels,
+        audio_sample_width=config.audio_sample_width,
+        audio_frame_duration_ms=config.audio_frame_duration_ms,
+        audio_buffer_frames=config.audio_buffer_frames,
+        audio_output_jitter_buffer_ms=config.audio_output_jitter_buffer_ms,
         audio_input_device=config.audio_input_device,
         audio_output_device=config.audio_output_device,
         audio_fake_mode=config.audio_fake_mode,
@@ -228,6 +246,15 @@ def settings_view_from_values(
         "wake_word_provider": view.wake_word_provider,
         "wake_word_confidence_threshold": view.wake_word_confidence_threshold,
         "wake_word_cooldown_seconds": view.wake_word_cooldown_seconds,
+        "wake_word_model_path": view.wake_word_model_path,
+        "wake_word_inference_framework": view.wake_word_inference_framework,
+        "wake_word_allow_mock_fallback": view.wake_word_allow_mock_fallback,
+        "audio_sample_rate": view.audio_sample_rate,
+        "audio_channels": view.audio_channels,
+        "audio_sample_width": view.audio_sample_width,
+        "audio_frame_duration_ms": view.audio_frame_duration_ms,
+        "audio_buffer_frames": view.audio_buffer_frames,
+        "audio_output_jitter_buffer_ms": view.audio_output_jitter_buffer_ms,
         "audio_input_device": view.audio_input_device,
         "audio_output_device": view.audio_output_device,
         "audio_fake_mode": view.audio_fake_mode,
@@ -326,6 +353,25 @@ def build_settings_shell_layout(view: SettingsViewModel) -> SettingsShellLayout:
                         ),
                     ),
                     SettingsShellControl(
+                        "wake_word_model_path",
+                        "Wake model path",
+                        "text",
+                        view.wake_word_model_path or "",
+                    ),
+                    SettingsShellControl(
+                        "wake_word_inference_framework",
+                        "Wake inference",
+                        "select",
+                        view.wake_word_inference_framework,
+                        options=(("onnx", "onnx"), ("tflite", "tflite")),
+                    ),
+                    SettingsShellControl(
+                        "wake_word_allow_mock_fallback",
+                        "Mock fallback",
+                        "checkbox",
+                        view.wake_word_allow_mock_fallback,
+                    ),
+                    SettingsShellControl(
                         "audio_fake_mode",
                         "Fake audio mode",
                         "checkbox",
@@ -365,6 +411,42 @@ def build_settings_shell_layout(view: SettingsViewModel) -> SettingsShellLayout:
                         "select",
                         view.audio_output_device or "",
                         options=_device_options(view.audio_output_devices),
+                    ),
+                    SettingsShellControl(
+                        "audio_sample_rate",
+                        "Sample rate",
+                        "number",
+                        view.audio_sample_rate,
+                    ),
+                    SettingsShellControl(
+                        "audio_channels",
+                        "Channels",
+                        "number",
+                        view.audio_channels,
+                    ),
+                    SettingsShellControl(
+                        "audio_sample_width",
+                        "Sample width bytes",
+                        "number",
+                        view.audio_sample_width,
+                    ),
+                    SettingsShellControl(
+                        "audio_frame_duration_ms",
+                        "Frame duration ms",
+                        "number",
+                        view.audio_frame_duration_ms,
+                    ),
+                    SettingsShellControl(
+                        "audio_buffer_frames",
+                        "Input buffer frames",
+                        "number",
+                        view.audio_buffer_frames,
+                    ),
+                    SettingsShellControl(
+                        "audio_output_jitter_buffer_ms",
+                        "Speaker jitter ms",
+                        "number",
+                        view.audio_output_jitter_buffer_ms,
                     ),
                 ),
             ),
@@ -706,6 +788,18 @@ def _number_input_attributes(control_id: str) -> str:
         return ' min="0" max="1" step="0.01"'
     if control_id == "wake_word_cooldown_seconds":
         return ' min="1" max="300" step="1"'
+    if control_id == "audio_sample_rate":
+        return ' min="8000" max="96000" step="1000"'
+    if control_id == "audio_channels":
+        return ' min="1" max="8" step="1"'
+    if control_id == "audio_sample_width":
+        return ' min="1" max="4" step="1"'
+    if control_id == "audio_frame_duration_ms":
+        return ' min="5" max="200" step="5"'
+    if control_id == "audio_buffer_frames":
+        return ' min="1" max="500" step="1"'
+    if control_id == "audio_output_jitter_buffer_ms":
+        return ' min="0" max="1000" step="10"'
     return ""
 
 
@@ -769,6 +863,13 @@ def _validate_field(field_name: str, value: Any) -> Any:
             allowed = ", ".join(ALLOWED_WAKE_WORD_PROVIDERS)
             raise SettingsValidationError(f"{field_name}: provider must be one of {allowed}")
         return provider
+    if field_name == "wake_word_model_path":
+        return _optional_text(value, max_length=260)
+    if field_name == "wake_word_inference_framework":
+        framework = _required_text(field_name, value, max_length=20).casefold()
+        if framework not in {"onnx", "tflite"}:
+            raise SettingsValidationError(f"{field_name}: framework must be onnx or tflite")
+        return framework
     if field_name == "desktop_shell_backend":
         backend = _required_text(field_name, value, max_length=40).casefold()
         if backend not in ALLOWED_DESKTOP_SHELL_BACKENDS:
@@ -780,6 +881,7 @@ def _validate_field(field_name: str, value: Any) -> Any:
     if field_name in {
         "audio_fake_mode",
         "push_to_talk_toggle",
+        "wake_word_allow_mock_fallback",
         "memory_enabled",
         "memory_record_command_history",
         "memory_record_conversation_summaries",
@@ -787,6 +889,21 @@ def _validate_field(field_name: str, value: Any) -> Any:
         "desktop_shell_fallback_to_headless",
     }:
         return _bool_value(field_name, value)
+    if field_name == "audio_sample_rate":
+        return _bounded_int(field_name, value, minimum=8000, maximum=96000)
+    if field_name == "audio_channels":
+        return _bounded_int(field_name, value, minimum=1, maximum=8)
+    if field_name == "audio_sample_width":
+        parsed_width = _bounded_int(field_name, value, minimum=1, maximum=4)
+        if parsed_width not in {1, 2, 4}:
+            raise SettingsValidationError(f"{field_name}: value must be 1, 2 or 4")
+        return parsed_width
+    if field_name == "audio_frame_duration_ms":
+        return _bounded_int(field_name, value, minimum=5, maximum=200)
+    if field_name == "audio_buffer_frames":
+        return _bounded_int(field_name, value, minimum=1, maximum=500)
+    if field_name == "audio_output_jitter_buffer_ms":
+        return _bounded_int(field_name, value, minimum=0, maximum=1000)
     if field_name in {
         "wake_word_confidence_threshold",
         "wake_word_cooldown_seconds",

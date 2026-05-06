@@ -464,7 +464,7 @@ python -m pytest -q
 
 ## Phase 15 - Gercek Ses Deneyimi
 
-Durum: Beklemede.
+Durum: Tamamlandi.
 
 Amac:
 
@@ -490,10 +490,64 @@ Kabul kriterleri:
 Dogrulama:
 
 ```powershell
-python -m atlas.app.main --live-wake-word
-python -m atlas.app.main --shell-backend pystray_pywebview
+python -m ruff check .
+python -m pytest atlas/tests/test_audio_microphone.py -q
+python -m pytest atlas/tests/test_audio_speaker.py -q
+python -m pytest atlas/tests/test_audio_pipeline.py -q
+python -m pytest atlas/tests/test_config_audio.py -q
+python -m pytest atlas/tests/test_wake_word.py -q
+python -m pytest atlas/tests/test_phase14_assistant_window.py -q
+python -m pytest atlas/tests/test_phase15_real_voice_experience.py -q
 python -m pytest -q
 ```
+
+Tamamlanan ciktilar:
+
+- `atlas/audio/health.py` eklendi. Live audio checklist artik fake-first ve
+  manual-real ayrimini acik tasir:
+  mic start/failure, speaker start/failure, sample rate/channel/sample width,
+  input/output device secimi, input buffer frame sayisi ve speaker jitter ms.
+- `python -m atlas.app.main --live-audio-check` stream baslatmadan checklist
+  yazar. `--live-audio-check-start-streams`, manual smoke icin real/fake
+  adapterleri bir kez baslatip kapatir; OpenAI network veya API key kullanmaz.
+- Audio pipeline mikrofon frame formatini Realtime'a gondermeden once kontrol
+  eder. Format mismatch teknik ayrintiyla loglanir, UI tarafinda kisa kullanici
+  hatasi olarak gorunur.
+- Settings ve assistant status yuzeyi real voice setup bilgilerini tasir:
+  wake model path, inference framework, mock fallback, audio sample format,
+  buffer ve jitter degerleri gorunur/persist edilebilir hale geldi.
+- Wake word real-mode setup status'u eklendi:
+  openWakeWord model path, Vosk model klasoru, Windows speech provider metni ve
+  mock fallback'in aktif olup olmadigi UI/status tarafinda anlasilir.
+- Realtime persona/instructions kisa ve dogal Atlas kimligine cekildi.
+  `uyku moduna gec`, `uyan` ve `kendini kapat` akislari deterministik komut
+  sinirinda siniflandirilir.
+- Memory personalization realtime instructions icine yalnizca kisa, allowlistli
+  ve guvenli tercih ozetleri girer; safety/confirmation/tool kisitlarini
+  gevsetemeyecegi tekrar yazilir.
+- HIGH risk confirmation sonucunda hem UI confirmation view hem Realtime tool
+  result `spoken_confirmation_message` tasir:
+  "Bu islem icin onay gerekiyor. Atlas penceresindeki onayi bekliyorum."
+  Onay gelmeden HIGH risk mutasyon calismaz.
+- README Phase 15 manual smoke akislariyla guncellendi:
+  live audio checklist, openWakeWord, Windows speech fallback ve real
+  audio+Realtime manuel smoke komutlari.
+
+OpenAI dokuman kontrolu:
+
+- Resmi Realtime conversations dokumani, WebSocket audio akisini
+  `session.update`, `input_audio_buffer.append`, `input_audio_buffer.commit`,
+  `response.create` ve `response.output_audio.delta` eventleriyle tarif ediyor.
+- Phase 15 bu event/model sozlesmesini degistirmedi; sadece session/tool result
+  instructions metinleri ve yerel fake-first runtime/UI yuzeyleri cilalandi.
+
+Son sonuc:
+
+- `python -m ruff check .` basarili.
+- Audio microphone/speaker/pipeline/config targeted testleri basarili.
+- Wake word, Phase 14 assistant window ve Phase 15 real voice experience
+  targeted testleri basarili.
+- Full suite: 168 passed.
 
 ## Phase 16 - Tool Yetkinligi ve Guvenlik
 
@@ -595,8 +649,8 @@ Kabul kriterleri:
 | 12 - Bas-Konus Runtime | Tamamlandi | PTT hold/toggle fake runtime testleri gecti |
 | 13 - Realtime Latency/Barge-in/Recovery | Tamamlandi | interruption + reconnect + latency tracer testleri gecti |
 | 14 - Ana Asistan Arayuzu | Tamamlandi | Main window PTT/model/status callbacks test edilir |
-| 15 - Gercek Ses Deneyimi | Siradaki | live audio checklist ve voice UX smoke tamamlanir |
-| 16 - Tool Yetkinligi ve Guvenlik | Beklemede | guvenli tool kapsam genisler, HIGH policy bozulmaz |
+| 15 - Gercek Ses Deneyimi | Tamamlandi | live audio checklist ve voice UX fake-first testleri gecti |
+| 16 - Tool Yetkinligi ve Guvenlik | Siradaki | guvenli tool kapsam genisler, HIGH policy bozulmaz |
 | 17 - Release Hardening | Beklemede | dev + frozen smoke gecer |
 | 18 - Local Telemetry | Opsiyonel | masked local metrics calisir |
 
@@ -615,10 +669,9 @@ Kabul kriterleri:
 
 ## Kesin Sonraki Adim
 
-Phase 15 ile devam et:
+Phase 16 ile devam et:
 
-1. Gercek ses deneyimi icin mic/speaker/sample-rate/live audio checklist'ini
-   hazirla.
-2. Wake word real-mode kurulum ve fallback UI metinlerini netlestir.
-3. Voice persona, spoken confirmation ve kullaniciya giden hata metinlerini
-   fake-first testleri bozmadan urunlestir.
+1. App launcher alias/discovery kalitesini artir.
+2. Browser/Youtube/filesystem tool UX metinlerini dogal ve guvenli hale getir.
+3. HIGH risk confirmation politikasini bozmadan guvenli tool kapsamlarini
+   secerek genislet.

@@ -38,10 +38,12 @@ RESPONSE_CANCEL_EVENT = "response.cancel"
 CONVERSATION_ITEM_TRUNCATE_EVENT = "conversation.item.truncate"
 
 TOOL_RESULT_RESPONSE_INSTRUCTIONS = """
-Araç sonucundan sonra yalnızca sonucu söyle.
-"Tamam", "harika", "elbette", "olur" gibi dolgu/onay kelimeleriyle başlama.
-Uygulama açıldıysa sadece "Uygulama açıldı." gibi kısa ve anlamlı bir cümle kur.
-İşlem başarısızsa sebebi kısa Türkçe bir cümleyle söyle.
+Arac sonucundan sonra yalnizca sonucu soyle.
+Eger sonuc requires_confirmation=true veya pending_confirmation_id tasiyorsa sadece sunu soyle:
+"Bu islem icin onay gerekiyor. Atlas penceresindeki onayi bekliyorum."
+"Tamam", "harika", "elbette", "olur" gibi dolgu/onay kelimeleriyle baslama.
+Uygulama acildiysa sadece "Uygulama acildi." gibi kisa ve anlamli bir cumle kur.
+Islem basarisizsa sebebi kisa Turkce bir cumleyle soyle.
 """.strip()
 
 

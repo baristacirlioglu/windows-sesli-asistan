@@ -64,6 +64,23 @@ icerikleri preview + length formatina cevrilir; URL query icindeki `text` ve
 secret parametreleri de maskelenir. Testler gercek desktop automation
 kullanmadan bu result sozlesmesini dogrular.
 
+Phase 16 ile tool result mesajlari sesli asistan deneyimine uygun dogal ve kisa
+Turkce metinler tasir. Ornegin `app.launch` basarili oldugunda "Chrome aciliyor",
+`browser.open_url` basarili oldugunda "google.com tarayicida aciliyor",
+`filesystem.open_folder` hata verdiginde "Sadece ev klasorunun icindeki
+klasorleri acabilirim" gibi metinler doner.
+
+Mevcut tool'lar ve guvenlik sinirlari:
+
+- `app.launch`: Whitelist kapsaminda Chrome, Edge, Firefox, vb. alias'larini destekler. Turkce dogal komutlar normalize edilir. MEDIUM risk.
+- `browser.open_url`: Sadece validated http/https URL acar. LOW risk.
+- `youtube.search`: search/play_video ayrimi korunur. Canonical watch URL davranisi bozulmaz. LOW risk.
+- `filesystem.open_folder`: User-home-only safe path policy. Dosya silme, tasima, yazma yoktur. MEDIUM risk.
+- `whatsapp.message`: draft_message guvenli draft olarak kalir. send_message disabled kalir. HIGH risk.
+- `powershell.disabled`: Default disabled. Arbitrary execution yoktur. HIGH risk.
+- `screen.placeholder`: Gercek ekran erisimi yoktur. Passive MEDIUM, control HIGH risk.
+- `memory.manage`: Delete/clear/disable HIGH risk; set_preference MEDIUM risk.
+
 ## Guvenlik Modeli
 
 Risk seviyeleri:

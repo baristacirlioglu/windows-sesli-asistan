@@ -11,7 +11,8 @@ from atlas.tools.schemas import ToolResult
 class PowerShellTool(BaseTool):
     name: ClassVar[str] = "powershell.disabled"
     description: ClassVar[str] = (
-        "Disabled PowerShell adapter boundary. Arbitrary execution is not available."
+        "Disabled PowerShell adapter boundary. Arbitrary execution is not available. "
+        "Future allowlisted commands will require HIGH risk confirmation."
     )
     risk_level: ClassVar[RiskLevel] = RiskLevel.HIGH
     input_schema: ClassVar[dict[str, Any]] = {
@@ -42,7 +43,7 @@ class PowerShellTool(BaseTool):
         command_id = str(args.get("command_id", "")).strip()
         return ToolResult(
             success=False,
-            message="PowerShell execution is disabled in this branch.",
+            message="PowerShell calistirma bu surumde devre disi.",
             error="PowerShell tool is disabled.",
             data={
                 "tool_name": self.name,
@@ -53,5 +54,6 @@ class PowerShellTool(BaseTool):
                 "allowlist_required": True,
                 "confirmation_required": True,
                 "adapter_boundary": "future_powershell_execution_adapter",
+                "arbitrary_execution_blocked": True,
             },
         )

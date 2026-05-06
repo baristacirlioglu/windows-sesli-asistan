@@ -441,10 +441,22 @@ def _normalize_natural_command(value: str) -> str:
 def _strip_turkish_verb_suffix(value: str) -> str:
     """Strip trailing Turkish verb patterns like 'u ac', 'i baslat', etc."""
     suffixes = (
-        "'u ac", "'i ac", "'ı ac", "'u aç", "'i aç", "'ı aç",
-        "u ac", "i ac", " ac", " aç",
-        "'u baslat", "'i baslat", "'ı baslat",
-        "u baslat", "i baslat", " baslat",
+        "'u ac",
+        "'i ac",
+        "'ı ac",
+        "'u aç",
+        "'i aç",
+        "'ı aç",
+        "u ac",
+        "i ac",
+        " ac",
+        " aç",
+        "'u baslat",
+        "'i baslat",
+        "'ı baslat",
+        "u baslat",
+        "i baslat",
+        " baslat",
     )
     for suffix in suffixes:
         if value.endswith(suffix):
@@ -456,8 +468,18 @@ def _display_name(requested_app: str) -> str:
     """Return a clean display name for spoken/UI result."""
     name = requested_app.strip()
     # Remove trailing Turkish verb commands for display
-    for pattern in ("'u aç", "'i aç", "'ı aç", "'u ac", "'i ac", "'ı ac",
-                    " aç", " ac", " başlat", " baslat"):
+    for pattern in (
+        "'u aç",
+        "'i aç",
+        "'ı aç",
+        "'u ac",
+        "'i ac",
+        "'ı ac",
+        " aç",
+        " ac",
+        " başlat",
+        " baslat",
+    ):
         if name.casefold().endswith(pattern):
             name = name[: -len(pattern)].strip()
             break

@@ -6,7 +6,7 @@ import time
 from argparse import ArgumentParser, Namespace
 from collections.abc import Sequence
 
-from atlas.app.config import AtlasConfig, load_config
+from atlas.app.config import AtlasConfig, load_config, resolve_user_data_config_paths
 from atlas.app.lifecycle import AtlasLifecycle, AtlasState
 from atlas.app.logging_config import setup_logging
 from atlas.app.orchestration import AtlasConversationOrchestrator
@@ -408,7 +408,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     # Use bundle-aware .env path when running frozen.
     env_path = env_file_path() if is_frozen() else None
-    config = load_config(env_file=env_path)
+    config = resolve_user_data_config_paths(
+        load_config(env_file=env_path),
+        base_dir=env_path.parent if env_path else None,
+    )
     setup_logging(config.log_level, log_path=config.log_path)
 
     if args.live_audio_check:

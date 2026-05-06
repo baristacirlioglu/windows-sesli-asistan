@@ -673,9 +673,7 @@ class AtlasConversationOrchestrator:
                 session = self.realtime_client.connect()
                 self._record_sent_events_since(sent_before)
                 if session.state is RealtimeSessionState.ERROR:
-                    raise RealtimeTransportError(
-                        session.last_error or "Realtime reconnect failed."
-                    )
+                    raise RealtimeTransportError(session.last_error or "Realtime reconnect failed.")
             except Exception as retry_exc:
                 self.last_error = str(retry_exc)
                 self.latency_tracer.mark_error(str(retry_exc))

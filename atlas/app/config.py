@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from atlas.app.control_plane import (
@@ -90,8 +90,10 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
         if env_file
         else Path.cwd() / DEFAULT_SETTINGS_PATH
     )
-    settings_path = _get_env_or_file_value("ATLAS_SETTINGS_PATH", file_values) or str(
-        default_settings_path
+    settings_path = _resolve_settings_path(
+        _get_env_or_file_value("ATLAS_SETTINGS_PATH", file_values),
+        default_path=default_settings_path,
+        env_path=env_path if env_file else None,
     )
     settings_values = read_persistent_settings(settings_path)
     model, model_preset = _resolve_model_settings(file_values, settings_values)
@@ -315,6 +317,31 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
     return config
 
 
+def resolve_user_data_config_paths(
+    config: AtlasConfig,
+    *,
+    base_dir: str | Path | None = None,
+) -> AtlasConfig:
+    """Return config with mutable runtime paths resolved to safe user-data paths.
+
+    ``load_config`` preserves the historical raw values for tests and callers
+    that only need configuration semantics.  Runtime/bootstrap code should use
+    this helper before opening logs, settings, memory, audit or diagnostics.
+    """
+    from atlas.packaging.paths import resolve_user_data_path
+
+    return replace(
+        config,
+        log_path=_resolve_optional_user_path(config.log_path, base_dir=base_dir),
+        settings_path=str(resolve_user_data_path(config.settings_path, base_dir=base_dir)),
+        audit_log_path=_resolve_optional_user_path(config.audit_log_path, base_dir=base_dir),
+        memory_path=_resolve_special_user_path(config.memory_path, base_dir=base_dir),
+        diagnostic_export_path=str(
+            resolve_user_data_path(config.diagnostic_export_path, base_dir=base_dir)
+        ),
+    )
+
+
 def _resolve_model_settings(
     file_values: dict[str, str],
     settings_values: dict[str, str],
@@ -355,6 +382,35 @@ def _get_env_or_file_value(key: str, file_values: dict[str, str]) -> str:
     if env_value is not None:
         return env_value.strip()
     return file_values.get(key, "").strip()
+
+
+def _resolve_settings_path(
+    value: str,
+    *,
+    default_path: Path,
+    env_path: Path | None,
+) -> str:
+    if not value:
+        return str(default_path)
+
+    path = Path(value).expanduser()
+    if path.is_absolute() or env_path is None:
+        return str(path)
+    return str(env_path.parent / path)
+
+
+def _resolve_optional_user_path(value: str | None, *, base_dir: str | Path | None) -> str | None:
+    if not value:
+        return None
+    return _resolve_special_user_path(value, base_dir=base_dir)
+
+
+def _resolve_special_user_path(value: str, *, base_dir: str | Path | None) -> str:
+    if value == ":memory:":
+        return value
+    from atlas.packaging.paths import resolve_user_data_path
+
+    return str(resolve_user_data_path(value, base_dir=base_dir))
 
 
 def _read_dotenv(path: Path) -> dict[str, str]:

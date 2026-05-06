@@ -139,10 +139,4 @@ def voice_input_mode_label(value: object) -> str:
 
 
 def _normalize_identifier(value: str) -> str:
-    return (
-        value.strip()
-        .casefold()
-        .replace("-", "_")
-        .replace(".", "_")
-        .replace(" ", "_")
-    )
+    return value.strip().casefold().replace("-", "_").replace(".", "_").replace(" ", "_")

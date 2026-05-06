@@ -5,6 +5,7 @@ import logging
 import sys
 import threading
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from atlas.safety.masking import mask_sensitive_data
@@ -40,6 +41,7 @@ def setup_logging(level: str = "INFO", log_path: str | None = None) -> None:
 
     handlers: list[logging.Handler] = [logging.StreamHandler(sys.stderr)]
     if log_path:
+        Path(log_path).parent.mkdir(parents=True, exist_ok=True)
         handlers.append(logging.FileHandler(log_path, encoding="utf-8"))
 
     formatter = StructuredJSONFormatter()

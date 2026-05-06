@@ -1,26 +1,9 @@
 """Windows Startup folder shortcut management for Atlas.
 
-Strategy decision: **Startup folder shortcut** was chosen over Task Scheduler
-for the following reasons:
-
-Pros:
-  - Zero elevation required — works for standard user accounts.
-  - User-visible in shell:startup; easy to discover and remove.
-  - Aligns with how lightweight tray apps register on Windows.
-  - No dependency on ``schtasks.exe`` or COM automation.
-
-Cons:
-  - Runs only at interactive logon (not before login).
-  - No retry/restart on crash — but Atlas lifecycle already logs errors
-    cleanly and a frozen crash is rare once stabilised.
-
-This module provides helpers to *create* and *remove* a ``.lnk`` shortcut in
-the current user's Startup folder.  The shortcut points to the frozen
-``atlas-assistant.exe`` (when packaged) or to the Python entrypoint (dev mode).
-
-The actual shortcut creation uses the Windows Script Host COM object
-(``WScript.Shell``) via ``win32com`` *or* falls back to a tiny PowerShell
-one-liner so that ``pywin32`` is not a required dependency.
+Atlas uses a per-user Startup folder shortcut instead of Task Scheduler.  That
+keeps install/uninstall visible to the user, avoids elevation, and works for a
+standard Windows account.  The helper functions here only manage the single
+``Atlas Assistant.lnk`` file inside the current user's Startup folder.
 """
 
 from __future__ import annotations
@@ -29,6 +12,8 @@ import logging
 import os
 import subprocess
 import sys
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from atlas.packaging.paths import is_frozen
@@ -36,6 +21,16 @@ from atlas.packaging.paths import is_frozen
 logger = logging.getLogger(__name__)
 
 SHORTCUT_NAME = "Atlas Assistant.lnk"
+SHORTCUT_DESCRIPTION = "Atlas - Windows voice assistant"
+
+
+@dataclass(frozen=True)
+class StartupShortcutSpec:
+    shortcut_path: Path
+    target_path: str
+    arguments: str
+    working_directory: str
+    description: str = SHORTCUT_DESCRIPTION
 
 
 def startup_folder() -> Path:
@@ -43,7 +38,6 @@ def startup_folder() -> Path:
     appdata = os.environ.get("APPDATA")
     if appdata:
         return Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
-    # Fallback — should never happen on a real Windows box.
     return (
         Path.home()
         / "AppData"
@@ -64,35 +58,58 @@ def shortcut_path() -> Path:
 def _executable_target() -> tuple[str, str]:
     """Return (target_path, arguments) for the shortcut.
 
-    Frozen mode  → (path-to-atlas-assistant.exe, "")
-    Dev mode     → (sys.executable, "-m atlas.app.main")
+    Frozen mode: (path-to-atlas-assistant.exe, "")
+    Dev mode: (sys.executable, "-m atlas.app.main")
     """
     if is_frozen():
         return (sys.executable, "")
     return (sys.executable, "-m atlas.app.main")
 
 
-def install_startup_shortcut() -> Path:
-    """Create a .lnk in the Startup folder pointing to Atlas.
-
-    Returns the Path of the created shortcut.  Raises RuntimeError on failure.
-    """
+def startup_shortcut_spec() -> StartupShortcutSpec:
+    """Return shortcut target, args and working directory without mutating disk."""
     target, arguments = _executable_target()
-    dest = shortcut_path()
-    dest.parent.mkdir(parents=True, exist_ok=True)
+    working_directory = str(Path(target).resolve().parent) if is_frozen() else str(Path.cwd())
+    return StartupShortcutSpec(
+        shortcut_path=shortcut_path(),
+        target_path=target,
+        arguments=arguments,
+        working_directory=working_directory,
+    )
 
-    # Try COM first (no extra dependency needed on many Python installs).
+
+def install_startup_shortcut(
+    *,
+    overwrite: bool = True,
+    creator: Callable[[StartupShortcutSpec], Path] | None = None,
+) -> Path:
+    """Create the Atlas Startup shortcut.
+
+    Existing ``Atlas Assistant.lnk`` is overwritten in place by default.  Set
+    ``overwrite=False`` to leave an existing shortcut untouched.  Returns the
+    shortcut path and raises RuntimeError on failure.
+    """
+    spec = startup_shortcut_spec()
+    dest = _ensure_safe_shortcut_path(spec.shortcut_path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists() and not overwrite:
+        logger.info("startup_shortcut_exists_left_unchanged", extra={"path": str(dest)})
+        return dest
+
+    if creator is not None:
+        return creator(spec)
+
     try:
-        return _create_shortcut_com(str(dest), target, arguments)
+        return _create_shortcut_com(spec)
     except Exception:
         logger.debug("shortcut_com_failed_trying_powershell", exc_info=True)
 
-    return _create_shortcut_powershell(str(dest), target, arguments)
+    return _create_shortcut_powershell(spec)
 
 
 def remove_startup_shortcut() -> bool:
-    """Remove the Atlas startup shortcut if it exists.  Returns True if removed."""
-    dest = shortcut_path()
+    """Remove the Atlas startup shortcut if it exists."""
+    dest = _ensure_safe_shortcut_path(shortcut_path())
     if dest.exists():
         dest.unlink()
         logger.info("startup_shortcut_removed", extra={"path": str(dest)})
@@ -105,40 +122,35 @@ def is_startup_enabled() -> bool:
     return shortcut_path().exists()
 
 
-# ── internal helpers ────────────────────────────────────────────────────
-
-
-def _create_shortcut_com(dest: str, target: str, arguments: str) -> Path:
+def _create_shortcut_com(spec: StartupShortcutSpec) -> Path:
     """Create a shortcut via WScript.Shell COM object."""
-    # pylint: disable=import-outside-toplevel
     import win32com.client  # type: ignore[import-untyped]
 
     shell = win32com.client.Dispatch("WScript.Shell")
-    shortcut = shell.CreateShortCut(dest)
-    shortcut.TargetPath = target
-    if arguments:
-        shortcut.Arguments = arguments
-    shortcut.WorkingDirectory = str(Path(target).parent)
-    shortcut.Description = "Atlas – Windows voice assistant"
+    shortcut = shell.CreateShortCut(str(spec.shortcut_path))
+    shortcut.TargetPath = spec.target_path
+    if spec.arguments:
+        shortcut.Arguments = spec.arguments
+    shortcut.WorkingDirectory = spec.working_directory
+    shortcut.Description = spec.description
     shortcut.save()
-    logger.info("startup_shortcut_created_com", extra={"path": dest})
-    return Path(dest)
+    logger.info("startup_shortcut_created_com", extra={"path": str(spec.shortcut_path)})
+    return spec.shortcut_path
 
 
-def _create_shortcut_powershell(dest: str, target: str, arguments: str) -> Path:
+def _create_shortcut_powershell(spec: StartupShortcutSpec) -> Path:
     """Fallback: create shortcut via a PowerShell one-liner."""
-    # The PowerShell script uses the WScript.Shell COM object from PS.
     args_line = ""
-    if arguments:
-        args_line = f"$s.Arguments = '{arguments}';"
+    if spec.arguments:
+        args_line = f"$s.Arguments = {_ps_string(spec.arguments)};"
     ps_script = (
-        f"$ws = New-Object -ComObject WScript.Shell;"
-        f"$s = $ws.CreateShortcut('{dest}');"
-        f"$s.TargetPath = '{target}';"
+        "$ws = New-Object -ComObject WScript.Shell;"
+        f"$s = $ws.CreateShortcut({_ps_string(str(spec.shortcut_path))});"
+        f"$s.TargetPath = {_ps_string(spec.target_path)};"
         f"{args_line}"
-        f"$s.WorkingDirectory = '{str(Path(target).parent)}';"
-        f"$s.Description = 'Atlas - Windows voice assistant';"
-        f"$s.Save();"
+        f"$s.WorkingDirectory = {_ps_string(spec.working_directory)};"
+        f"$s.Description = {_ps_string(spec.description)};"
+        "$s.Save();"
     )
     result = subprocess.run(
         ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_script],
@@ -150,5 +162,17 @@ def _create_shortcut_powershell(dest: str, target: str, arguments: str) -> Path:
         raise RuntimeError(
             f"PowerShell shortcut creation failed (exit {result.returncode}): {result.stderr}"
         )
-    logger.info("startup_shortcut_created_powershell", extra={"path": dest})
-    return Path(dest)
+    logger.info("startup_shortcut_created_powershell", extra={"path": str(spec.shortcut_path)})
+    return spec.shortcut_path
+
+
+def _ensure_safe_shortcut_path(path: Path) -> Path:
+    resolved = path.resolve()
+    startup = startup_folder().resolve()
+    if resolved.parent != startup or resolved.suffix.casefold() != ".lnk":
+        raise RuntimeError(f"Refusing to manage non-Atlas startup shortcut path: {resolved}")
+    return resolved
+
+
+def _ps_string(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"

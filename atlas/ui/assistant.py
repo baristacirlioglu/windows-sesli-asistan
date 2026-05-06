@@ -113,8 +113,7 @@ def activity_items_from_records(
 
 def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
     model_buttons = "\n".join(
-        _render_model_button(view, preset_id, label)
-        for preset_id, label in view.model_options
+        _render_model_button(view, preset_id, label) for preset_id, label in view.model_options
     )
     latency_items = "\n".join(_render_latency_metric(metric) for metric in view.latency_metrics)
     activity_items = _render_activity_feed(view.activity_feed)

@@ -8,9 +8,10 @@ model dosyasi, gercek audio cihaz zorunlulugu, WhatsApp gonderimi, PowerShell
 komut calistirma ve ekran kontrolu yapmaz. Phase 1-8 ile Realtime adapter,
 fake-first audio, wake word, orchestration, tool guvenlik sinirlari,
 confirmation/audit/masking, SQLite memory, persisted settings ve desktop shell
-adapter sinirlari eklendi. Phase 9 ile PyInstaller `--onedir` paketleme,
-Windows Startup folder shortcut yonetimi, bundle-aware path resolution ve
-release smoke testi eklendi.
+adapter sinirlari eklendi. Phase 17 itibariyla PyInstaller `--onedir`
+paketleme, Windows Startup folder shortcut yonetimi, AppData/user-data path
+resolution, first-run guvenli varsayimlari ve genisletilmis release smoke testi
+sertlestirildi.
 
 Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
 denenir. Real desktop shell varsayilan degildir;
@@ -21,6 +22,7 @@ denenir. Real desktop shell varsayilan degildir;
 
 Yeni bir calismaya baslamadan once su dosyalari oku:
 
+- `AtlasPerfectAssistantTracer.md`: aktif phase plan/tracer dosyasi.
 - `CurrentState.md`: projenin guncel ozeti.
 - `FullAtlasImplementationPlan.md`: tam Atlas implementation plani.
 - `AtlasPlanTracer.md`: son yapilan is, mevcut asama ve kesin sonraki adim.
@@ -180,6 +182,9 @@ Phase 8 tray/settings ve diagnostics ayarlari:
 
 ```dotenv
 ATLAS_SETTINGS_PATH=atlas_settings.json
+# Frozen release'te bos birakilirsa user data kokune cozulur:
+# %LOCALAPPDATA%\Atlas. Dev modda Path.cwd() korunur.
+ATLAS_USER_DATA_DIR=
 ATLAS_DIAGNOSTIC_EXPORT_PATH=diagnostics
 ATLAS_DIAGNOSTIC_MAX_FILES=20
 ATLAS_DIAGNOSTIC_MAX_FILE_BYTES=65536
@@ -818,7 +823,136 @@ Fake-first/test stratejisi:
 - Gercek API, gercek audio device, gercek Windows tray/window dependency'si ve
   desktop automation yoktur.
 
-## Phase 9 Windows Paketleme ve Startup
+## Phase 17 Release Hardening
+
+Phase 17, yeni urun ozelligi eklemeden release oncesi paketleme, path,
+startup, diagnostics, first-run ve smoke davranislarini sertlestirir.
+
+### Paketleme: PyInstaller --onedir
+
+PyInstaller `--onedir` stratejisi korunur:
+
+```text
+dist/atlas-assistant/
+|-- atlas-assistant.exe
+|-- _internal/
+`-- .env.example
+```
+
+Build komutu:
+
+```powershell
+python scripts/build.py
+python scripts/build.py --skip-smoke
+python -m PyInstaller atlas.spec --noconfirm
+```
+
+Bundle icinde `desktop` extra (`pystray`, `pywebview`) ve wake/speech
+dependency'leri (`openwakeword`, `vosk`) zorunlu degildir. `desktop` extra yoksa
+real shell secimi kontrollu headless fallback'e duser; fallback kapatilirsa CLI
+acik hata ile cikar. Wake word veya speech paketi/modeli yoksa mock fallback
+korunur. Fake audio default oldugu icin `sounddevice` veya cihaz problemi
+release smoke'u bozmaz.
+
+### Path Karari
+
+| Mod | Runtime kok | User data kok | Override |
+| --- | --- | --- | --- |
+| Dev/source | `Path.cwd()` | `Path.cwd()` | `ATLAS_USER_DATA_DIR` |
+| Frozen/PyInstaller | `sys.executable` parent | `%LOCALAPPDATA%\Atlas` | `ATLAS_USER_DATA_DIR` |
+
+Frozen modda `.env`, `atlas_settings.json`, `atlas_memory.sqlite3`, `atlas.log`,
+`atlas_audit.jsonl` ve `diagnostics/` bundle/repo icine yazilmaz. Relative path
+override'lari user data kokune cozulur; absolute path override'lari aynen
+kullanilir. `ATLAS_ENV_FILE` yalnizca `.env` dosyasini override eder.
+`OPENAI_API_KEY` sadece process env veya `.env` icinden okunur; settings
+JSON'dan okunmaz ve settings JSON'a yazilmaz.
+
+### Release Smoke Testi
+
+```powershell
+python -m atlas.app.main --release-smoke
+.\dist\atlas-assistant\atlas-assistant.exe --release-smoke
+```
+
+Smoke testi temp user-data kokunde ve fake-first calisir. Dogrulanan kapsam:
+
+1. Config load.
+2. Safe defaults: headless shell, fake audio, Realtime mock mode.
+3. Settings, memory, diagnostics ve log pathlerinin user-data altina cozulmesi.
+4. Memory SQLite open/close.
+5. Diagnostic export path planlama.
+6. Desktop shell dependency missing fallback ve explicit error modu.
+7. Wake-word/speech optional dependency missing fallback.
+8. API key yokken crash-free mock wake startup.
+9. Settings ve diagnostics export icinde secret/API key kalmamasi.
+10. Startup shortcut target, working directory, args ve Startup folder path'i.
+
+Basarili smoke `Atlas release smoke OK.` yazar ve exit code `0` doner. Hata
+durumunda hangi check'in bozuldugunu listeler ve exit code `2` doner.
+
+### First Run Checklist
+
+1. Bundle'i ac: `dist\atlas-assistant\atlas-assistant.exe`.
+2. Ilk calistirmadan once API key zorunlu degil; Atlas Realtime'i kapali/mock
+   modda tutar ve crash etmez.
+3. Gercek Realtime istenirse `%LOCALAPPDATA%\Atlas\.env` olustur veya
+   `ATLAS_ENV_FILE` ile baska bir ignored/local dosya goster; `OPENAI_API_KEY`
+   degerini tracked dosyalara yazma.
+4. Varsayilan model preset `GPT Mini`, voice input mode `wake_word`, audio mode
+   fake ve shell backend `headless` kalir.
+5. Real shell istenirse `desktop` extra kur ve
+   `ATLAS_DESKTOP_SHELL_BACKEND=pystray_pywebview` kullan.
+6. Real audio istenirse once `python -m atlas.app.main --live-audio-check`,
+   sonra manuel olarak `ATLAS_AUDIO_FAKE_MODE=false` ile cihaz kontrolu yap.
+7. Sorun varsa once `--release-smoke`, sonra diagnostics export kullan.
+
+### Windows Startup Shortcut
+
+Startup folder shortcut stratejisi korunur:
+
+- Yonetici yetkisi gerektirmez.
+- `Win+R -> shell:startup` ile kullanici tarafindan gorulur ve kaldirilabilir.
+- Frozen modda target `atlas-assistant.exe`, working directory exe klasorudur.
+- Dev modda target `sys.executable`, args `-m atlas.app.main`, working directory
+  shortcut install komutunun calistigi proje dizinidir.
+- `install_startup_shortcut(overwrite=False)` mevcut shortcut'i oldugu gibi
+  birakir. `remove_startup_shortcut()` yalnizca beklenen
+  `Atlas Assistant.lnk` dosyasini kullanici Startup klasoru icinden siler.
+
+```python
+from atlas.packaging.startup import (
+    install_startup_shortcut,
+    remove_startup_shortcut,
+    is_startup_enabled,
+)
+```
+
+### Known Issues / Recovery
+
+- API key yoksa gercek Realtime kapali kalir; bu beklenen first-run durumudur.
+- `desktop` extra yoksa real tray/window yerine headless fallback kullanilir.
+  Acik hata gormek icin `--no-shell-fallback` kullan.
+- Wake word real mode icin `openwakeword` veya `vosk` paketi ve lokal model
+  gerekir. Paket/model yoksa mock fallback aktif kalir.
+- Audio cihaz secimi yoksa sistem varsayilani kullanilir. Cihaz bulunamazsa
+  release smoke bozulmaz; real stream probe icin `--live-audio-check` kullan.
+- Diagnostics export bounded ve masked kalir; secret veya tam kullanici metni
+  export'a full yazilmamalidir.
+
+Fake-first/test stratejisi:
+
+- `test_phase9_packaging.py` eski packaging/startup sozlesmesini korur.
+- `test_phase17_release_hardening.py` frozen/dev path resolution, startup
+  idempotency, optional dependency fallback, settings/diagnostics secret
+  guvenligi ve release smoke kapsamlarini gercek cihaz/API/desktop olmadan
+  dogrular.
+
+## Historical Phase 9 Windows Paketleme ve Startup
+
+Bu bolum tarihsel Phase 9 karar kaydidir. Phase 17 path karari yukaridadir:
+frozen release mutable dosyalari artik bundle root yerine user data kokune
+cozer.
 
 Phase 9, uygulamayi tek klasor halinde dagitilabilir bir Windows bundle'ina
 donusturur ve bilgisayar acilisinda otomatik baslatma altyapisini kurar.
@@ -941,6 +1075,6 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Phase 10: QA, observability ve stabilizasyon.
-2. Unit, integration ve smoke testlerini genisletme.
-3. Structured logging, hata raporlama ve long-running session stabilite testleri.
+1. Phase 18 opsiyonelse local telemetry ve masked product metrics.
+2. Release adayinda real Windows makinede manual audio/tray QA.
+3. Frozen bundle smoke sonucunu yayin oncesi tekrar calistirma.

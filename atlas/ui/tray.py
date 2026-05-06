@@ -11,6 +11,7 @@ from atlas.app.lifecycle import AtlasLifecycle, AtlasState
 from atlas.safety.confirmation import ConfirmationDecision, ConfirmationManager, ConfirmationStatus
 from atlas.safety.risk import RiskLevel
 from atlas.tools.schemas import ToolResult
+from atlas.ui.assistant import AssistantActivityItem, build_assistant_window_view
 from atlas.ui.confirmation import ConfirmationViewModel
 from atlas.ui.diagnostics import (
     DiagnosticExporter,
@@ -111,6 +112,18 @@ class TrayApp:
         self.status_history.append(status)
         self.shell_adapter.sync_status(status)
 
+    def show_assistant_window(
+        self,
+        *,
+        activity_items: tuple[AssistantActivityItem, ...] = (),
+    ) -> object:
+        view = build_assistant_window_view(self.status, activity_items=activity_items)
+        shower = getattr(self.shell_adapter, "show_assistant_window", None)
+        if callable(shower):
+            shower(view)
+        self.status_message = "Atlas opened"
+        return view
+
     def sync_from_runtime(
         self,
         *,
@@ -169,10 +182,16 @@ class TrayApp:
         result = controller.save(updates)
         if result.success:
             self.status_message = "Settings saved"
-            self.shell_adapter.show_settings(result.view)
+            _apply_settings_view_to_status(self.status, result.view, result.saved_fields)
+            self.shell_adapter.sync_status(self.status)
+            if getattr(self.shell_adapter, "settings_window_open", True):
+                self.shell_adapter.show_settings(result.view)
         else:
             self.status_message = "Settings validation failed"
         return result
+
+    def select_assistant_model_preset(self, preset: str) -> SettingsSaveResult:
+        return self.save_settings({"model_preset": preset})
 
     def bind_memory_action_handler(
         self,
@@ -187,6 +206,21 @@ class TrayApp:
     ) -> None:
         self.confirmation_action_handler = handler
         self._bind_shell_confirmation_actions()
+
+    def bind_assistant_push_to_talk_handlers(
+        self,
+        *,
+        on_down: Callable[[], object],
+        on_up: Callable[[], object],
+    ) -> None:
+        binder = getattr(self.shell_adapter, "bind_assistant_push_to_talk_handlers", None)
+        if callable(binder):
+            binder(on_down=on_down, on_up=on_up)
+
+    def bind_assistant_retry_handler(self, handler: Callable[[], object]) -> None:
+        binder = getattr(self.shell_adapter, "bind_assistant_retry_handler", None)
+        if callable(binder):
+            binder(handler)
 
     def handle_memory_privacy_action(
         self,
@@ -337,6 +371,8 @@ class TrayApp:
 
         if action_id == TrayQuickAction.OPEN_SETTINGS.value:
             self.show_settings(config)
+        elif action_id == TrayQuickAction.OPEN_ASSISTANT.value:
+            self.show_assistant_window()
         elif action_id == TrayQuickAction.SHOW_MEMORY.value:
             self.handle_memory_privacy_action("view", {"limit": 20})
         elif action_id == TrayQuickAction.EXPORT_DIAGNOSTICS.value:
@@ -494,6 +530,24 @@ def _confirmation_decision_result(decision: ConfirmationDecision) -> ToolResult:
         error=f"Unknown pending action: {decision.action_id}",
         data={"confirmation_status": decision.status.value},
     )
+
+
+def _apply_settings_view_to_status(
+    status: StatusModel,
+    view: SettingsViewModel,
+    saved_fields: dict[str, Any],
+) -> None:
+    if {"model", "model_preset"} & set(saved_fields):
+        status.selected_model = view.model
+        status.selected_model_preset = view.model_preset
+        status.selected_model_label = view.model_label
+    if "voice_input_mode" in saved_fields:
+        status.voice_input_mode = view.voice_input_mode
+        status.voice_input_mode_label = view.voice_input_mode_label
+    if "push_to_talk_hotkey" in saved_fields:
+        status.push_to_talk_hotkey = view.push_to_talk_hotkey
+    if "memory_enabled" in saved_fields:
+        status.memory_enabled = view.memory_enabled
 
 
 def _realtime_ready_from_config(config: AtlasConfig, realtime_connected: bool) -> bool:

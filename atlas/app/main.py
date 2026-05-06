@@ -419,6 +419,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         push_to_talk_state=lambda: push_to_talk_controller.state.value,
         memory_enabled=lambda: memory.effective_enabled,
         last_error=lambda: orchestrator.last_error,
+        realtime_latency=lambda: orchestrator.latency_snapshot,
     )
     try:
         live_wake_word_detected = threading.Event()

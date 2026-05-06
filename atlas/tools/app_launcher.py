@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import json
 import os
+import re
 import shutil
 import subprocess
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from difflib import SequenceMatcher
+from pathlib import Path
 from typing import Any, ClassVar
 
 from atlas.safety.risk import RiskLevel
@@ -13,12 +17,16 @@ from atlas.tools.schemas import ToolResult
 LaunchCallable = Callable[[Sequence[str]], None]
 DiscoveryResult = tuple[str, str]
 AppDiscoverer = Callable[[str], DiscoveryResult | None]
+SHELL_OPEN_COMMAND = "__atlas_shell_open__"
 
 
 class AppLauncherTool(BaseTool):
     name: ClassVar[str] = "app.launch"
     description: ClassVar[str] = (
-        "Open a whitelisted desktop application after Windows/PATH discovery."
+        "Open an installed Windows desktop or Store app by name. Prefer this when "
+        "the user says to open WhatsApp, Telegram, Spotify, Discord, Chrome, or any "
+        "other app on the computer. Use browser.open_url only when the user asks for "
+        "a website or no local app is found."
     )
     risk_level: ClassVar[RiskLevel] = RiskLevel.MEDIUM
     input_schema: ClassVar[dict[str, Any]] = {
@@ -28,7 +36,8 @@ class AppLauncherTool(BaseTool):
                 "type": "string",
                 "description": (
                     "Whitelisted app name or alias, e.g. chrome, edge, vscode, "
-                    "spotify, steam, discord."
+                    "spotify, steam, discord, whatsapp, telegram, notepad, calculator, "
+                    "paint. Turkish aliases and minor spelling mistakes are supported."
                 ),
             }
         },
@@ -51,8 +60,22 @@ class AppLauncherTool(BaseTool):
         "spotify": ("spotify",),
         "steam": ("steam",),
         "discord": ("discord",),
+        "whatsapp": ("WhatsApp",),
+        "whats app": ("WhatsApp",),
+        "wahtsapp": ("WhatsApp",),
+        "telegram": ("Telegram",),
         "vlc": ("vlc",),
         "vlc media player": ("vlc",),
+        "notepad": ("notepad",),
+        "not defteri": ("notepad",),
+        "calculator": ("calc",),
+        "calc": ("calc",),
+        "hesap makinesi": ("calc",),
+        "paint": ("mspaint",),
+        "mspaint": ("mspaint",),
+        "explorer": ("explorer",),
+        "file explorer": ("explorer",),
+        "dosya gezgini": ("explorer",),
     }
 
     def __init__(
@@ -72,20 +95,26 @@ class AppLauncherTool(BaseTool):
         if not normalized_app:
             return ToolResult(success=False, message="App name is required.", error="Missing app.")
 
+        pre_resolved: DiscoveryResult | None = None
         command = self._whitelist.get(normalized_app)
         if command is None:
-            return ToolResult(
-                success=False,
-                message="Application is not whitelisted.",
-                error=f"App is not allowed: {normalized_app}",
-                data={
-                    "tool_name": self.name,
-                    "requested_app": requested_app,
-                    "normalized_app": normalized_app,
-                    "allowed": False,
-                    "launched": False,
-                },
-            )
+            discovered = self._discoverer(requested_app)
+            if discovered is None:
+                return ToolResult(
+                    success=False,
+                    message="Installed application was not found.",
+                    error=f"App was not found: {normalized_app}",
+                    data={
+                        "tool_name": self.name,
+                        "requested_app": requested_app,
+                        "normalized_app": normalized_app,
+                        "allowed": True,
+                        "launched": False,
+                        "discovery_source": "not_found",
+                    },
+                )
+            command = (discovered[0],)
+            pre_resolved = discovered
 
         if not command or not str(command[0]).strip():
             return ToolResult(
@@ -101,7 +130,10 @@ class AppLauncherTool(BaseTool):
                 },
             )
 
-        resolved_command, discovery_source = self._resolve_command(command)
+        if pre_resolved is not None:
+            resolved_command, discovery_source = _command_from_discovered_target(pre_resolved)
+        else:
+            resolved_command, discovery_source = self._resolve_command(command)
         try:
             self._launcher(resolved_command)
         except OSError as exc:
@@ -136,15 +168,26 @@ class AppLauncherTool(BaseTool):
 
     def _resolve_command(self, command: Sequence[str]) -> tuple[tuple[str, ...], str]:
         executable = str(command[0]).strip()
+        if _is_shell_open_target(executable):
+            return ((SHELL_OPEN_COMMAND, executable), "shell_open_target")
+
         discovered = self._discoverer(executable)
         if discovered is None:
             return tuple(command), "whitelist_fallback"
 
         executable_path, source = discovered
+        if _is_shell_open_target(executable_path):
+            return ((SHELL_OPEN_COMMAND, executable_path), source)
         return (executable_path, *tuple(command[1:])), source
 
     @staticmethod
     def _default_launcher(command: Sequence[str]) -> None:
+        if len(command) >= 2 and command[0] == SHELL_OPEN_COMMAND:
+            if os.name != "nt":
+                raise OSError("Shell app launching is only available on Windows.")
+            os.startfile(str(command[1]))  # type: ignore[attr-defined]
+            return
+
         subprocess.Popen(  # noqa: S603
             list(command),
             stdout=subprocess.DEVNULL,
@@ -158,7 +201,14 @@ class AppLauncherTool(BaseTool):
             return path_match
 
         if os.name == "nt":
-            return cls._discover_from_windows_app_paths(executable)
+            for discoverer in (
+                cls._discover_from_windows_app_paths,
+                cls._discover_from_start_apps,
+                cls._discover_from_start_menu_shortcuts,
+            ):
+                match = discoverer(executable)
+                if match is not None:
+                    return match
 
         return None
 
@@ -195,6 +245,98 @@ class AppLauncherTool(BaseTool):
                         return (value.strip(), "windows_app_paths")
         return None
 
+    @staticmethod
+    def _discover_from_start_apps(app_name: str) -> DiscoveryResult | None:
+        if os.name != "nt":
+            return None
+
+        command = (
+            "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; "
+            "Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress"
+        )
+        try:
+            completed = subprocess.run(  # noqa: S603
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-Command",
+                    command,
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=5,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+
+        if completed.returncode != 0 or not completed.stdout.strip():
+            return None
+
+        try:
+            decoded = json.loads(completed.stdout)
+        except json.JSONDecodeError:
+            return None
+
+        items = decoded if isinstance(decoded, list) else [decoded]
+        candidates: list[tuple[str, str]] = []
+        for item in items:
+            if not isinstance(item, Mapping):
+                continue
+            name = item.get("Name")
+            app_id = item.get("AppID")
+            if (
+                isinstance(name, str)
+                and isinstance(app_id, str)
+                and name.strip()
+                and app_id.strip()
+            ):
+                candidates.append((name.strip(), app_id.strip()))
+
+        match = _best_name_match(app_name, (name for name, _ in candidates))
+        if match is None:
+            return None
+
+        for name, app_id in candidates:
+            if name == match:
+                return (f"shell:AppsFolder\\{app_id}", "windows_start_apps")
+        return None
+
+    @staticmethod
+    def _discover_from_start_menu_shortcuts(app_name: str) -> DiscoveryResult | None:
+        if os.name != "nt":
+            return None
+
+        roots = [
+            Path(os.getenv("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
+            Path(os.getenv("PROGRAMDATA", ""))
+            / "Microsoft"
+            / "Windows"
+            / "Start Menu"
+            / "Programs",
+        ]
+        shortcuts: list[Path] = []
+        for root in roots:
+            if not root.exists():
+                continue
+            try:
+                shortcuts.extend(root.rglob("*.lnk"))
+            except OSError:
+                continue
+
+        match = _best_name_match(app_name, (shortcut.stem for shortcut in shortcuts))
+        if match is None:
+            return None
+
+        for shortcut in shortcuts:
+            if shortcut.stem == match:
+                return (str(shortcut), "start_menu_shortcut")
+        return None
+
 
 def _executable_candidates(executable: str) -> tuple[str, ...]:
     executable = executable.strip()
@@ -203,3 +345,61 @@ def _executable_candidates(executable: str) -> tuple[str, ...]:
     if executable.casefold().endswith(".exe"):
         return (executable,)
     return (executable, f"{executable}.exe")
+
+
+def _is_shell_open_target(value: str) -> bool:
+    normalized = value.casefold()
+    return normalized.startswith("shell:") or normalized.endswith(".lnk")
+
+
+def _command_from_discovered_target(discovered: DiscoveryResult) -> tuple[tuple[str, ...], str]:
+    target, source = discovered
+    if _is_shell_open_target(target):
+        return (SHELL_OPEN_COMMAND, target), source
+    return (target,), source
+
+
+def _best_name_match(query: str, names: Iterable[str]) -> str | None:
+    normalized_query = _normalize_app_name(query)
+    if not normalized_query:
+        return None
+
+    best_name: str | None = None
+    best_score = 0.0
+    for name in names:
+        if not isinstance(name, str):
+            continue
+        normalized_name = _normalize_app_name(name)
+        if not normalized_name:
+            continue
+        if normalized_name == normalized_query:
+            score = 1.0
+        elif normalized_name.startswith(normalized_query):
+            score = 0.92
+        elif normalized_query in normalized_name:
+            score = 0.84
+        else:
+            score = SequenceMatcher(None, normalized_query, normalized_name).ratio()
+
+        if score > best_score:
+            best_name = name
+            best_score = score
+
+    return best_name if best_score >= 0.78 else None
+
+
+def _normalize_app_name(value: str) -> str:
+    normalized = value.strip().casefold()
+    normalized = normalized.translate(
+        str.maketrans(
+            {
+                "ç": "c",
+                "ı": "i",
+                "ğ": "g",
+                "ü": "u",
+                "ş": "s",
+                "ö": "o",
+            }
+        )
+    )
+    return re.sub(r"[^a-z0-9]+", "", normalized)

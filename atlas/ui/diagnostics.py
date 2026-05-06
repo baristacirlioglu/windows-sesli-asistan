@@ -106,8 +106,8 @@ class DiagnosticExporter:
         output_path: str | Path,
         log_paths: list[str | Path] | None = None,
         log_sources: list[DiagnosticLogSource] | tuple[DiagnosticLogSource, ...] | None = None,
-        status: dict[str, Any] | None = None,
-        settings: dict[str, Any] | None = None,
+        status: Any | None = None,
+        settings: Any | None = None,
     ) -> DiagnosticExportResult:
         destination = Path(output_path)
         sources = (
@@ -126,8 +126,8 @@ class DiagnosticExporter:
             "schema_version": DIAGNOSTIC_SCHEMA_VERSION,
             "created_at_utc": _format_timestamp(self.clock()),
             "limits": asdict(self.limits),
-            "status": mask_sensitive_data(status or {}),
-            "settings": mask_sensitive_data(settings or {}),
+            "status": mask_sensitive_data(diagnostic_payload(status)),
+            "settings": mask_sensitive_data(diagnostic_payload(settings)),
             "log_sources": [asdict(source) for source in sources],
             "logs": [asdict(log) for log in logs],
         }

@@ -87,15 +87,15 @@ class PushToTalkController:
             return self.start_listening()
         if self._state is PushToTalkState.LISTENING:
             return self.finish_listening()
-        return self._reject("awaiting_response")
+        if self._state is PushToTalkState.AWAITING_RESPONSE:
+            return self.start_listening()
+        return self._reject("unsupported_state")
 
     def start_listening(self) -> PushToTalkActionResult:
         if not self.enabled:
             return self._reject("unsupported_voice_input_mode")
         if self._state is PushToTalkState.LISTENING:
             return self._reject("already_listening")
-        if self._state is PushToTalkState.AWAITING_RESPONSE:
-            return self._reject("awaiting_response")
 
         self._set_state(PushToTalkState.LISTENING)
         if not self.orchestrator.begin_push_to_talk():

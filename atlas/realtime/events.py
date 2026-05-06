@@ -9,7 +9,12 @@ from typing import Any
 class RealtimeEventType(StrEnum):
     SESSION_CREATED = "session.created"
     SESSION_UPDATED = "session.updated"
+    INPUT_AUDIO_BUFFER_SPEECH_STARTED = "input_audio_buffer.speech_started"
+    RESPONSE_CREATED = "response.created"
+    RESPONSE_CANCELLED = "response.cancelled"
     RESPONSE_DONE = "response.done"
+    RESPONSE_OUTPUT_ITEM_ADDED = "response.output_item.added"
+    RESPONSE_OUTPUT_ITEM_CREATED = "response.output_item.created"
     RESPONSE_OUTPUT_ITEM_DONE = "response.output_item.done"
     RESPONSE_FUNCTION_CALL_ARGUMENTS_DONE = "response.function_call_arguments.done"
     RESPONSE_OUTPUT_AUDIO_DELTA = "response.output_audio.delta"

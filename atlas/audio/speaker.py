@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from queue import Empty, Full, Queue
+from threading import Lock
 from typing import TYPE_CHECKING, Protocol
 
 from atlas.audio.microphone import AudioDeviceError, AudioFrame, _dtype_for_sample_width
@@ -24,6 +26,9 @@ class SpeakerOutput(Protocol):
         raise NotImplementedError
 
     def write_frame(self, frame: AudioFrame) -> None:
+        raise NotImplementedError
+
+    def clear(self) -> None:
         raise NotImplementedError
 
 
@@ -70,11 +75,17 @@ class SoundDeviceSpeakerOutput:
         channels: int = 1,
         sample_width: int = 2,
         device: str | None = None,
+        jitter_buffer_ms: int = 180,
     ) -> None:
         self.sample_rate = sample_rate
         self.channels = channels
         self.sample_width = sample_width
         self.device = device or None
+        self.jitter_buffer_ms = max(0, int(jitter_buffer_ms))
+        self._queue: Queue[bytes] = Queue(maxsize=100)
+        self._pending = bytearray()
+        self._pending_lock = Lock()
+        self._playback_ready = False
         self._stream: object | None = None
         self._running = False
 
@@ -98,6 +109,7 @@ class SoundDeviceSpeakerOutput:
                 channels=self.channels,
                 dtype=dtype,
                 device=self.device,
+                callback=self._playback_callback,
             )
             self._stream.start()
         except Exception as exc:
@@ -111,6 +123,7 @@ class SoundDeviceSpeakerOutput:
                 "sample_rate": self.sample_rate,
                 "channels": self.channels,
                 "device": self.device,
+                "jitter_buffer_ms": self.jitter_buffer_ms,
             },
         )
 
@@ -126,6 +139,8 @@ class SoundDeviceSpeakerOutput:
             stream.close()
         except Exception:
             logger.exception("sounddevice_speaker_stop_failed")
+        finally:
+            self.clear()
 
     def write_frame(self, frame: AudioFrame) -> None:
         if not self._running or self._stream is None:
@@ -137,7 +152,73 @@ class SoundDeviceSpeakerOutput:
         if frame.sample_width != self.sample_width:
             raise AudioDeviceError("Audio frame sample width does not match speaker output.")
 
-        self._stream.write(frame.data)
+        try:
+            self._queue.put_nowait(frame.data)
+        except Full:
+            try:
+                self._queue.get_nowait()
+            except Empty:
+                pass
+            self._queue.put_nowait(frame.data)
+
+    def clear(self) -> None:
+        while True:
+            try:
+                self._queue.get_nowait()
+            except Empty:
+                break
+        with self._pending_lock:
+            self._pending.clear()
+            self._playback_ready = False
+
+    def _playback_callback(
+        self,
+        outdata: object,
+        frames: int,
+        time_info: object,
+        status: object,
+    ) -> None:
+        _ = time_info
+        if status:
+            logger.debug("sounddevice_speaker_status", extra={"status": str(status)})
+
+        target_size = max(0, int(frames) * self.channels * self.sample_width)
+        with self._pending_lock:
+            self._drain_queue_to_pending()
+            prebuffer_size = self._jitter_buffer_size_bytes()
+            if not self._playback_ready and len(self._pending) < prebuffer_size:
+                outdata[:] = b"\x00" * target_size
+                return
+
+            self._playback_ready = True
+            payload = bytearray()
+            while len(payload) < target_size:
+                if self._pending:
+                    take = min(target_size - len(payload), len(self._pending))
+                    payload.extend(self._pending[:take])
+                    del self._pending[:take]
+                    continue
+
+                self._drain_queue_to_pending()
+                if not self._pending:
+                    break
+
+            if len(payload) < target_size:
+                payload.extend(b"\x00" * (target_size - len(payload)))
+                self._playback_ready = False
+
+        outdata[:] = bytes(payload)
+
+    def _drain_queue_to_pending(self) -> None:
+        while True:
+            try:
+                self._pending.extend(self._queue.get_nowait())
+            except Empty:
+                return
+
+    def _jitter_buffer_size_bytes(self) -> int:
+        bytes_per_second = self.sample_rate * self.channels * self.sample_width
+        return int(bytes_per_second * self.jitter_buffer_ms / 1000)
 
 
 def create_speaker_output(config: AtlasConfig) -> SpeakerOutput:
@@ -149,4 +230,5 @@ def create_speaker_output(config: AtlasConfig) -> SpeakerOutput:
         channels=config.audio_channels,
         sample_width=config.audio_sample_width,
         device=config.audio_output_device,
+        jitter_buffer_ms=config.audio_output_jitter_buffer_ms,
     )

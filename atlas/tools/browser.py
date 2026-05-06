@@ -15,7 +15,11 @@ UrlOpener = Callable[[str], bool]
 
 class BrowserTool(BaseTool):
     name: ClassVar[str] = "browser.open_url"
-    description: ClassVar[str] = "Open a validated http or https URL in the default browser."
+    description: ClassVar[str] = (
+        "Open a validated http or https URL in the default browser. Use this for "
+        "websites the user asks to open, including TikTok, Instagram, X/Twitter, "
+        "Gmail, YouTube home, and Turkish requests like 'siteyi ac'."
+    )
     risk_level: ClassVar[RiskLevel] = RiskLevel.LOW
     input_schema: ClassVar[dict[str, Any]] = {
         "type": "object",
@@ -24,7 +28,8 @@ class BrowserTool(BaseTool):
                 "type": "string",
                 "description": (
                     "Absolute URL with http or https scheme. Credentials, file URLs, "
-                    "and unsafe whitespace are rejected."
+                    "and unsafe whitespace are rejected. For 'TikTok ac', use "
+                    "https://www.tiktok.com."
                 ),
             }
         },

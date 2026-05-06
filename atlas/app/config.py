@@ -47,6 +47,8 @@ class AtlasConfig:
     realtime_connect_timeout_seconds: float = 10.0
     realtime_receive_timeout_seconds: float = 0.001
     realtime_close_timeout_seconds: float = 5.0
+    realtime_reconnect_max_attempts: int = 0
+    realtime_reconnect_backoff_seconds: float = 0.0
     realtime_turn_detection: str = "server_vad"
     realtime_vad_threshold: float = 0.5
     realtime_vad_prefix_padding_ms: int = 150
@@ -165,6 +167,14 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
         realtime_close_timeout_seconds=_parse_float(
             _get_value("ATLAS_REALTIME_CLOSE_TIMEOUT_SECONDS", file_values, settings_values),
             default=5.0,
+        ),
+        realtime_reconnect_max_attempts=_parse_int(
+            _get_value("ATLAS_REALTIME_RECONNECT_MAX_ATTEMPTS", file_values, settings_values),
+            default=0,
+        ),
+        realtime_reconnect_backoff_seconds=_parse_float(
+            _get_value("ATLAS_REALTIME_RECONNECT_BACKOFF_SECONDS", file_values, settings_values),
+            default=0.0,
         ),
         realtime_turn_detection=(
             _get_value("ATLAS_REALTIME_TURN_DETECTION", file_values, settings_values)

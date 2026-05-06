@@ -197,7 +197,8 @@ def test_assistant_window_view_reads_status_latency_error_and_activity() -> None
     assert "GPT 1.5" in html
     assert "GPT Mini" in html
     assert "Merhaba Atlas" in html
-    assert "Recovered transport warning" in html
+    assert status.last_error == "Recovered transport warning"
+    assert "Realtime connection failed. Check network and API key setup." in html
 
 
 def test_headless_assistant_window_opens_and_receives_status_sync() -> None:

@@ -10,7 +10,7 @@ import threading
 import time
 from array import array
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
@@ -27,6 +27,21 @@ OPENWAKEWORD_SAMPLE_RATE = 16000
 OPENWAKEWORD_CHANNELS = 1
 OPENWAKEWORD_SAMPLE_WIDTH = 2
 OPENWAKEWORD_FRAME_DURATION_MS = 80
+
+
+@dataclass(frozen=True)
+class WakeWordSetupStatus:
+    provider: str
+    active_provider: str
+    ready_for_real_mode: bool
+    mock_fallback_allowed: bool
+    mock_fallback_active: bool
+    user_message: str
+    setup_hint: str
+    model_path: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
 
 
 @dataclass(frozen=True)
@@ -1056,6 +1071,163 @@ def create_wake_word_provider_from_config(
         input_device=config.audio_input_device,
         buffer_frames=config.audio_buffer_frames,
         auto_listen=auto_listen,
+    )
+
+
+def describe_wake_word_setup(config: AtlasConfig) -> WakeWordSetupStatus:
+    provider = config.wake_word_provider.strip().casefold()
+    model_path = (
+        str(Path(config.wake_word_model_path).expanduser())
+        if config.wake_word_model_path
+        else None
+    )
+    allow_fallback = config.wake_word_allow_mock_fallback
+
+    if provider == "mock":
+        return WakeWordSetupStatus(
+            provider="mock",
+            active_provider="mock",
+            ready_for_real_mode=False,
+            mock_fallback_allowed=True,
+            mock_fallback_active=True,
+            user_message="Mock wake word active",
+            setup_hint="Use openwakeword, vosk or windows_speech for manual real wake tests.",
+        )
+
+    if provider in {"windows_speech", "windowsspeech", "windows"}:
+        if os.name != "nt":
+            return _wake_word_unavailable_status(
+                provider="windows_speech",
+                reason="Windows speech requires Windows.",
+                setup_hint=(
+                    "Use this provider on Windows with a local speech recognizer, "
+                    "or choose openwakeword with ATLAS_WAKE_WORD_MODEL_PATH."
+                ),
+                allow_fallback=allow_fallback,
+                model_path=model_path,
+            )
+        return WakeWordSetupStatus(
+            provider="windows_speech",
+            active_provider="windows_speech",
+            ready_for_real_mode=True,
+            mock_fallback_allowed=allow_fallback,
+            mock_fallback_active=False,
+            user_message="Windows speech wake word will use the default microphone",
+            setup_hint=(
+                "Install a Windows Speech recognizer for the current language if startup fails. "
+                "Keep ATLAS_WAKE_WORD_ALLOW_MOCK_FALLBACK=true for safe fallback."
+            ),
+            model_path=model_path,
+        )
+
+    if provider == "vosk":
+        if not _is_vosk_installed():
+            return _wake_word_unavailable_status(
+                provider="vosk",
+                reason="vosk package is not installed.",
+                setup_hint="Install with python -m pip install -e \".[dev,speech]\".",
+                allow_fallback=allow_fallback,
+                model_path=model_path,
+            )
+        if not model_path:
+            return _wake_word_unavailable_status(
+                provider="vosk",
+                reason="ATLAS_WAKE_WORD_MODEL_PATH is required for Vosk.",
+                setup_hint="Set ATLAS_WAKE_WORD_MODEL_PATH to a local Vosk model folder.",
+                allow_fallback=allow_fallback,
+                model_path=model_path,
+            )
+        if not Path(model_path).exists():
+            return _wake_word_unavailable_status(
+                provider="vosk",
+                reason=f"Vosk model does not exist: {model_path}",
+                setup_hint="Point ATLAS_WAKE_WORD_MODEL_PATH to an existing local model folder.",
+                allow_fallback=allow_fallback,
+                model_path=model_path,
+            )
+        return WakeWordSetupStatus(
+            provider="vosk",
+            active_provider="vosk",
+            ready_for_real_mode=True,
+            mock_fallback_allowed=allow_fallback,
+            mock_fallback_active=False,
+            user_message="Vosk wake word model is configured",
+            setup_hint="Vosk listens at 16 kHz mono 16-bit PCM.",
+            model_path=model_path,
+        )
+
+    if provider in {"openwakeword", "open_wake_word"}:
+        if not _is_openwakeword_installed():
+            return _wake_word_unavailable_status(
+                provider="openwakeword",
+                reason="openwakeword package is not installed.",
+                setup_hint="Install with python -m pip install -e \".[dev,wake-word]\".",
+                allow_fallback=allow_fallback,
+                model_path=model_path,
+            )
+        if not model_path:
+            return _wake_word_unavailable_status(
+                provider="openwakeword",
+                reason="ATLAS_WAKE_WORD_MODEL_PATH is required for openWakeWord.",
+                setup_hint="Set ATLAS_WAKE_WORD_MODEL_PATH to a custom Hey Atlas .onnx model.",
+                allow_fallback=allow_fallback,
+                model_path=model_path,
+            )
+        if not Path(model_path).exists():
+            return _wake_word_unavailable_status(
+                provider="openwakeword",
+                reason=f"wake word model does not exist: {model_path}",
+                setup_hint="Point ATLAS_WAKE_WORD_MODEL_PATH to an existing .onnx model file.",
+                allow_fallback=allow_fallback,
+                model_path=model_path,
+            )
+        if config.wake_word_inference_framework.casefold() not in {"onnx", "tflite"}:
+            return _wake_word_unavailable_status(
+                provider="openwakeword",
+                reason="openWakeWord inference framework must be onnx or tflite.",
+                setup_hint="Set ATLAS_WAKE_WORD_INFERENCE_FRAMEWORK=onnx.",
+                allow_fallback=allow_fallback,
+                model_path=model_path,
+            )
+        return WakeWordSetupStatus(
+            provider="openwakeword",
+            active_provider="openwakeword",
+            ready_for_real_mode=True,
+            mock_fallback_allowed=allow_fallback,
+            mock_fallback_active=False,
+            user_message="openWakeWord model is configured",
+            setup_hint="openWakeWord expects 16 kHz mono 16-bit PCM wake frames.",
+            model_path=model_path,
+        )
+
+    return _wake_word_unavailable_status(
+        provider=provider or "mock",
+        reason=f"Unknown wake word provider: {provider}",
+        setup_hint="Use mock, openwakeword, vosk or windows_speech.",
+        allow_fallback=True,
+        model_path=model_path,
+    )
+
+
+def _wake_word_unavailable_status(
+    *,
+    provider: str,
+    reason: str,
+    setup_hint: str,
+    allow_fallback: bool,
+    model_path: str | None,
+) -> WakeWordSetupStatus:
+    return WakeWordSetupStatus(
+        provider=provider,
+        active_provider="mock" if allow_fallback else provider,
+        ready_for_real_mode=False,
+        mock_fallback_allowed=allow_fallback,
+        mock_fallback_active=allow_fallback,
+        user_message=f"{provider} not ready; mock fallback active"
+        if allow_fallback
+        else f"{provider} not ready",
+        setup_hint=f"{reason} {setup_hint}",
+        model_path=model_path,
     )
 
 

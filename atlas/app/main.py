@@ -12,6 +12,7 @@ from atlas.app.logging_config import setup_logging
 from atlas.app.orchestration import AtlasConversationOrchestrator
 from atlas.app.push_to_talk import PushToTalkController
 from atlas.audio.devices import HeadlessAudioDeviceEnumerator, SoundDeviceAudioDeviceEnumerator
+from atlas.audio.health import LiveAudioChecklist, build_live_audio_checklist
 from atlas.audio.microphone import create_microphone_input
 from atlas.audio.pipeline import AudioPipeline
 from atlas.audio.speaker import create_speaker_output
@@ -410,6 +411,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     config = load_config(env_file=env_path)
     setup_logging(config.log_level, log_path=config.log_path)
 
+    if args.live_audio_check:
+        return run_live_audio_check(
+            config,
+            start_streams=args.live_audio_check_start_streams,
+        )
+
     lifecycle = AtlasLifecycle()
     memory = build_memory_service(config)
     shell_fallback_override = False if args.no_shell_fallback else None
@@ -613,6 +620,40 @@ def run_mock_wake_word_demo(provider: object, lifecycle: AtlasLifecycle) -> None
     logger.info("mock_wake_word_demo_completed", extra={"state": lifecycle.state})
 
 
+def run_live_audio_check(
+    config: AtlasConfig,
+    *,
+    start_streams: bool = False,
+) -> int:
+    checklist = build_live_audio_checklist(config, check_streams=start_streams)
+    _print_live_audio_checklist(checklist)
+    return 1 if checklist.has_failures else 0
+
+
+def _print_live_audio_checklist(checklist: LiveAudioChecklist) -> None:
+    print(f"Atlas live audio checklist: {checklist.summary_label}", flush=True)
+    print(f"Format: {checklist.format_label}", flush=True)
+    print(
+        "Devices: "
+        f"input={checklist.input_device or 'System default input'}, "
+        f"output={checklist.output_device or 'System default output'}",
+        flush=True,
+    )
+    print(
+        "Buffers: "
+        f"input={checklist.buffer_frames} frames, "
+        f"speaker_jitter={checklist.output_jitter_buffer_ms} ms",
+        flush=True,
+    )
+    for check in checklist.checks:
+        print(
+            f"[{check.status.value.upper()}] {check.label}: {check.user_message}",
+            flush=True,
+        )
+        if check.technical_detail:
+            print(f"  detail: {check.technical_detail}", flush=True)
+
+
 def run_live_wake_word_demo(
     detected: threading.Event,
     *,
@@ -687,6 +728,16 @@ def _parse_args(argv: Sequence[str] | None) -> Namespace:
         "--live-wake-word",
         action="store_true",
         help="Listen on the real microphone for one wake word event before exiting.",
+    )
+    parser.add_argument(
+        "--live-audio-check",
+        action="store_true",
+        help="Print the live audio checklist and exit without OpenAI network access.",
+    )
+    parser.add_argument(
+        "--live-audio-check-start-streams",
+        action="store_true",
+        help="During --live-audio-check, start microphone and speaker streams once.",
     )
     parser.add_argument(
         "--live-wake-word-timeout-seconds",

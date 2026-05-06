@@ -262,6 +262,7 @@ class ConfirmationManager:
 
 
 def _build_view_model(pending: PendingAction) -> ConfirmationViewModel:
+    spoken_prompt = _spoken_confirmation_prompt(pending)
     return ConfirmationViewModel(
         action_id=pending.action_id,
         title=f"Confirm {pending.tool_name}",
@@ -271,7 +272,14 @@ def _build_view_model(pending: PendingAction) -> ConfirmationViewModel:
         arguments_preview=pending.safe_args(),
         requested_at_utc=_format_timestamp(pending.requested_at),
         expires_at_utc=_format_timestamp(pending.expires_at) if pending.expires_at else None,
+        status_text=spoken_prompt,
+        spoken_prompt=spoken_prompt,
     )
+
+
+def _spoken_confirmation_prompt(pending: PendingAction) -> str:
+    _ = pending
+    return "Bu islem icin onay gerekiyor. Atlas penceresindeki onayi bekliyorum."
 
 
 def _ensure_utc(value: datetime) -> datetime:

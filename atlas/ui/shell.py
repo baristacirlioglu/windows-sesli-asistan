@@ -1101,6 +1101,7 @@ def _render_confirmation_html(
       <dt>Tool</dt><dd>{_escape_html(confirmation.tool_name)}</dd>
       <dt>Risk</dt><dd>{_escape_html(confirmation.risk_level)}</dd>
       <dt>Description</dt><dd>{_escape_html(confirmation.description)}</dd>
+      <dt>Voice status</dt><dd>{_escape_html(confirmation.spoken_prompt)}</dd>
       <dt>Requested</dt><dd>{_escape_html(confirmation.requested_at_utc)}</dd>
       <dt>Expires</dt><dd>{_escape_html(confirmation.expires_at_utc or "none")}</dd>
     </dl>

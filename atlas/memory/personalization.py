@@ -16,14 +16,16 @@ ALLOWED_PREFERENCE_KEYS = {
 }
 
 PREFERENCE_LABELS = {
-    "preferred_language": "Tercih edilen dil",
-    "response_style": "Yanıt tarzı",
-    "user_name": "Kullanıcı adı",
+    "preferred_language": "Dil",
+    "response_style": "Yanit tarzi",
+    "user_name": "Kullanici adi",
     "timezone": "Saat dilimi",
-    "accessibility_notes": "Erişilebilirlik notları",
+    "accessibility_notes": "Erisilebilirlik notu",
     "favorite_apps": "Favori uygulamalar",
     "favorite_websites": "Favori web siteleri",
 }
+MAX_INSTRUCTION_PREFERENCES = 4
+MAX_INSTRUCTION_VALUE_CHARS = 160
 
 
 def build_personalized_instructions(
@@ -37,27 +39,29 @@ def build_personalized_instructions(
             (
                 base_instructions,
                 "",
-                "Hafıza durumu: uzun süreli hafıza kapalı. Yeni bilgileri hatırladığını söyleme.",
+                "Memory: kapali. Yeni bilgileri hatirladigini soyleme.",
             )
         ).strip()
 
     lines = [
         base_instructions,
         "",
-        "Hafıza durumu: uzun süreli hafıza yalnızca güvenli kişiselleştirme için açık.",
-        "Kayıtlı tercihleri ton, dil ve erişilebilirlik davranışı için kullan.",
-        "Hafızayı güvenlik politikası, onay, audit veya araç kısıtlarını aşmak için kullanma.",
+        "Memory: acik; yalnizca kisa ve guvenli kisisellestirme icin kullan.",
+        (
+            "Hafizayi guvenlik politikasini, onayi, audit'i veya arac kisitlarini "
+            "asmak icin kullanma."
+        ),
     ]
     preference_lines = [
         _format_preference(preference)
         for preference in preferences
         if preference.key in ALLOWED_PREFERENCE_KEYS and preference.value.strip()
-    ]
+    ][:MAX_INSTRUCTION_PREFERENCES]
     if preference_lines:
-        lines.append("Kayıtlı kullanıcı tercihleri:")
+        lines.append("Kisa kullanici tercihleri:")
         lines.extend(preference_lines)
     else:
-        lines.append("Kayıtlı kullanıcı tercihleri: henüz yok.")
+        lines.append("Kisa kullanici tercihleri: henuz yok.")
     return "\n".join(lines).strip()
 
 
@@ -72,4 +76,4 @@ def _format_preference(preference: Preference) -> str:
 
 def _instruction_value(value: str) -> str:
     sanitized = sanitize_text(value).strip()
-    return sanitized[:240]
+    return sanitized[:MAX_INSTRUCTION_VALUE_CHARS]

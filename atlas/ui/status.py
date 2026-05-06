@@ -15,6 +15,7 @@ from atlas.app.control_plane import (
     normalize_voice_input_mode,
     voice_input_mode_label,
 )
+from atlas.app.errors import user_facing_error_message
 from atlas.app.lifecycle import AtlasState
 
 
@@ -69,6 +70,13 @@ class StatusModel:
     selected_model_label: str = "GPT Mini"
     realtime_latency: dict[str, Any] = field(default_factory=dict)
     last_error: str | None = None
+    user_error: str | None = None
+    audio_summary: dict[str, Any] = field(default_factory=dict)
+    wake_word_provider: str = "mock"
+    wake_word_active_provider: str = "mock"
+    wake_word_setup_label: str = "Mock wake word active"
+    wake_word_setup_hint: str = ""
+    wake_word_mock_fallback_active: bool = False
     quick_actions: list[QuickActionViewModel] = field(default_factory=list)
 
 
@@ -90,10 +98,18 @@ def build_status_model(
     model: str = DEFAULT_MODEL,
     model_preset: str | None = DEFAULT_MODEL_PRESET,
     realtime_latency: Mapping[str, Any] | object | None = None,
+    audio_summary: Mapping[str, Any] | object | None = None,
+    wake_word_provider: str = "mock",
+    wake_word_setup: Mapping[str, Any] | object | None = None,
 ) -> StatusModel:
     indicator = _indicator_for_state(state, last_error=last_error)
     normalized_voice_mode = normalize_voice_input_mode(voice_input_mode)
     normalized_push_to_talk_state = _normalize_push_to_talk_state(push_to_talk_state)
+    user_error = user_facing_error_message(last_error)
+    wake_setup = _wake_word_setup_payload(
+        wake_word_setup,
+        fallback_provider=wake_word_provider,
+    )
     selected_model = model or DEFAULT_MODEL
     selected_model_preset = model_preset_for_model(selected_model)
     if selected_model_preset is None and not model:
@@ -103,7 +119,7 @@ def build_status_model(
         indicator,
         wake_word=wake_word,
         pending_confirmation_count=pending_confirmation_count,
-        last_error=last_error,
+        last_error=user_error,
         voice_input_mode=normalized_voice_mode,
         push_to_talk_state=normalized_push_to_talk_state,
     )
@@ -129,6 +145,15 @@ def build_status_model(
         selected_model_label=selected_model_label,
         realtime_latency=_realtime_latency_payload(realtime_latency),
         last_error=last_error,
+        user_error=user_error,
+        audio_summary=_simple_payload(audio_summary),
+        wake_word_provider=wake_word_provider,
+        wake_word_active_provider=str(
+            wake_setup.get("active_provider") or wake_word_provider or "mock"
+        ),
+        wake_word_setup_label=str(wake_setup.get("user_message") or "Mock wake word active"),
+        wake_word_setup_hint=str(wake_setup.get("setup_hint") or ""),
+        wake_word_mock_fallback_active=bool(wake_setup.get("mock_fallback_active")),
         quick_actions=quick_actions,
     )
 
@@ -188,6 +213,10 @@ def _is_push_to_talk_active(state: str) -> bool:
 
 
 def _realtime_latency_payload(value: Mapping[str, Any] | object | None) -> dict[str, Any]:
+    return _simple_payload(value)
+
+
+def _simple_payload(value: Mapping[str, Any] | object | None) -> dict[str, Any]:
     if value is None:
         return {}
     to_dict = getattr(value, "to_dict", None)
@@ -200,6 +229,26 @@ def _realtime_latency_payload(value: Mapping[str, Any] | object | None) -> dict[
         return {key: item for key, item in vars(value).items() if not key.startswith("_")}
     except TypeError:
         return {"value": value}
+
+
+def _wake_word_setup_payload(
+    value: Mapping[str, Any] | object | None,
+    *,
+    fallback_provider: str,
+) -> dict[str, Any]:
+    payload = _simple_payload(value)
+    if payload:
+        return payload
+    provider = (fallback_provider or "mock").strip().casefold()
+    return {
+        "provider": provider,
+        "active_provider": provider,
+        "user_message": "Mock wake word active"
+        if provider == "mock"
+        else f"{provider} wake word setup not checked",
+        "setup_hint": "",
+        "mock_fallback_active": provider == "mock",
+    }
 
 
 def _quick_actions_for_indicator(

@@ -22,6 +22,15 @@ SETTINGS_FIELD_ENV_KEYS: dict[str, str] = {
     "wake_word_provider": "ATLAS_WAKE_WORD_PROVIDER",
     "wake_word_confidence_threshold": "ATLAS_WAKE_WORD_CONFIDENCE_THRESHOLD",
     "wake_word_cooldown_seconds": "ATLAS_WAKE_WORD_COOLDOWN_SECONDS",
+    "wake_word_model_path": "ATLAS_WAKE_WORD_MODEL_PATH",
+    "wake_word_inference_framework": "ATLAS_WAKE_WORD_INFERENCE_FRAMEWORK",
+    "wake_word_allow_mock_fallback": "ATLAS_WAKE_WORD_ALLOW_MOCK_FALLBACK",
+    "audio_sample_rate": "ATLAS_AUDIO_SAMPLE_RATE",
+    "audio_channels": "ATLAS_AUDIO_CHANNELS",
+    "audio_sample_width": "ATLAS_AUDIO_SAMPLE_WIDTH",
+    "audio_frame_duration_ms": "ATLAS_AUDIO_FRAME_DURATION_MS",
+    "audio_buffer_frames": "ATLAS_AUDIO_BUFFER_FRAMES",
+    "audio_output_jitter_buffer_ms": "ATLAS_AUDIO_OUTPUT_JITTER_BUFFER_MS",
     "audio_input_device": "ATLAS_AUDIO_INPUT_DEVICE",
     "audio_output_device": "ATLAS_AUDIO_OUTPUT_DEVICE",
     "audio_fake_mode": "ATLAS_AUDIO_FAKE_MODE",
@@ -147,6 +156,7 @@ def _json_value_for_setting(field_name: str, value: str) -> Any:
     if field_name in {
         "audio_fake_mode",
         "push_to_talk_toggle",
+        "wake_word_allow_mock_fallback",
         "memory_enabled",
         "memory_record_command_history",
         "memory_record_conversation_summaries",
@@ -164,6 +174,12 @@ def _json_value_for_setting(field_name: str, value: str) -> Any:
         except ValueError:
             return value
     if field_name in {
+        "audio_sample_rate",
+        "audio_channels",
+        "audio_sample_width",
+        "audio_frame_duration_ms",
+        "audio_buffer_frames",
+        "audio_output_jitter_buffer_ms",
         "diagnostic_max_files",
         "diagnostic_max_file_bytes",
         "diagnostic_max_total_bytes",

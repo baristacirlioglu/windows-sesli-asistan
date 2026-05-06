@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from atlas.audio.health import ensure_audio_frame_format
 from atlas.audio.microphone import AudioFrame, MicrophoneInput
 from atlas.audio.speaker import SpeakerOutput
 from atlas.realtime.events import RealtimeEvent
@@ -156,6 +157,13 @@ class AudioPipeline:
         if frame is None:
             return False
 
+        ensure_audio_frame_format(
+            frame,
+            sample_rate=self.sample_rate,
+            channels=self.channels,
+            sample_width=self.sample_width,
+            source="microphone",
+        )
         self.realtime_sink.send_event(build_input_audio_buffer_append_event(frame))
         return True
 

@@ -53,6 +53,11 @@ class AssistantWindowViewModel:
     model_options: tuple[tuple[str, str], ...] = MODEL_PRESET_OPTIONS
     connection_label: str = "Not connected"
     preconnect_label: str = "Not ready"
+    audio_label: str = "Audio not checked"
+    audio_detail: str = ""
+    wake_word_label: str = "Mock wake word active"
+    wake_word_hint: str = ""
+    confirmation_label: str | None = None
     latency_metrics: tuple[AssistantLatencyMetric, ...] = field(default_factory=tuple)
     activity_feed: tuple[AssistantActivityItem, ...] = field(default_factory=tuple)
     last_error: str | None = None
@@ -78,9 +83,14 @@ def build_assistant_window_view(
         selected_model_label=status.selected_model_label,
         connection_label=_connection_label(status),
         preconnect_label=_preconnect_label(status),
+        audio_label=_audio_label(status.audio_summary),
+        audio_detail=_audio_detail(status.audio_summary),
+        wake_word_label=status.wake_word_setup_label,
+        wake_word_hint=status.wake_word_setup_hint,
+        confirmation_label=_confirmation_label(status),
         latency_metrics=_latency_metrics(status.realtime_latency),
         activity_feed=tuple(activity_items),
-        last_error=status.last_error,
+        last_error=status.user_error or status.last_error,
         retry_enabled=status.state.value != "shutting_down",
         shortcuts=_assistant_shortcuts(status),
     )
@@ -110,6 +120,7 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
     activity_items = _render_activity_feed(view.activity_feed)
     shortcuts = "\n".join(_render_shortcut(shortcut) for shortcut in view.shortcuts)
     last_error = _render_last_error(view)
+    confirmation = _render_confirmation_status(view)
     ptt_disabled = " disabled" if not view.ptt_enabled else ""
     ptt_active = " active" if view.ptt_active else ""
     ptt_enabled_json = json.dumps(view.ptt_enabled)
@@ -248,6 +259,13 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
       color: var(--muted);
       overflow-wrap: anywhere;
     }}
+    .small-detail {{
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.4;
+      margin-top: 6px;
+      overflow-wrap: anywhere;
+    }}
     .segmented {{
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -369,6 +387,17 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
           <p><strong>Preconnect</strong>{_escape(view.preconnect_label)}</p>
         </div>
       </section>
+      <section aria-label="Audio">
+        <h2>Audio</h2>
+        <p class="mode">{_escape(view.audio_label)}</p>
+        <p class="small-detail">{_escape(view.audio_detail)}</p>
+      </section>
+      <section aria-label="Wake word">
+        <h2>Wake</h2>
+        <p class="mode">{_escape(view.wake_word_label)}</p>
+        <p class="small-detail">{_escape(view.wake_word_hint)}</p>
+      </section>
+      {confirmation}
       {last_error}
       <section aria-label="Shortcuts">
         <h2>Shortcuts</h2>
@@ -443,13 +472,13 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
 
 
 def _state_label(status: StatusModel) -> str:
-    if status.last_error:
-        return f"Needs attention: {status.last_error}"
+    if status.user_error or status.last_error:
+        return f"Needs attention: {status.user_error or status.last_error}"
     return status.message or status.indicator.value.replace("_", " ").title()
 
 
 def _state_tone(status: StatusModel) -> str:
-    if status.last_error:
+    if status.user_error or status.last_error:
         return "error"
     if status.indicator.value in {"listening", "idle"}:
         return "ready"
@@ -486,6 +515,35 @@ def _preconnect_label(status: StatusModel) -> str:
     if status.realtime_ready:
         return "Ready to connect"
     return "Waiting for setup"
+
+
+def _audio_label(audio_summary: Mapping[str, Any]) -> str:
+    value = audio_summary.get("label")
+    return str(value) if value else "Audio not checked"
+
+
+def _audio_detail(audio_summary: Mapping[str, Any]) -> str:
+    if not audio_summary:
+        return ""
+    parts = [
+        str(audio_summary.get("format") or ""),
+        f"Input: {audio_summary.get('input_device') or 'System default input'}",
+        f"Output: {audio_summary.get('output_device') or 'System default output'}",
+        f"Jitter: {audio_summary.get('output_jitter_buffer_ms', 'pending')} ms",
+        f"Buffer: {audio_summary.get('buffer_frames', 'pending')} frames",
+    ]
+    return "; ".join(part for part in parts if part)
+
+
+def _confirmation_label(status: StatusModel) -> str | None:
+    if not status.pending_confirmation_count:
+        return None
+    if status.pending_confirmation_count == 1:
+        return "Confirmation needed. Check the Atlas confirmation window."
+    return (
+        f"{status.pending_confirmation_count} confirmations needed. "
+        "Check the Atlas confirmation window."
+    )
 
 
 def _latency_metrics(latency: Mapping[str, Any]) -> tuple[AssistantLatencyMetric, ...]:
@@ -565,6 +623,17 @@ def _render_last_error(view: AssistantWindowViewModel) -> str:
         "<h2>Recovery</h2>"
         f"<p>{_escape(message)}</p>"
         f"{retry_button}"
+        "</section>"
+    )
+
+
+def _render_confirmation_status(view: AssistantWindowViewModel) -> str:
+    if not view.confirmation_label:
+        return ""
+    return (
+        '<section class="error-surface" aria-label="Confirmation status">'
+        "<h2>Confirmation</h2>"
+        f"<p>{_escape(view.confirmation_label)}</p>"
         "</section>"
     )
 

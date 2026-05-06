@@ -77,9 +77,11 @@ class AtlasLifecycle:
 
     def handle_user_text(self, text: str) -> AtlasState:
         normalized = normalize_turkish_command(text)
-        if normalized == "uyku moduna gec":
+        if normalized in {"uyku moduna gec", "uykuya gec", "uyku"}:
             return self.enter_sleep_mode()
-        if normalized == "kendini kapat":
+        if normalized in {"uyan", "atlas uyan", "uyandir"}:
+            return self.return_to_idle()
+        if normalized in {"kendini kapat", "kapat", "atlas kapat"}:
             return self.shutdown()
         return self.state
 

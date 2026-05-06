@@ -3,6 +3,16 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from atlas.app.control_plane import (
+    DEFAULT_MODEL,
+    DEFAULT_MODEL_PRESET,
+    DEFAULT_VOICE_INPUT_MODE,
+    model_label_for_model,
+    model_preset_for_model,
+    model_preset_id_for_value,
+    normalize_voice_input_mode,
+    voice_input_mode_label,
+)
 from atlas.app.lifecycle import AtlasState
 
 
@@ -44,7 +54,13 @@ class StatusModel:
     memory_enabled: bool = True
     memory_path: str | None = None
     realtime_connected: bool = False
+    realtime_ready: bool = False
     wake_word_listening: bool = False
+    voice_input_mode: str = DEFAULT_VOICE_INPUT_MODE
+    voice_input_mode_label: str = "Wake word"
+    selected_model: str = DEFAULT_MODEL
+    selected_model_preset: str | None = DEFAULT_MODEL_PRESET
+    selected_model_label: str = "GPT Mini"
     last_error: str | None = None
     quick_actions: list[QuickActionViewModel] = field(default_factory=list)
 
@@ -60,8 +76,18 @@ def build_status_model(
     memory_enabled: bool = True,
     memory_path: str | None = None,
     last_error: str | None = None,
+    realtime_ready: bool = False,
+    voice_input_mode: str = DEFAULT_VOICE_INPUT_MODE,
+    model: str = DEFAULT_MODEL,
+    model_preset: str | None = DEFAULT_MODEL_PRESET,
 ) -> StatusModel:
     indicator = _indicator_for_state(state, last_error=last_error)
+    normalized_voice_mode = normalize_voice_input_mode(voice_input_mode)
+    selected_model = model or DEFAULT_MODEL
+    selected_model_preset = model_preset_for_model(selected_model)
+    if selected_model_preset is None and not model:
+        selected_model_preset = model_preset_id_for_value(model_preset)
+    selected_model_label = model_label_for_model(selected_model)
     message = _message_for_indicator(
         indicator,
         wake_word=wake_word,
@@ -78,7 +104,13 @@ def build_status_model(
         memory_enabled=memory_enabled,
         memory_path=memory_path,
         realtime_connected=realtime_connected,
+        realtime_ready=realtime_ready,
         wake_word_listening=wake_word_listening,
+        voice_input_mode=normalized_voice_mode,
+        voice_input_mode_label=voice_input_mode_label(normalized_voice_mode),
+        selected_model=selected_model,
+        selected_model_preset=selected_model_preset,
+        selected_model_label=selected_model_label,
         last_error=last_error,
         quick_actions=quick_actions,
     )

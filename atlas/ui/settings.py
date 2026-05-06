@@ -5,6 +5,17 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from atlas.app.config import AtlasConfig
+from atlas.app.control_plane import (
+    DEFAULT_MODEL_PRESET,
+    MODEL_PRESET_OPTIONS,
+    VOICE_INPUT_MODE_OPTIONS,
+    model_for_preset,
+    model_label_for_preset,
+    model_preset_for_model,
+    model_preset_id_for_value,
+    normalize_voice_input_mode,
+    voice_input_mode_label,
+)
 from atlas.app.settings import SETTINGS_FIELD_ENV_KEYS, write_persistent_settings
 from atlas.audio.devices import (
     AudioDeviceCatalog,
@@ -24,6 +35,12 @@ class SettingsValidationError(ValueError):
 @dataclass(frozen=True)
 class SettingsViewModel:
     model: str
+    model_preset: str
+    model_label: str
+    voice_input_mode: str
+    voice_input_mode_label: str
+    push_to_talk_hotkey: str
+    push_to_talk_toggle: bool
     wake_word: str
     wake_word_provider: str
     wake_word_confidence_threshold: float
@@ -43,6 +60,8 @@ class SettingsViewModel:
     desktop_shell_backend: str
     desktop_shell_fallback_to_headless: bool
     settings_path: str
+    available_model_presets: tuple[tuple[str, str], ...] = MODEL_PRESET_OPTIONS
+    available_voice_input_modes: tuple[tuple[str, str], ...] = VOICE_INPUT_MODE_OPTIONS
     available_wake_word_providers: tuple[str, ...] = ALLOWED_WAKE_WORD_PROVIDERS
     audio_input_devices: tuple[AudioDeviceViewModel, ...] = field(default_factory=tuple)
     audio_output_devices: tuple[AudioDeviceViewModel, ...] = field(default_factory=tuple)
@@ -158,6 +177,16 @@ def settings_view_from_config(
     catalog = device_catalog or AudioDeviceCatalog()
     return SettingsViewModel(
         model=config.model,
+        model_preset=(
+            config.model_preset or model_preset_for_model(config.model) or DEFAULT_MODEL_PRESET
+        ),
+        model_label=model_label_for_preset(
+            config.model_preset or model_preset_for_model(config.model) or DEFAULT_MODEL_PRESET
+        ),
+        voice_input_mode=normalize_voice_input_mode(config.voice_input_mode),
+        voice_input_mode_label=voice_input_mode_label(config.voice_input_mode),
+        push_to_talk_hotkey=config.push_to_talk_hotkey,
+        push_to_talk_toggle=config.push_to_talk_toggle,
         wake_word=config.wake_word,
         wake_word_provider=config.wake_word_provider,
         wake_word_confidence_threshold=config.wake_word_confidence_threshold,
@@ -189,6 +218,12 @@ def settings_view_from_values(
 ) -> SettingsViewModel:
     merged = {
         "model": view.model,
+        "model_preset": view.model_preset,
+        "model_label": view.model_label,
+        "voice_input_mode": view.voice_input_mode,
+        "voice_input_mode_label": view.voice_input_mode_label,
+        "push_to_talk_hotkey": view.push_to_talk_hotkey,
+        "push_to_talk_toggle": view.push_to_talk_toggle,
         "wake_word": view.wake_word,
         "wake_word_provider": view.wake_word_provider,
         "wake_word_confidence_threshold": view.wake_word_confidence_threshold,
@@ -208,14 +243,37 @@ def settings_view_from_values(
         "desktop_shell_backend": view.desktop_shell_backend,
         "desktop_shell_fallback_to_headless": view.desktop_shell_fallback_to_headless,
         "settings_path": view.settings_path,
+        "available_model_presets": view.available_model_presets,
+        "available_voice_input_modes": view.available_voice_input_modes,
         "available_wake_word_providers": view.available_wake_word_providers,
         "audio_input_devices": view.audio_input_devices,
         "audio_output_devices": view.audio_output_devices,
         "audio_device_error": view.audio_device_error,
     }
     for key, value in values.items():
-        if value is not None:
-            merged[key] = value
+        if value is None:
+            continue
+        if key == "model_preset":
+            preset = model_preset_id_for_value(value)
+            if preset:
+                merged["model_preset"] = preset
+                merged["model_label"] = model_label_for_preset(preset)
+                merged["model"] = model_for_preset(preset)
+            continue
+        if key == "model":
+            model = str(value)
+            preset = model_preset_for_model(model)
+            merged["model"] = model
+            if preset:
+                merged["model_preset"] = preset
+                merged["model_label"] = model_label_for_preset(preset)
+            continue
+        if key == "voice_input_mode":
+            mode = normalize_voice_input_mode(value)
+            merged["voice_input_mode"] = mode
+            merged["voice_input_mode_label"] = voice_input_mode_label(mode)
+            continue
+        merged[key] = value
     return SettingsViewModel(**merged)
 
 
@@ -226,7 +284,32 @@ def build_settings_shell_layout(view: SettingsViewModel) -> SettingsShellLayout:
                 tab_id="general",
                 label="General",
                 controls=(
-                    SettingsShellControl("model", "Model", "text", view.model),
+                    SettingsShellControl(
+                        "model_preset",
+                        "Model",
+                        "select",
+                        view.model_preset,
+                        options=view.available_model_presets,
+                    ),
+                    SettingsShellControl(
+                        "voice_input_mode",
+                        "Voice mode",
+                        "select",
+                        view.voice_input_mode,
+                        options=view.available_voice_input_modes,
+                    ),
+                    SettingsShellControl(
+                        "push_to_talk_hotkey",
+                        "Push-to-talk hotkey",
+                        "text",
+                        view.push_to_talk_hotkey,
+                    ),
+                    SettingsShellControl(
+                        "push_to_talk_toggle",
+                        "Push-to-talk toggle",
+                        "checkbox",
+                        view.push_to_talk_toggle,
+                    ),
                     SettingsShellControl(
                         "wake_word",
                         "Wake phrase",
@@ -658,8 +741,26 @@ def _normalize_field_name(key: str) -> str | None:
 
 
 def _validate_field(field_name: str, value: Any) -> Any:
+    if field_name == "model_preset":
+        preset = model_preset_id_for_value(value)
+        if not preset:
+            allowed = ", ".join(label for _, label in MODEL_PRESET_OPTIONS)
+            raise SettingsValidationError(f"{field_name}: model preset must be one of {allowed}")
+        return preset
     if field_name == "model":
-        return _required_text(field_name, value, max_length=100)
+        preset = model_preset_id_for_value(value)
+        if not preset:
+            allowed = ", ".join(label for _, label in MODEL_PRESET_OPTIONS)
+            raise SettingsValidationError(f"{field_name}: model must be one of {allowed}")
+        return model_for_preset(preset)
+    if field_name == "voice_input_mode":
+        mode = normalize_voice_input_mode(value, default="")
+        if not mode:
+            allowed = ", ".join(mode_id for mode_id, _label in VOICE_INPUT_MODE_OPTIONS)
+            raise SettingsValidationError(f"{field_name}: mode must be one of {allowed}")
+        return mode
+    if field_name == "push_to_talk_hotkey":
+        return _required_text(field_name, value, max_length=80)
     if field_name == "wake_word":
         return _required_text(field_name, value, max_length=80)
     if field_name == "wake_word_provider":
@@ -678,6 +779,7 @@ def _validate_field(field_name: str, value: Any) -> Any:
         return _optional_text(value, max_length=200)
     if field_name in {
         "audio_fake_mode",
+        "push_to_talk_toggle",
         "memory_enabled",
         "memory_record_command_history",
         "memory_record_conversation_summaries",

@@ -1,0 +1,462 @@
+# AtlasPerfectAssistantTracer
+
+Son guncelleme: 2026-05-06
+
+Bu dosya Atlas'i hizli, az hatali, realtime calisan ve gercek bir sesli
+asistan hissi veren urun haline getirmek icin yeni aktif plan/tracer dosyasidir.
+Eski `AtlasPlanTracer.md` tarihsel phase kaydi olarak kalir. Yeni calismalarda
+once bu dosya, sonra `CurrentState.md`, sonra gerekirse
+`FullAtlasImplementationPlan.md` okunmalidir.
+
+## Aktif Hedef
+
+Atlas'in v1 urun hedefi:
+
+- Windows'ta tray + ana asistan arayuzu ile acilir.
+- `Hey Atlas` wake word ve bas-konus modlari arasinda gecis yapar.
+- UI icinde model secimi sunar:
+  - `GPT 1.5` etiketi -> `gpt-realtime-1.5`
+  - `GPT Mini` etiketi -> `gpt-realtime-mini`
+- Realtime oturumu hizli acilir, mumkun oldugunda preconnect kullanir.
+- Mikrofon, hoparlor, VAD, interruption/barge-in ve reconnect akislari
+  kullaniciyi bekletmeden calisir.
+- Hata oldugunda sessizce bozulmaz; UI, log ve diagnostic export ayni gercegi
+  gosterir.
+- Tehlikeli tool'lar confirmation olmadan calismaz; guvenli tool'lar ise
+  akici ve dogal kullanilir.
+
+## Baseline Snapshot
+
+2026-05-06 Phase 11 sonunda:
+
+- `python -m ruff check .` basarili oldu.
+- `python -m pytest atlas/tests/test_config_model.py atlas/tests/test_phase8_tray_settings.py -q`
+  sonucu: `29 passed in 0.78s`.
+- `python -m pytest -q` sonucu: `146 passed in 2.24s`.
+- Phase 10 kodlari mevcut: structured JSON logging, global crash reporting ve
+  realtime transport error recovery testleri var.
+- `CurrentState.md`, Phase 10'un tamamlandigini soyluyor.
+- Eski `AtlasPlanTracer.md`, Phase 9/Phase 11 handoff metinleri tasiyor; yeni
+  plan bu dosyada takip edilecek.
+- Realtime WebSocket adapter, fake transport, session update, tool bridge ve
+  recovery sinirlari mevcut.
+- Audio pipeline, `sounddevice` real adapter ve fake-first test adapterleri ile
+  mevcut.
+- Wake word tarafinda mock, openWakeWord, Vosk ve Windows speech provider
+  sinirlari var; default mock/dev guvenli kalir.
+- UI tarafinda tray/status/settings/memory/diagnostics/confirmation ve
+  opsiyonel `pystray` + `pywebview` shell adapteri var.
+- Henuz ana "asistan penceresi", bas-konus runtime modu ve model preset secimi
+  urun yuzeyine net bagli degil.
+
+## Bilinen Sorunlar
+
+1. Realtime varsayilan olarak dev guvenli modda: `ATLAS_REALTIME_ENABLED=false`
+   ve `ATLAS_REALTIME_MOCK_MODE=true`. Gercek kullanici deneyimi icin real-mode
+   konfigurasyon ve live QA gerekiyor.
+2. Bas-konus yok. Mevcut akista wake word, sleep/wake quick action ve text
+   input sinirlari var; PTT hold/toggle controller yok.
+3. Model secimi serbest text alanina yakin. Kullanici icin `GPT 1.5` ve
+   `GPT Mini` gibi guvenli preset secimi lazim.
+4. Barge-in kismen var: `input_audio_buffer.speech_started` geldiginde speaker
+   clear ediliyor. Ancak assistant response cancel, playback drain, state
+   reconciliation ve testli interruption politikasi tam degil.
+5. Runtime loop polling ile calisiyor. Audio pump ve event receive icin daha
+   net background worker, backpressure ve latency olcumleri gerekiyor.
+6. UI daha cok settings/diagnostics arayuzu. Gercek asistan hissi icin ana
+   pencere, PTT tusu, model segmented control, transcript/activity feed,
+   connection indicator ve error recovery yuzeyi gerekiyor.
+7. Real audio adapter var ama default fake. Mikrofon/speaker device mismatch,
+   stream start failure, sample-rate uyumsuzlugu ve jitter pratikte daha cok
+   live test ister.
+8. Wake word real modda custom model veya speech provider gerektiriyor. Default
+   mock davranis dogru ama urun deneyimi icin kurulum rehberi ve fallback UI
+   daha gorunur olmali.
+9. Tool'larin en tehlikeli bolumleri disabled. Bu guvenlik icin iyi, ancak
+   "gercek asistan" hissi icin guvenli tool kapsamlarini secerek genisletmek
+   gerekiyor.
+10. Dokumantasyon/tracer uyumu dagilmaya baslamis. Yeni phase sonunda bu dosya
+    ve gerekiyorsa eski handoff dosyalari guncellenmeli.
+
+## Urun Modlari
+
+### Voice Input Mode
+
+- `wake_word`: Atlas wake word dinler, algilaninca realtime conversation acar.
+- `push_to_talk_hold`: UI veya hotkey basili kaldikca mikrofon aktif olur.
+- `push_to_talk_toggle`: bir basista dinlemeye baslar, ikinci basista kapatir.
+- `manual`: test/debug icin text veya explicit UI aksiyonu ile baslar.
+
+### Model Presets
+
+- `gpt_1_5`
+  - UI etiketi: `GPT 1.5`
+  - Config/model: `gpt-realtime-1.5`
+  - Amac: daha kaliteli, production'a yakin realtime deneyim.
+- `gpt_mini`
+  - UI etiketi: `GPT Mini`
+  - Config/model: `gpt-realtime-mini`
+  - Amac: hizli, dusuk maliyetli ve gelistirme/test dostu deneyim.
+
+Serbest model text girisi gelistirici moduna alinmali; normal UI guvenli
+presetlerden secmeli.
+
+## Performans Hedefleri
+
+Bu hedefler ilk uygulamada olculecek, sonra gercek makine verisine gore
+guncellenecek:
+
+- UI acilis ve tray hazir olma: 2 saniye altinda.
+- PTT basildiktan sonra mikrofon capture baslamasi: 150 ms altinda.
+- Preconnected realtime session'da ilk audio frame gonderimi: 250 ms altinda.
+- Kullanici konusmasi bittikten sonra assistant audio baslangici: hedef 900 ms
+  alti, kabul 1500 ms alti.
+- Barge-in sonrasi assistant playback kesilmesi: 150 ms altinda.
+- Reconnect sonrasi wake/PTT'e geri donus: 3 saniye altinda.
+- Runtime loop idle CPU: normal bekleme modunda dusuk ve stabil.
+
+## Phase 11 - Plan Reconciliation ve Control Plane
+
+Durum: Tamamlandi.
+
+Amac:
+
+- Yeni planin kod tarafindaki kontrol duzlemini hazirla.
+- PTT ve model presetleri icin config/settings/status sozlesmesini kur.
+- Eski handoff karmasasini temizlemeden kod davranisini riske atma.
+
+Kapsam:
+
+- `VoiceInputMode` veya esdeger enum ekle.
+- `ATLAS_VOICE_INPUT_MODE`, `ATLAS_PUSH_TO_TALK_HOTKEY`,
+  `ATLAS_PUSH_TO_TALK_TOGGLE` config alanlarini planla/ekle.
+- Model preset haritasi ekle: `gpt_1_5 -> gpt-realtime-1.5`,
+  `gpt_mini -> gpt-realtime-mini`.
+- Settings controller/view model icinde model preset ve voice mode alanlarini
+  validate et.
+- Status model icine aktif voice mode, selected model label ve realtime
+  readiness alanlari ekle.
+- `.env.example`, README ve eski tracer handoff notlarini yeni planla uyumlu
+  hale getir.
+
+Kabul kriterleri:
+
+- Settings save, `GPT 1.5` ve `GPT Mini` secimini persisted settings'e yazar.
+- Unsupported model preset reddedilir.
+- Voice mode gecersiz degerde default guvenli moda duser veya validation error
+  verir.
+- API key settings JSON'a yazilmaz.
+- Unit testler fake-first calisir.
+
+Tamamlanan ciktilar:
+
+- `atlas/app/control_plane.py` icinde model preset ve voice input mode
+  sozlesmesi tek kaynak olarak tanimlandi:
+  - `gpt_1_5` / `GPT 1.5` -> `gpt-realtime-1.5`
+  - `gpt_mini` / `GPT Mini` -> `gpt-realtime-mini`
+  - `wake_word`, `push_to_talk_hold`, `push_to_talk_toggle`, `manual`
+- `AtlasConfig`, `ATLAS_MODEL_PRESET`, `ATLAS_VOICE_INPUT_MODE`,
+  `ATLAS_PUSH_TO_TALK_HOTKEY` ve `ATLAS_PUSH_TO_TALK_TOGGLE` alanlarini
+  okuyor. Settings presetleri `.env` model degerine gore oncelikli kalir;
+  process env `ATLAS_MODEL` gelistirici override'i olarak korunur.
+- Settings JSON sozlesmesine `model_preset`, `voice_input_mode`,
+  `push_to_talk_hotkey` ve `push_to_talk_toggle` eklendi. `OPENAI_API_KEY`
+  halen allowlist disinda oldugu icin okunmaz/yazilmaz.
+- Settings UI model alani serbest text yerine `GPT 1.5` / `GPT Mini` select
+  secimine tasindi. Unsupported model preset ve unsupported voice mode
+  validation error verir.
+- Status model aktif voice mode, model label/preset ve realtime readiness
+  alanlarini tasir. Tray runtime sync bu alanlari config'ten besler.
+- `.env.example` ve README, Phase 11 control plane ayarlariyla guncellendi.
+
+Dogrulama:
+
+```powershell
+python -m ruff check .
+python -m pytest atlas/tests/test_config_model.py atlas/tests/test_phase8_tray_settings.py -q
+python -m pytest -q
+```
+
+## Phase 12 - Bas-Konus Runtime
+
+Durum: Siradaki.
+
+Amac:
+
+- UI ve runtime icinde bas-konus modunu gercek konusma akisi olarak calistir.
+
+Kapsam:
+
+- `PushToTalkController` veya benzer bir servis ekle.
+- PTT down/up eventlerini orchestrator'a bagla.
+- Hold modunda button/key down: session hazirla, mic start, audio pump baslat.
+- Hold modunda button/key up: input turn'u bitir, response bekle, gerekirse
+  session'i idle/preconnected tut.
+- Toggle modunda ac/kapa state makinesi ekle.
+- Wake word ve PTT ayni anda cakismayacak sekilde state guard yaz.
+- UI quick action ve ana pencere button state'lerini status modelden besle.
+
+Kabul kriterleri:
+
+- Fake microphone ile PTT down/up deterministik test edilir.
+- PTT aktifken wake word tekrar session baslatmaz.
+- PTT release sonrasi Atlas cevap verebilir ve sonra idle/listening durumuna
+  temiz doner.
+- Runtime loop Ctrl+C/shutdown durumunda PTT worker'larini temiz kapatir.
+
+Dogrulama:
+
+```powershell
+python -m pytest atlas/tests/test_conversation_orchestration.py -q
+python -m pytest atlas/tests/test_phase11_push_to_talk.py -q
+```
+
+## Phase 13 - Realtime Latency, Barge-in ve Recovery
+
+Durum: Beklemede.
+
+Amac:
+
+- Atlas'i "gercek zamanli" hissettiren kisimlari sertlestir.
+
+Kapsam:
+
+- Realtime dokumantasyonu coding oncesi resmi kaynaklardan tekrar dogrula.
+- Audio pump ve realtime receive icin kontrollu background worker tasarla.
+- Session preconnect'i UI'da gorunur ve guvenilir hale getir.
+- VAD presetleri ekle:
+  - `fast`: dusuk silence duration, hizli cevap.
+  - `balanced`: mevcut default'a yakin.
+  - `careful`: daha az kesme, daha uzun silence.
+- Barge-in policy:
+  - user speech started -> speaker clear,
+  - aktif assistant response varsa cancel/interrupt event,
+  - transcript/history state'i bozulmadan devam.
+- Reconnect policy:
+  - transport error -> close, wake/PTT mode'a geri don,
+  - user-visible error,
+  - bounded retry.
+- Latency tracer eventleri:
+  - session_connect_ms,
+  - first_audio_frame_ms,
+  - first_assistant_audio_ms,
+  - interruption_cutoff_ms,
+  - reconnect_ms.
+
+Kabul kriterleri:
+
+- Fake transport ile response cancel/interruption akisi test edilir.
+- Transport error sonrasinda yeni wake/PTT denemesi calisir.
+- Diagnostic export latency snapshot'i maskelenmis sekilde icerir.
+- Long-running fake session testi belirlenen event sayisinda memory leak veya
+  state leak uretmez.
+
+Dogrulama:
+
+```powershell
+python -m pytest atlas/tests/test_realtime_client.py atlas/tests/test_realtime_transport.py -q
+python -m pytest atlas/tests/test_phase10_orchestration_recovery.py -q
+python -m pytest -q
+```
+
+## Phase 14 - Ana Asistan Arayuzu
+
+Durum: Beklemede.
+
+Amac:
+
+- Settings penceresinin yanina gercek kullanici deneyimini tasiyan ana Atlas
+  arayuzunu ekle.
+
+Kapsam:
+
+- `AssistantWindow` veya `AtlasMainWindow` UI sozlesmesi ekle.
+- Ana pencerede:
+  - state indicator,
+  - buyuk bas-konus buttonu,
+  - wake/PTT mode switch,
+  - `GPT 1.5` / `GPT Mini` segmented model secimi,
+  - realtime connection/preconnect durumu,
+  - transcript/activity feed,
+  - son hata ve retry aksiyonu,
+  - settings/memory/diagnostics kisa yollari.
+- Pywebview adapter icin single-window lifecycle ekle.
+- Headless adapter test sozlesmesini koru.
+- UI textleri kisa, urun hissi veren ve dogrudan kullanilabilir olmali.
+
+Kabul kriterleri:
+
+- Ana pencere headless/fake shell testlerinde acilir ve status sync alir.
+- Model segmented control settings controller'a gider.
+- PTT button down/up callback'i runtime'a gider.
+- Textler button/container icinde tasmaz.
+- Shell backend eksikse headless fallback bozulmaz.
+
+Dogrulama:
+
+```powershell
+python -m pytest atlas/tests/test_phase8_tray_settings.py -q
+python -m pytest atlas/tests/test_phase14_assistant_window.py -q
+python -m pytest -q
+```
+
+## Phase 15 - Gercek Ses Deneyimi
+
+Durum: Beklemede.
+
+Amac:
+
+- Atlas'i sadece calisan degil, konusmasi dogal ve guven veren bir sesli
+  asistan haline getirmek.
+
+Kapsam:
+
+- Live audio checklist: mic, speaker, sample rate, device selection, jitter.
+- Wake word real-mode kurulum yolu: openWakeWord model path veya Windows speech.
+- Voice persona/instructions polish: kisa, dogal, komutlari net tekrar eden.
+- Spoken confirmation UX: HIGH risk tool icin hem UI hem sesli aciklama.
+- Error copy: kullaniciya anlasilir hata, log'a teknik hata.
+- Memory personalization'in realtime instructions'a dogru ve kisa girmesi.
+
+Kabul kriterleri:
+
+- Real audio smoke komutu dokumante edilir.
+- Fake tests korunur; real audio tests opsiyonel/manual kalir.
+- Voice flow sleep/wake/shutdown komutlarinda dogal ve deterministik davranir.
+- UI ile ses durumu celismez.
+
+Dogrulama:
+
+```powershell
+python -m atlas.app.main --live-wake-word
+python -m atlas.app.main --shell-backend pystray_pywebview
+python -m pytest -q
+```
+
+## Phase 16 - Tool Yetkinligi ve Guvenlik
+
+Durum: Beklemede.
+
+Amac:
+
+- Atlas'in bilgisayarda ise yarayan ama guvenli kalan asistan olmasini sagla.
+
+Kapsam:
+
+- App launcher alias ve discovery kalitesini artir.
+- Browser/Youtube akisini daha dogal komutlarla kullan.
+- Filesystem safe path deneyimini UI/voice ile acik hale getir.
+- Passive screen inspection icin ayri consent ve MEDIUM/HIGH sinirlarini
+  netlestir.
+- WhatsApp draft davranisini urunlestir; gercek send icin explicit policy
+  olmadan acma.
+- PowerShell'i sadece allowlisted `command_id` ve HIGH confirmation ile
+  dusun; default disabled kalabilir.
+
+Kabul kriterleri:
+
+- HIGH risk tool confirmation olmadan hicbir mutasyon yapmaz.
+- Tool resultleri masked/safe kalir.
+- Kullaniciya giden tool mesajlari kisa ve anlasilir olur.
+- Audit log her kritik tool denemesini tutar.
+
+Dogrulama:
+
+```powershell
+python -m pytest atlas/tests/test_phase5_tools.py atlas/tests/test_phase6_safety_audit.py -q
+python -m pytest atlas/tests/test_realtime_tool_bridge.py -q
+python -m pytest -q
+```
+
+## Phase 17 - Release Hardening
+
+Durum: Beklemede.
+
+Amac:
+
+- Atlas'i kullanici makinesinde kurulabilir, calistirilabilir ve geri
+  bildirimi alinabilir hale getir.
+
+Kapsam:
+
+- PyInstaller bundle'a gerekli opsiyonel dependency stratejisini netlestir.
+- Tray-only/windowed release karari ver.
+- Startup shortcut ve diagnostics path davranisini real bundle'da test et.
+- First-run setup: API key yok, audio fake, real mode, model preset, devices.
+- Known issues ve recovery rehberi yaz.
+- Release smoke kapsamlarini genislet.
+
+Kabul kriterleri:
+
+- `python -m atlas.app.main --release-smoke` gecer.
+- Frozen bundle smoke gecer.
+- Settings/memory/diagnostics pathleri bundle root/user-data kararina uygun
+  calisir.
+- Kullanici API key'ini tracked dosyaya yazmaya yonlendirilmez.
+
+Dogrulama:
+
+```powershell
+python -m ruff check .
+python -m pytest -q
+python scripts/build.py
+dist\atlas-assistant\atlas-assistant.exe --release-smoke
+```
+
+## Phase 18 - Local Telemetry ve Product Metrics
+
+Durum: Opsiyonel/Beklemede.
+
+Amac:
+
+- Internet'e gondermeden, lokal ve masked metriklerle Atlas'in hizini ve
+  hata oranini izlemek.
+
+Kapsam:
+
+- Local metrics store veya bounded JSONL.
+- P95 latency, crash count, reconnect count, confirmation count.
+- Diagnostics export icine masked metric summary.
+- Kullanici tarafindan kapatilabilir telemetry setting.
+
+Kabul kriterleri:
+
+- Secret/user text metriklere full yazilmaz.
+- Telemetry disabled ise yeni event yazilmaz.
+- Diagnostic bundle sadece masked summary icerir.
+
+## Phase Takip Tablosu
+
+| Phase | Durum | Cikis Kriteri |
+| --- | --- | --- |
+| 11 - Plan Reconciliation ve Control Plane | Tamamlandi | Voice mode + model preset config/UI testleri gecti |
+| 12 - Bas-Konus Runtime | Siradaki | PTT hold/toggle fake runtime testleri gecer |
+| 13 - Realtime Latency/Barge-in/Recovery | Beklemede | interruption + reconnect + latency tracer testleri gecer |
+| 14 - Ana Asistan Arayuzu | Beklemede | Main window PTT/model/status callbacks test edilir |
+| 15 - Gercek Ses Deneyimi | Beklemede | live audio checklist ve voice UX smoke tamamlanir |
+| 16 - Tool Yetkinligi ve Guvenlik | Beklemede | guvenli tool kapsam genisler, HIGH policy bozulmaz |
+| 17 - Release Hardening | Beklemede | dev + frozen smoke gecer |
+| 18 - Local Telemetry | Opsiyonel | masked local metrics calisir |
+
+## Calisma Kurallari
+
+- Her phase sonunda bu dosyada phase durumu guncellenir.
+- Kod degisikligi yapildiysa ilgili testler ve mumkunse `python -m pytest -q`
+  calistirilir.
+- Realtime API, OpenAI model/event isimleri veya Realtime davranislari
+  uygulanmadan once resmi OpenAI dokumantasyonundan dogrulanir.
+- Mevcut dirty worktree korunur; ilgisiz kullanici degisiklikleri revert
+  edilmez.
+- Unit testler fake-first kalir; real API, real audio ve real desktop
+  automation sadece explicit/manual smoke kapsaminda kullanilir.
+- API key ve secret degerleri tracked dosyalara yazilmaz.
+
+## Kesin Sonraki Adim
+
+Phase 12 ile devam et:
+
+1. `PushToTalkController` veya esdeger runtime state makinesini ekle.
+2. Hold/toggle PTT eventlerini orchestrator session/audio akisi ile bagla.
+3. Wake word ve PTT ayni anda cakismayacak state guard'larini yaz.
+4. UI quick action/main window callback sinirlarini status modelden besle.
+5. Fake microphone/realtime testleriyle PTT down/up akisini dogrula.

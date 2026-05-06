@@ -137,6 +137,10 @@ class TrayApp:
             memory_enabled=config.memory_enabled if memory_enabled is None else memory_enabled,
             memory_path=memory_path or config.memory_path,
             last_error=last_error,
+            realtime_ready=_realtime_ready_from_config(config, realtime_connected),
+            voice_input_mode=config.voice_input_mode,
+            model=config.model,
+            model_preset=config.model_preset,
         )
         self.sync_status(status)
         return status
@@ -480,4 +484,12 @@ def _confirmation_decision_result(decision: ConfirmationDecision) -> ToolResult:
         message="No pending action found.",
         error=f"Unknown pending action: {decision.action_id}",
         data={"confirmation_status": decision.status.value},
+    )
+
+
+def _realtime_ready_from_config(config: AtlasConfig, realtime_connected: bool) -> bool:
+    return bool(
+        realtime_connected
+        or config.realtime_mock_mode
+        or (config.realtime_enabled and config.openai_api_key)
     )

@@ -58,6 +58,9 @@ class StatusModel:
     wake_word_listening: bool = False
     voice_input_mode: str = DEFAULT_VOICE_INPUT_MODE
     voice_input_mode_label: str = "Wake word"
+    push_to_talk_state: str = "idle"
+    push_to_talk_active: bool = False
+    push_to_talk_hotkey: str | None = None
     selected_model: str = DEFAULT_MODEL
     selected_model_preset: str | None = DEFAULT_MODEL_PRESET
     selected_model_label: str = "GPT Mini"
@@ -78,11 +81,14 @@ def build_status_model(
     last_error: str | None = None,
     realtime_ready: bool = False,
     voice_input_mode: str = DEFAULT_VOICE_INPUT_MODE,
+    push_to_talk_state: str = "idle",
+    push_to_talk_hotkey: str | None = None,
     model: str = DEFAULT_MODEL,
     model_preset: str | None = DEFAULT_MODEL_PRESET,
 ) -> StatusModel:
     indicator = _indicator_for_state(state, last_error=last_error)
     normalized_voice_mode = normalize_voice_input_mode(voice_input_mode)
+    normalized_push_to_talk_state = _normalize_push_to_talk_state(push_to_talk_state)
     selected_model = model or DEFAULT_MODEL
     selected_model_preset = model_preset_for_model(selected_model)
     if selected_model_preset is None and not model:
@@ -93,6 +99,8 @@ def build_status_model(
         wake_word=wake_word,
         pending_confirmation_count=pending_confirmation_count,
         last_error=last_error,
+        voice_input_mode=normalized_voice_mode,
+        push_to_talk_state=normalized_push_to_talk_state,
     )
     quick_actions = _quick_actions_for_indicator(indicator, memory_enabled=memory_enabled)
     return StatusModel(
@@ -108,6 +116,9 @@ def build_status_model(
         wake_word_listening=wake_word_listening,
         voice_input_mode=normalized_voice_mode,
         voice_input_mode_label=voice_input_mode_label(normalized_voice_mode),
+        push_to_talk_state=normalized_push_to_talk_state,
+        push_to_talk_active=_is_push_to_talk_active(normalized_push_to_talk_state),
+        push_to_talk_hotkey=push_to_talk_hotkey,
         selected_model=selected_model,
         selected_model_preset=selected_model_preset,
         selected_model_label=selected_model_label,
@@ -136,9 +147,16 @@ def _message_for_indicator(
     wake_word: str,
     pending_confirmation_count: int,
     last_error: str | None,
+    voice_input_mode: str,
+    push_to_talk_state: str,
 ) -> str:
     if pending_confirmation_count:
         return f"{pending_confirmation_count} confirmation pending"
+    if voice_input_mode in {"push_to_talk_hold", "push_to_talk_toggle"}:
+        if push_to_talk_state == "listening":
+            return "Push to talk listening"
+        if push_to_talk_state == "awaiting_response":
+            return "Push to talk responding"
     if indicator is TrayIndicator.LISTENING:
         return f"Listening for '{wake_word}'"
     if indicator is TrayIndicator.ACTIVE:
@@ -150,6 +168,17 @@ def _message_for_indicator(
     if indicator is TrayIndicator.SHUTTING_DOWN:
         return "Shutting down"
     return "Idle"
+
+
+def _normalize_push_to_talk_state(value: str | None) -> str:
+    normalized = (value or "idle").strip().casefold()
+    if normalized in {"idle", "listening", "awaiting_response", "error"}:
+        return normalized
+    return "idle"
+
+
+def _is_push_to_talk_active(state: str) -> bool:
+    return state in {"listening", "awaiting_response"}
 
 
 def _quick_actions_for_indicator(

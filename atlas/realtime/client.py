@@ -8,6 +8,11 @@ from typing import Any, Protocol
 from urllib.parse import urlencode
 
 from atlas.app.config import AtlasConfig
+from atlas.app.control_plane import normalize_voice_input_mode
+from atlas.audio.pipeline import (
+    INPUT_AUDIO_BUFFER_CLEAR_EVENT,
+    INPUT_AUDIO_BUFFER_COMMIT_EVENT,
+)
 from atlas.realtime.events import (
     RealtimeEvent,
     RealtimeEventType,
@@ -21,12 +26,20 @@ from atlas.realtime.tool_bridge import (
     ToolBridge,
     build_response_create_event,
     build_tool_result_event,
+    extract_tool_call_payloads,
     normalize_tool_call_event,
 )
 from atlas.tools.registry import ToolRegistry
 from atlas.tools.schemas import ToolResult
 
 logger = logging.getLogger(__name__)
+
+TOOL_RESULT_RESPONSE_INSTRUCTIONS = """
+Araç sonucundan sonra yalnızca sonucu söyle.
+"Tamam", "harika", "elbette", "olur" gibi dolgu/onay kelimeleriyle başlama.
+Uygulama açıldıysa sadece "Uygulama açıldı." gibi kısa ve anlamlı bir cümle kur.
+İşlem başarısızsa sebebi kısa Türkçe bir cümleyle söyle.
+""".strip()
 
 
 class RealtimeTransportError(RuntimeError):
@@ -60,11 +73,13 @@ class WebSocketRealtimeTransport:
         base_url: str,
         connect_timeout_seconds: float,
         close_timeout_seconds: float,
+        receive_timeout_seconds: float = 0.02,
     ) -> None:
         self.api_key = api_key
         self.model = model
         self.base_url = base_url.rstrip("?")
         self.connect_timeout_seconds = connect_timeout_seconds
+        self.receive_timeout_seconds = receive_timeout_seconds
         self.close_timeout_seconds = close_timeout_seconds
         self._websocket: Any | None = None
         self._connected = False
@@ -95,6 +110,10 @@ class WebSocketRealtimeTransport:
             )
         except Exception as exc:
             raise RealtimeTransportError("Realtime WebSocket connection failed.") from exc
+
+        set_timeout = getattr(self._websocket, "settimeout", None)
+        if callable(set_timeout):
+            set_timeout(max(0.001, self.receive_timeout_seconds))
 
         self._connected = True
         logger.info("realtime_websocket_connected", extra={"model": self.model})
@@ -201,6 +220,8 @@ class RealtimeClient:
         self.instructions_provider = instructions_provider or (lambda: REALTIME_SYSTEM_INSTRUCTIONS)
         self.session: RealtimeSession | None = None
         self.sent_events: list[dict[str, Any]] = []
+        self._pending_tool_calls: dict[str, dict[str, Any]] = {}
+        self._handled_tool_call_ids: set[str] = set()
 
     @property
     def connected(self) -> bool:
@@ -214,6 +235,8 @@ class RealtimeClient:
         self.session = RealtimeSession(model=self.config.model)
         self.session.mark_connecting()
         self.transport = self.transport or self._create_transport(force_real_transport)
+        self._pending_tool_calls.clear()
+        self._handled_tool_call_ids.clear()
 
         try:
             self.transport.connect()
@@ -237,6 +260,12 @@ class RealtimeClient:
             tools=tools,
             output_modalities=["audio"],
             audio_sample_rate=self.config.audio_sample_rate,
+            turn_detection=_turn_detection_for_config(self.config),
+            vad_threshold=self.config.realtime_vad_threshold,
+            vad_prefix_padding_ms=self.config.realtime_vad_prefix_padding_ms,
+            vad_silence_duration_ms=self.config.realtime_vad_silence_duration_ms,
+            semantic_vad_eagerness=self.config.realtime_semantic_vad_eagerness,
+            input_transcription=_build_input_transcription(self.config),
         )
         self._send_event(event)
         if self.session:
@@ -256,6 +285,22 @@ class RealtimeClient:
         self._send_event(item_event)
         self._send_event(build_response_create_event())
         logger.info("realtime_user_text_sent", extra={"text_length": len(text)})
+
+    def clear_input_audio_buffer(self) -> None:
+        self._send_event({"type": INPUT_AUDIO_BUFFER_CLEAR_EVENT})
+        logger.info("realtime_input_audio_buffer_clear_sent")
+
+    def commit_input_audio_buffer(self) -> None:
+        self._send_event({"type": INPUT_AUDIO_BUFFER_COMMIT_EVENT})
+        logger.info("realtime_input_audio_buffer_commit_sent")
+
+    def request_response(self) -> None:
+        self._send_event(build_response_create_event())
+        logger.info("realtime_response_create_sent")
+
+    def commit_audio_turn(self) -> None:
+        self.commit_input_audio_buffer()
+        self.request_response()
 
     def send_event(self, event: dict[str, Any]) -> None:
         self._send_event(event)
@@ -321,6 +366,7 @@ class RealtimeClient:
             model=self.config.model,
             base_url=self.config.realtime_url,
             connect_timeout_seconds=self.config.realtime_connect_timeout_seconds,
+            receive_timeout_seconds=self.config.realtime_receive_timeout_seconds,
             close_timeout_seconds=self.config.realtime_close_timeout_seconds,
         )
 
@@ -337,31 +383,70 @@ class RealtimeClient:
             logger.warning("realtime_tool_call_ignored_no_tool_bridge")
             return
 
+        payloads = extract_tool_call_payloads(event.raw_event)
+        if not payloads:
+            logger.warning("realtime_tool_call_ignored_missing_payload")
+            return
+
+        response_id = _extract_response_id(event.raw_event)
+        pending_keys: list[str] = []
+        for payload in payloads:
+            key = _tool_call_key(payload)
+            if key in self._handled_tool_call_ids:
+                logger.info("realtime_tool_call_duplicate_ignored", extra={"call_id": key})
+                continue
+            self._pending_tool_calls[key] = dict(payload)
+            pending_keys.append(key)
+
+        if event.type != RealtimeEventType.RESPONSE_DONE:
+            logger.debug(
+                "realtime_tool_call_deferred_until_response_done",
+                extra={"response_id": response_id, "pending_count": len(pending_keys)},
+            )
+            return
+
+        result_sent = False
+        for key in pending_keys:
+            payload = self._pending_tool_calls.get(key)
+            if payload is None or key in self._handled_tool_call_ids:
+                continue
+            if self._execute_tool_call_payload(payload):
+                result_sent = True
+            self._handled_tool_call_ids.add(key)
+            self._pending_tool_calls.pop(key, None)
+
+        if result_sent:
+            self._require_connected_transport()
+            self._send_event(
+                build_response_create_event(instructions=TOOL_RESULT_RESPONSE_INSTRUCTIONS)
+            )
+
+    def _execute_tool_call_payload(self, payload: Mapping[str, Any]) -> bool:
         try:
-            request = normalize_tool_call_event(event.raw_event)
+            request = normalize_tool_call_event(payload)
         except (ValueError, json.JSONDecodeError) as exc:
             logger.warning("realtime_tool_call_invalid", extra={"error": str(exc)})
             self.tool_bridge.audit_logger.record(
                 "tool_call.invalid",
                 severity="WARNING",
                 outcome="error",
-                data={"event": dict(event.raw_event)},
+                data={"event": dict(payload)},
                 error=str(exc),
             )
             request = None
-            fallback_call_id = _extract_call_id(event.raw_event)
+            fallback_call_id = _extract_call_id(payload)
             result = ToolResult(success=False, message="Invalid tool call.", error=str(exc))
         else:
             fallback_call_id = request.call_id
-            result = self.tool_bridge.handle_tool_call(event.raw_event)
+            result = self.tool_bridge.handle_tool_call(payload)
 
         self._require_connected_transport()
         self._send_event(build_tool_result_event(fallback_call_id, result))
-        self._send_event(build_response_create_event())
         logger.info(
             "realtime_tool_call_result_sent",
             extra={"tool_name": request.name if request else None, "success": result.success},
         )
+        return True
 
     def _send_event(self, event: dict[str, Any]) -> None:
         self._require_connected_transport()
@@ -376,6 +461,53 @@ class RealtimeClient:
 def _build_realtime_url(base_url: str, model: str) -> str:
     separator = "&" if "?" in base_url else "?"
     return f"{base_url}{separator}{urlencode({'model': model})}"
+
+
+def _build_input_transcription(config: AtlasConfig) -> dict[str, Any] | None:
+    if not config.realtime_input_transcription_enabled:
+        return None
+
+    transcription: dict[str, Any] = {
+        "model": config.realtime_input_transcription_model,
+        "language": config.realtime_input_transcription_language,
+    }
+    prompt = config.realtime_input_transcription_prompt
+    if prompt:
+        transcription["prompt"] = prompt
+    return transcription
+
+
+def _turn_detection_for_config(config: AtlasConfig) -> str:
+    if normalize_voice_input_mode(config.voice_input_mode) in {
+        "push_to_talk_hold",
+        "push_to_talk_toggle",
+    }:
+        return "manual"
+    return config.realtime_turn_detection
+
+
+def _tool_call_key(payload: Mapping[str, Any]) -> str:
+    call_id = _extract_call_id(payload)
+    if call_id:
+        return call_id
+
+    name = payload.get("name")
+    arguments = payload.get("arguments")
+    return f"missing:{name}:{arguments}"
+
+
+def _extract_response_id(raw_event: Mapping[str, Any]) -> str | None:
+    response_id = raw_event.get("response_id")
+    if isinstance(response_id, str) and response_id.strip():
+        return response_id
+
+    response = raw_event.get("response")
+    if isinstance(response, Mapping):
+        response_id = response.get("id")
+        if isinstance(response_id, str) and response_id.strip():
+            return response_id
+
+    return None
 
 
 def _extract_call_id(raw_event: Mapping[str, Any]) -> str | None:

@@ -86,7 +86,29 @@ def build_session_update_event(
     tool_choice: str = "auto",
     voice: str = "marin",
     audio_sample_rate: int = 24000,
+    turn_detection: str = "server_vad",
+    vad_threshold: float = 0.5,
+    vad_prefix_padding_ms: int = 150,
+    vad_silence_duration_ms: int = 300,
+    semantic_vad_eagerness: str = "high",
+    input_transcription: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    audio_input: dict[str, Any] = {
+        "format": {
+            "type": "audio/pcm",
+            "rate": audio_sample_rate,
+        },
+        "turn_detection": _build_turn_detection(
+            turn_detection=turn_detection,
+            vad_threshold=vad_threshold,
+            vad_prefix_padding_ms=vad_prefix_padding_ms,
+            vad_silence_duration_ms=vad_silence_duration_ms,
+            semantic_vad_eagerness=semantic_vad_eagerness,
+        ),
+    }
+    if input_transcription:
+        audio_input["transcription"] = input_transcription
+
     session: dict[str, Any] = {
         "type": "realtime",
         "model": model,
@@ -94,15 +116,7 @@ def build_session_update_event(
         "output_modalities": output_modalities or ["audio"],
         "tool_choice": tool_choice,
         "audio": {
-            "input": {
-                "format": {
-                    "type": "audio/pcm",
-                    "rate": audio_sample_rate,
-                },
-                "turn_detection": {
-                    "type": "semantic_vad",
-                },
-            },
+            "input": audio_input,
             "output": {
                 "format": {
                     "type": "audio/pcm",
@@ -121,3 +135,40 @@ def build_session_update_event(
         "type": "session.update",
         "session": session,
     }
+
+
+def _build_turn_detection(
+    *,
+    turn_detection: str,
+    vad_threshold: float,
+    vad_prefix_padding_ms: int,
+    vad_silence_duration_ms: int,
+    semantic_vad_eagerness: str,
+) -> dict[str, Any] | None:
+    normalized = turn_detection.strip().casefold()
+    if normalized in {"", "none", "off", "disabled", "manual"}:
+        return None
+
+    if normalized == "semantic_vad":
+        return {
+            "type": "semantic_vad",
+            "eagerness": _normalize_semantic_vad_eagerness(semantic_vad_eagerness),
+            "create_response": True,
+            "interrupt_response": True,
+        }
+
+    return {
+        "type": "server_vad",
+        "threshold": max(0.0, min(1.0, vad_threshold)),
+        "prefix_padding_ms": max(0, int(vad_prefix_padding_ms)),
+        "silence_duration_ms": max(100, int(vad_silence_duration_ms)),
+        "create_response": True,
+        "interrupt_response": True,
+    }
+
+
+def _normalize_semantic_vad_eagerness(value: str) -> str:
+    normalized = value.strip().casefold()
+    if normalized in {"low", "medium", "high", "auto"}:
+        return normalized
+    return "high"

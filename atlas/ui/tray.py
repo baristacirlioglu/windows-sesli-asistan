@@ -121,6 +121,7 @@ class TrayApp:
         memory_path: str | None = None,
         realtime_connected: bool = False,
         wake_word_listening: bool = False,
+        push_to_talk_state: str = "idle",
         last_error: str | None = None,
     ) -> StatusModel:
         status = build_status_model(
@@ -139,6 +140,8 @@ class TrayApp:
             last_error=last_error,
             realtime_ready=_realtime_ready_from_config(config, realtime_connected),
             voice_input_mode=config.voice_input_mode,
+            push_to_talk_state=push_to_talk_state,
+            push_to_talk_hotkey=config.push_to_talk_hotkey,
             model=config.model,
             model_preset=config.model_preset,
         )
@@ -386,6 +389,7 @@ class TrayApp:
         *,
         realtime_connected: Callable[[], bool] | None = None,
         wake_word_listening: Callable[[], bool] | None = None,
+        push_to_talk_state: Callable[[], str] | None = None,
         memory_enabled: Callable[[], bool] | None = None,
         last_error: Callable[[], str | None] | None = None,
     ) -> Callable[[AtlasState], None]:
@@ -395,6 +399,7 @@ class TrayApp:
                 config=config,
                 realtime_connected=realtime_connected() if realtime_connected else False,
                 wake_word_listening=wake_word_listening() if wake_word_listening else False,
+                push_to_talk_state=push_to_talk_state() if push_to_talk_state else "idle",
                 memory_enabled=memory_enabled() if memory_enabled else None,
                 last_error=last_error() if last_error else None,
             )

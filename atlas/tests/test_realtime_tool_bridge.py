@@ -75,10 +75,18 @@ def tool_output_from_sent_event(transport: FakeRealtimeTransport) -> dict[str, A
 def test_low_risk_tool_call_runs_and_sends_tool_result_event() -> None:
     client, transport = make_client_with_event(
         {
-            "type": "response.function_call_arguments.done",
-            "call_id": "call_1",
-            "name": "test_low",
-            "arguments": '{"value": "ok"}',
+            "type": "response.done",
+            "response": {
+                "id": "resp_1",
+                "output": [
+                    {
+                        "type": "function_call",
+                        "call_id": "call_1",
+                        "name": "test_low",
+                        "arguments": '{"value": "ok"}',
+                    }
+                ],
+            },
         }
     )
     client.connect()
@@ -90,15 +98,24 @@ def test_low_risk_tool_call_runs_and_sends_tool_result_event() -> None:
     assert output["data"]["value"] == "ok"
     assert transport.sent_events[1]["item"]["call_id"] == "call_1"
     assert transport.sent_events[2]["type"] == "response.create"
+    assert "dolgu" in transport.sent_events[2]["response"]["instructions"]
 
 
 def test_high_risk_tool_call_returns_pending_confirmation_result() -> None:
     client, transport = make_client_with_event(
         {
-            "type": "response.function_call_arguments.done",
-            "call_id": "call_2",
-            "name": "test_high",
-            "arguments": "{}",
+            "type": "response.done",
+            "response": {
+                "id": "resp_2",
+                "output": [
+                    {
+                        "type": "function_call",
+                        "call_id": "call_2",
+                        "name": "test_high",
+                        "arguments": "{}",
+                    }
+                ],
+            },
         }
     )
     client.connect()
@@ -114,10 +131,18 @@ def test_high_risk_tool_call_returns_pending_confirmation_result() -> None:
 def test_invalid_arguments_json_returns_controlled_tool_result() -> None:
     client, transport = make_client_with_event(
         {
-            "type": "response.function_call_arguments.done",
-            "call_id": "call_3",
-            "name": "test_low",
-            "arguments": "{invalid",
+            "type": "response.done",
+            "response": {
+                "id": "resp_3",
+                "output": [
+                    {
+                        "type": "function_call",
+                        "call_id": "call_3",
+                        "name": "test_low",
+                        "arguments": "{invalid",
+                    }
+                ],
+            },
         }
     )
     client.connect()
@@ -133,10 +158,18 @@ def test_invalid_arguments_json_returns_controlled_tool_result() -> None:
 def test_unknown_tool_returns_controlled_tool_result() -> None:
     client, transport = make_client_with_event(
         {
-            "type": "response.function_call_arguments.done",
-            "call_id": "call_4",
-            "name": "missing.tool",
-            "arguments": "{}",
+            "type": "response.done",
+            "response": {
+                "id": "resp_4",
+                "output": [
+                    {
+                        "type": "function_call",
+                        "call_id": "call_4",
+                        "name": "missing.tool",
+                        "arguments": "{}",
+                    }
+                ],
+            },
         }
     )
     client.connect()
@@ -147,3 +180,69 @@ def test_unknown_tool_returns_controlled_tool_result() -> None:
     assert output["success"] is False
     assert output["message"] == "Invalid tool call."
     assert "Unknown tool" in output["error"]
+
+
+def test_tool_call_arguments_are_deferred_until_response_done() -> None:
+    registry = ToolRegistry([LowRiskRealtimeTool(), HighRiskRealtimeTool()])
+    bridge = ToolBridge(registry, SafetyPolicy(), ConfirmationManager())
+    transport = FakeRealtimeTransport(
+        incoming_events=[
+            {
+                "type": "response.function_call_arguments.done",
+                "response_id": "resp_5",
+                "call_id": "call_5",
+                "name": "test_low",
+                "arguments": '{"value": "ok"}',
+            },
+            {
+                "type": "response.output_item.done",
+                "response_id": "resp_5",
+                "item": {
+                    "type": "function_call",
+                    "call_id": "call_5",
+                    "name": "test_low",
+                    "arguments": '{"value": "ok"}',
+                },
+            },
+            {
+                "type": "response.done",
+                "response": {
+                    "id": "resp_5",
+                    "output": [
+                        {
+                            "type": "function_call",
+                            "call_id": "call_5",
+                            "name": "test_low",
+                            "arguments": '{"value": "ok"}',
+                        }
+                    ],
+                },
+            },
+        ]
+    )
+    client = RealtimeClient(
+        make_config(),
+        registry=registry,
+        tool_bridge=bridge,
+        transport=transport,
+    )
+    client.connect()
+
+    client.handle_next_event()
+    client.handle_next_event()
+
+    assert len(transport.sent_events) == 1
+
+    client.handle_next_event()
+
+    tool_result_events = [
+        event
+        for event in transport.sent_events
+        if event.get("item", {}).get("type") == "function_call_output"
+    ]
+    response_create_events = [
+        event for event in transport.sent_events if event.get("type") == "response.create"
+    ]
+    assert len(tool_result_events) == 1
+    assert len(response_create_events) == 1
+    assert "Tamam" in response_create_events[0]["response"]["instructions"]

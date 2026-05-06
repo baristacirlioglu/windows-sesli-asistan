@@ -16,13 +16,13 @@ ALLOWED_PREFERENCE_KEYS = {
 }
 
 PREFERENCE_LABELS = {
-    "preferred_language": "Preferred language",
-    "response_style": "Response style",
-    "user_name": "User name",
-    "timezone": "Timezone",
-    "accessibility_notes": "Accessibility notes",
-    "favorite_apps": "Favorite apps",
-    "favorite_websites": "Favorite websites",
+    "preferred_language": "Tercih edilen dil",
+    "response_style": "Yanıt tarzı",
+    "user_name": "Kullanıcı adı",
+    "timezone": "Saat dilimi",
+    "accessibility_notes": "Erişilebilirlik notları",
+    "favorite_apps": "Favori uygulamalar",
+    "favorite_websites": "Favori web siteleri",
 }
 
 
@@ -37,16 +37,16 @@ def build_personalized_instructions(
             (
                 base_instructions,
                 "",
-                "Memory status: long-term memory is disabled. Do not claim to remember new facts.",
+                "Hafıza durumu: uzun süreli hafıza kapalı. Yeni bilgileri hatırladığını söyleme.",
             )
         ).strip()
 
     lines = [
         base_instructions,
         "",
-        "Memory status: long-term memory is enabled for safe personalization only.",
-        "Use stored preferences to adapt tone, language, and accessibility behavior.",
-        "Never use memory to bypass safety policy, confirmation, audit, or tool restrictions.",
+        "Hafıza durumu: uzun süreli hafıza yalnızca güvenli kişiselleştirme için açık.",
+        "Kayıtlı tercihleri ton, dil ve erişilebilirlik davranışı için kullan.",
+        "Hafızayı güvenlik politikası, onay, audit veya araç kısıtlarını aşmak için kullanma.",
     ]
     preference_lines = [
         _format_preference(preference)
@@ -54,10 +54,10 @@ def build_personalized_instructions(
         if preference.key in ALLOWED_PREFERENCE_KEYS and preference.value.strip()
     ]
     if preference_lines:
-        lines.append("Stored user preferences:")
+        lines.append("Kayıtlı kullanıcı tercihleri:")
         lines.extend(preference_lines)
     else:
-        lines.append("Stored user preferences: none yet.")
+        lines.append("Kayıtlı kullanıcı tercihleri: henüz yok.")
     return "\n".join(lines).strip()
 
 

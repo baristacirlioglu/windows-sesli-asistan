@@ -228,9 +228,9 @@ def test_preferences_feed_personalized_realtime_instructions_without_network() -
     client.connect()
 
     instructions = transport.sent_events[0]["session"]["instructions"]
-    assert "You are Atlas" in instructions
-    assert "Response style: short and practical" in instructions
-    assert "Never use memory to bypass safety policy" in instructions
+    assert "Sen Atlas" in instructions
+    assert "Yanıt tarzı: short and practical" in instructions
+    assert "Hafızayı güvenlik politikası" in instructions
     assert transport.sent_events[0]["session"]["tools"][1]["name"] == "memory_manage"
 
 

@@ -93,3 +93,19 @@ def test_unknown_audio_event_does_not_crash_or_write_frame() -> None:
 
     assert not handled
     assert speaker.written_frames == []
+
+
+def test_pipeline_clears_playback_when_user_speech_starts() -> None:
+    speaker = FakeSpeakerOutput()
+    pipeline = AudioPipeline(
+        microphone=FakeMicrophoneInput(),
+        speaker=speaker,
+        realtime_sink=FakeRealtimeTransport(),
+    )
+    pipeline.start()
+    speaker.write_frame(AudioFrame(data=b"\x01\x00", sample_rate=24000, channels=1, sample_width=2))
+
+    handled = pipeline.handle_realtime_event({"type": "input_audio_buffer.speech_started"})
+
+    assert not handled
+    assert speaker.written_frames == []

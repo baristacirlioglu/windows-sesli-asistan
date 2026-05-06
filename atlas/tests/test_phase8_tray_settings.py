@@ -163,6 +163,8 @@ def confirmation_result(
 
 
 def test_persisted_settings_override_dotenv_but_not_process_env(tmp_path, monkeypatch) -> None:
+    monkeypatch.delenv("ATLAS_MODEL", raising=False)
+    monkeypatch.delenv("ATLAS_MODEL_PRESET", raising=False)
     settings_path = tmp_path / "atlas_settings.json"
     env_file = tmp_path / ".env"
     env_file.write_text(
@@ -179,7 +181,7 @@ def test_persisted_settings_override_dotenv_but_not_process_env(tmp_path, monkey
     write_persistent_settings(
         settings_path,
         {
-            "model": "gpt-realtime-1.5",
+            "model_preset": "gpt_1_5",
             "memory_enabled": False,
             "audio_input_device": "Settings Mic",
             "confirmation_timeout_seconds": 45,
@@ -189,6 +191,7 @@ def test_persisted_settings_override_dotenv_but_not_process_env(tmp_path, monkey
     config = load_config(env_file)
 
     assert config.model == "gpt-realtime-1.5"
+    assert config.model_preset == "gpt_1_5"
     assert config.memory_enabled is False
     assert config.audio_input_device == "Settings Mic"
     assert config.confirmation_timeout_seconds == 45
@@ -198,6 +201,7 @@ def test_persisted_settings_override_dotenv_but_not_process_env(tmp_path, monkey
     process_override = load_config(env_file)
 
     assert process_override.model == "process-model"
+    assert process_override.model_preset is None
 
 
 def test_load_config_reads_desktop_shell_selection_without_secrets(
@@ -251,7 +255,10 @@ def test_settings_controller_saves_supported_non_secret_settings(tmp_path) -> No
 
     result = controller.save(
         {
-            "model": "gpt-realtime-1.5",
+            "model_preset": "gpt_1_5",
+            "voice_input_mode": "push_to_talk_toggle",
+            "push_to_talk_hotkey": "ctrl+shift+space",
+            "push_to_talk_toggle": True,
             "wake_word_provider": "openwakeword",
             "audio_input_device": "Fake Microphone",
             "audio_output_device": "Fake Speaker",
@@ -266,9 +273,17 @@ def test_settings_controller_saves_supported_non_secret_settings(tmp_path) -> No
 
     assert result.success is True
     assert ui.latest_view is not None
+    assert ui.latest_view.model == "gpt-realtime-1.5"
+    assert ui.latest_view.model_preset == "gpt_1_5"
+    assert ui.latest_view.voice_input_mode == "push_to_talk_toggle"
+    assert ui.latest_view.push_to_talk_toggle is True
     assert ui.latest_view.wake_word_provider == "openwakeword"
     assert document["schema_version"] == SETTINGS_SCHEMA_VERSION
     assert "OPENAI_API_KEY" not in json.dumps(document)
+    assert document["settings"]["model_preset"] == "gpt_1_5"
+    assert document["settings"]["voice_input_mode"] == "push_to_talk_toggle"
+    assert document["settings"]["push_to_talk_hotkey"] == "ctrl+shift+space"
+    assert document["settings"]["push_to_talk_toggle"] is True
     assert document["settings"]["memory_enabled"] is False
     assert document["settings"]["confirm_high_risk"] is False
     assert document["settings"]["desktop_shell_backend"] == "pystray_pywebview"
@@ -334,6 +349,7 @@ def test_settings_shell_layout_exposes_devices_and_memory_privacy_tabs(tmp_path)
     view = controller.load_view()
     layout = build_settings_shell_layout(view)
     html = render_settings_shell_html(view)
+    general_controls = {control.control_id: control for control in layout.tabs[0].controls}
 
     assert [tab.tab_id for tab in layout.tabs] == [
         "general",
@@ -342,6 +358,11 @@ def test_settings_shell_layout_exposes_devices_and_memory_privacy_tabs(tmp_path)
         "safety",
         "diagnostics",
     ]
+    assert general_controls["model_preset"].control_type == "select"
+    assert ("gpt_1_5", "GPT 1.5") in general_controls["model_preset"].options
+    assert general_controls["voice_input_mode"].control_type == "select"
+    assert 'name="model_preset"' in html
+    assert 'name="voice_input_mode"' in html
     assert "Studio Mic" in html
     assert "Desk Speakers" in html
     assert 'data-tab-panel="memory_privacy"' in html
@@ -355,6 +376,16 @@ def test_settings_controller_rejects_unknown_provider_without_writing(tmp_path) 
     controller = SettingsController(make_config(str(settings_path)))
 
     result = controller.save({"wake_word_provider": "internet_provider"})
+
+    assert result.success is False
+    assert not settings_path.exists()
+
+
+def test_settings_controller_rejects_unsupported_model_preset_without_writing(tmp_path) -> None:
+    settings_path = tmp_path / "atlas_settings.json"
+    controller = SettingsController(make_config(str(settings_path)))
+
+    result = controller.save({"model_preset": "gpt_unbounded"})
 
     assert result.success is False
     assert not settings_path.exists()
@@ -391,6 +422,9 @@ def test_tray_status_tracks_lifecycle_and_exposes_quick_actions() -> None:
 
     assert tray.status.indicator is TrayIndicator.LISTENING
     assert tray.status.wake_word_listening is True
+    assert tray.status.voice_input_mode == "wake_word"
+    assert tray.status.selected_model_label == "GPT Mini"
+    assert tray.status.realtime_ready is True
     assert tray.status.message == "Listening for 'hey atlas'"
     assert tray.trigger_quick_action(TrayQuickAction.SLEEP.value).accepted is True
     assert tray.trigger_quick_action(TrayQuickAction.WAKE.value).accepted is False
@@ -596,7 +630,8 @@ def test_pywebview_settings_save_callback_persists_through_controller(tmp_path) 
     tray.show_settings(make_config(str(settings_path)))
     result = webview.windows[0].js_api.save_settings(
         {
-            "model": "gpt-realtime-1.5",
+            "model_preset": "gpt_1_5",
+            "voice_input_mode": "push_to_talk_hold",
             "memory_enabled": False,
             "desktop_shell_backend": "pystray_pywebview",
         }
@@ -604,8 +639,12 @@ def test_pywebview_settings_save_callback_persists_through_controller(tmp_path) 
     document = json.loads(settings_path.read_text(encoding="utf-8"))
 
     assert result["success"] is True
-    assert result["message"] == "Settings saved: model, memory_enabled, desktop_shell_backend"
-    assert document["settings"]["model"] == "gpt-realtime-1.5"
+    assert (
+        result["message"]
+        == "Settings saved: model_preset, voice_input_mode, memory_enabled, desktop_shell_backend"
+    )
+    assert document["settings"]["model_preset"] == "gpt_1_5"
+    assert document["settings"]["voice_input_mode"] == "push_to_talk_hold"
     assert document["settings"]["memory_enabled"] is False
     assert document["settings"]["desktop_shell_backend"] == "pystray_pywebview"
     assert settings_ui.saved_events[-1]["memory_enabled"] is False
@@ -823,7 +862,7 @@ def test_optional_windows_adapter_fake_shell_smoke_contract_covers_core_flows(
     )
     tray.show_settings(config)
     settings_window = next(window for window in webview.windows if window.title == "Atlas Settings")
-    save = settings_window.js_api.save_settings({"model": "gpt-realtime-1.5"})
+    save = settings_window.js_api.save_settings({"model_preset": "gpt_1_5"})
     memory = settings_window.js_api.memory_action("view", {"limit": 1})
     tray.show_diagnostic_export_result(
         DiagnosticExportResult(

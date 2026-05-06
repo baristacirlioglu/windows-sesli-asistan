@@ -5,6 +5,16 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from atlas.app.control_plane import (
+    DEFAULT_MODEL,
+    DEFAULT_MODEL_PRESET,
+    DEFAULT_PUSH_TO_TALK_HOTKEY,
+    DEFAULT_VOICE_INPUT_MODE,
+    model_for_preset,
+    model_preset_for_model,
+    normalize_model_preset,
+    normalize_voice_input_mode,
+)
 from atlas.app.settings import DEFAULT_SETTINGS_PATH, read_persistent_settings
 
 logger = logging.getLogger(__name__)
@@ -20,6 +30,10 @@ class AtlasConfig:
     wake_word_confidence_threshold: float
     log_level: str
     confirm_high_risk: bool
+    model_preset: str | None = DEFAULT_MODEL_PRESET
+    voice_input_mode: str = DEFAULT_VOICE_INPUT_MODE
+    push_to_talk_hotkey: str = DEFAULT_PUSH_TO_TALK_HOTKEY
+    push_to_talk_toggle: bool = False
     log_path: str | None = "atlas.log"
     settings_path: str = DEFAULT_SETTINGS_PATH
     confirmation_timeout_seconds: float = 30.0
@@ -64,11 +78,25 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
         default_settings_path
     )
     settings_values = read_persistent_settings(settings_path)
+    model, model_preset = _resolve_model_settings(file_values, settings_values)
+    voice_input_mode = normalize_voice_input_mode(
+        _get_value("ATLAS_VOICE_INPUT_MODE", file_values, settings_values)
+    )
 
     config = AtlasConfig(
         openai_api_key=_get_env_or_file_value("OPENAI_API_KEY", file_values) or None,
         settings_path=settings_path,
-        model=_get_value("ATLAS_MODEL", file_values, settings_values) or "gpt-realtime-mini",
+        model=model,
+        model_preset=model_preset,
+        voice_input_mode=voice_input_mode,
+        push_to_talk_hotkey=(
+            _get_value("ATLAS_PUSH_TO_TALK_HOTKEY", file_values, settings_values)
+            or DEFAULT_PUSH_TO_TALK_HOTKEY
+        ),
+        push_to_talk_toggle=_parse_bool(
+            _get_value("ATLAS_PUSH_TO_TALK_TOGGLE", file_values, settings_values),
+            default=voice_input_mode == "push_to_talk_toggle",
+        ),
         wake_word=_get_value("ATLAS_WAKE_WORD", file_values, settings_values) or "hey atlas",
         wake_word_provider=(
             _get_value("ATLAS_WAKE_WORD_PROVIDER", file_values, settings_values) or "mock"
@@ -197,6 +225,28 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
         logger.warning("OPENAI_API_KEY is not set. Realtime adapter will stay in skeleton mode.")
 
     return config
+
+
+def _resolve_model_settings(
+    file_values: dict[str, str],
+    settings_values: dict[str, str],
+) -> tuple[str, str | None]:
+    process_model = os.getenv("ATLAS_MODEL")
+    if process_model is not None and process_model.strip():
+        model = process_model.strip()
+        return model, model_preset_for_model(model)
+
+    raw_preset = _get_value("ATLAS_MODEL_PRESET", file_values, settings_values)
+    if raw_preset:
+        preset = normalize_model_preset(raw_preset)
+        return model_for_preset(preset), preset
+
+    raw_model = _get_value("ATLAS_MODEL", file_values, settings_values)
+    if raw_model:
+        model = raw_model.strip()
+        return model, model_preset_for_model(model)
+
+    return DEFAULT_MODEL, DEFAULT_MODEL_PRESET
 
 
 def _get_value(

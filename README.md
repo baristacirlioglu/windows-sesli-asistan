@@ -110,8 +110,28 @@ Copy-Item .env.example .env
 `.env` icinde `OPENAI_API_KEY` bos kalabilir. API key yoksa uygulama Realtime
 icin mock/fake transport modunda kalir, crash etmez ve sadece warning loglar.
 Bu test branch'inde varsayilan Realtime model `gpt-realtime-mini` olarak
-ayarlidir. Production'a yakin denemelerde `.env` icinde
-`ATLAS_MODEL=gpt-realtime-1.5` kullanilabilir.
+ayarlidir. Normal UI/settings akisi guvenli preset kullanir:
+
+```dotenv
+ATLAS_MODEL_PRESET=gpt_mini
+# GPT 1.5 -> gpt-realtime-1.5
+# GPT Mini -> gpt-realtime-mini
+```
+
+Gelistirici denemelerinde preset disi model gerekiyorsa `.env` icinde
+`ATLAS_MODEL` override'i kullanilabilir; settings JSON bu alan icin serbest
+text yazmaz.
+
+Phase 11 control plane ayarlari:
+
+```dotenv
+ATLAS_VOICE_INPUT_MODE=wake_word
+ATLAS_PUSH_TO_TALK_HOTKEY=ctrl+space
+ATLAS_PUSH_TO_TALK_TOGGLE=false
+```
+
+Desteklenen voice input mode degerleri: `wake_word`, `push_to_talk_hold`,
+`push_to_talk_toggle` ve `manual`.
 
 Phase 6 safety/audit ayarlari:
 

@@ -5,6 +5,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from atlas.app.control_plane import model_preset_id_for_value, normalize_voice_input_mode
+
 logger = logging.getLogger(__name__)
 
 SETTINGS_SCHEMA_VERSION = "atlas.settings.v1"
@@ -12,6 +14,10 @@ DEFAULT_SETTINGS_PATH = "atlas_settings.json"
 
 SETTINGS_FIELD_ENV_KEYS: dict[str, str] = {
     "model": "ATLAS_MODEL",
+    "model_preset": "ATLAS_MODEL_PRESET",
+    "voice_input_mode": "ATLAS_VOICE_INPUT_MODE",
+    "push_to_talk_hotkey": "ATLAS_PUSH_TO_TALK_HOTKEY",
+    "push_to_talk_toggle": "ATLAS_PUSH_TO_TALK_TOGGLE",
     "wake_word": "ATLAS_WAKE_WORD",
     "wake_word_provider": "ATLAS_WAKE_WORD_PROVIDER",
     "wake_word_confidence_threshold": "ATLAS_WAKE_WORD_CONFIDENCE_THRESHOLD",
@@ -134,8 +140,13 @@ def _stringify_setting_value(value: Any) -> str | None:
 
 
 def _json_value_for_setting(field_name: str, value: str) -> Any:
+    if field_name == "model_preset":
+        return model_preset_id_for_value(value) or value
+    if field_name == "voice_input_mode":
+        return normalize_voice_input_mode(value)
     if field_name in {
         "audio_fake_mode",
+        "push_to_talk_toggle",
         "memory_enabled",
         "memory_record_command_history",
         "memory_record_conversation_summaries",

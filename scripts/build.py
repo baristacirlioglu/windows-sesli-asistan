@@ -22,7 +22,7 @@ SPEC_FILE = PROJECT_ROOT / "atlas.spec"
 DIST_DIR = PROJECT_ROOT / "dist"
 BUNDLE_DIR = DIST_DIR / "atlas-assistant"
 EXE_NAME = "atlas-assistant.exe"
-USER_MUTABLE_ENTRIES = (
+LEGACY_BUNDLE_USER_MUTABLE_ENTRIES = (
     ".env",
     "atlas_settings.json",
     "atlas_memory.sqlite3",
@@ -84,6 +84,10 @@ def build() -> None:
         print(f"  Copied .env.example -> {env_example_dst}", flush=True)
 
     print(f"\nBundle ready at: {BUNDLE_DIR}", flush=True)
+    print(
+        "Runtime user data resolves outside the frozen bundle via atlas.packaging.paths.",
+        flush=True,
+    )
 
 
 def backup_bundle_user_files() -> tuple[Path, tuple[str, ...]] | None:
@@ -92,7 +96,7 @@ def backup_bundle_user_files() -> tuple[Path, tuple[str, ...]] | None:
 
     backup_root = Path(tempfile.mkdtemp(prefix="atlas-bundle-user-"))
     copied: list[str] = []
-    for entry in USER_MUTABLE_ENTRIES:
+    for entry in LEGACY_BUNDLE_USER_MUTABLE_ENTRIES:
         source = BUNDLE_DIR / entry
         if not source.exists():
             continue

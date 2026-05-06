@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-05 (Phase 10 tamamlandi)
+Son guncelleme: 2026-05-06 (Phase 17 tamamlandi)
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -51,6 +51,12 @@ Phase 10 ile yapisal (structured JSON) loglama, hassas veri maskeleme,
 global crash/error raporlama (DiagnosticExporter entegrasyonu ile birlikte) ve
 long-running oturumlar (websocket kopmalari vs.) icin session reconnect/recovery
 mekanizmasi orchestrator seviyesinde uygulandi; test kapsami genisletildi.
+Phase 11-16 ile model preset/voice mode control plane, push-to-talk runtime,
+latency/barge-in/recovery, ana asistan penceresi, real voice checklist ve tool
+yetkinligi/guvenligi tamamlandi. Phase 17 ile PyInstaller `--onedir` release
+hardening tamamlandi: frozen mutable dosyalar bundle/repo yerine user-data
+kokune cozulur, startup shortcut target/working directory/args sozlesmesi
+testlidir, release smoke config/path/fallback/no-secret kontrollerini kapsar.
 
 ## Mevcut Mimari
 
@@ -340,6 +346,17 @@ mekanizmasi orchestrator seviyesinde uygulandi; test kapsami genisletildi.
 - Testler tool registry, risk policy, app launcher, browser, wake word ve
   Realtime fake transport/client/event/tool-call davranislarini kapsiyor.
 - Paket klasoru ve butun importlar eski paket adindan `atlas` adina tasindi.
+- Phase 17 release hardening tamamlandi:
+  - `atlas.packaging.paths`, dev/source modda `Path.cwd()` davranisini korur;
+    frozen modda `.env`, settings, memory, log/audit ve diagnostics pathlerini
+    `%LOCALAPPDATA%\Atlas` altina cozer.
+  - `ATLAS_USER_DATA_DIR` user-data kokunu, `ATLAS_ENV_FILE` yalnizca `.env`
+    dosyasini override eder.
+  - Startup shortcut `StartupShortcutSpec` ile target, args ve working
+    directory sozlesmesini tasir; `overwrite=False` idempotenttir.
+  - Release smoke config load, safe defaults, path kararlarini, desktop
+    fallback'i, optional wake/speech fallback'i, API key yokken startup'i ve
+    no-secret persistence/export kontrollerini fake-first dogrular.
 
 ## Bilinen Eksikler
 
@@ -347,7 +364,8 @@ mekanizmasi orchestrator seviyesinde uygulandi; test kapsami genisletildi.
   network'e baglanmaz.
 - Gercek mikrofon ve speaker adapter sinirlari orchestration'a baglanabilir,
   ancak default fake mode'dur; testler gercek cihaz gerektirmez.
-- Barge-in/interrupt orchestration henuz yok.
+- Barge-in/interrupt orchestration fake-first ve recovery sinirinda mevcut;
+  gercek audio cihazlariyla live QA halen manual kalir.
 - Offline wake word adapter siniri var, ancak repo'ya gomulu `Hey Atlas` model
   dosyasi yok; gercek kullanim icin custom ONNX model path gerekir.
 - Gercek Windows tray/window adapterinin opsiyonel davranislari bootstrap
@@ -357,17 +375,18 @@ mekanizmasi orchestrator seviyesinde uygulandi; test kapsami genisletildi.
   WhatsApp send, PowerShell execution ve screen control gercek calismaz.
 - Memory store uygulama akisina, settings/memory privacy callback sinirina ve
   pywebview result/detail gorunumune baglandi.
-- Paketleme iskeleti eklendi ancak sistemin tam kapsamli `one-file` veya
-  `one-dir` olarak build edilip son kullanici makinesinde test edilmesi
-  Phase 9 kapsaminda hedeflenmektedir.
+- Paketleme `--onedir` olarak build/smoke edilebilir durumdadir; son kullanici
+  makinesinde real tray/audio QA halen manuel release adimidir.
 
 ## Dogrulama Komutlari
 
 ```powershell
 python -m ruff format .
 python -m ruff check .
-python -m pytest
-python -m atlas.app.main --mock-trigger
+python -m pytest -q
+python -m atlas.app.main --release-smoke
+python scripts/build.py
+dist\atlas-assistant\atlas-assistant.exe --release-smoke
 ```
 
 Phase 9 kapsaminda degisen/eklenen ana dosyalar:
@@ -500,18 +519,17 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-05 tarihinde Phase 9 tamamlandiktan sonra:
+2026-05-06 tarihinde Phase 17 tamamlandiktan sonra:
 
-- `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest` basarili oldu; 124 test gecti (108 mevcut + 16 yeni).
+- `python -m pytest -q` basarili oldu; 220 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili oldu; exit code 0.
-- `dist/atlas-assistant/atlas-assistant.exe --release-smoke` frozen bundle
+- `python scripts/build.py` basarili oldu; ruff format check, ruff lint,
+  pytest, PyInstaller build ve build icindeki frozen smoke gecti.
+- `dist\atlas-assistant\atlas-assistant.exe --release-smoke` frozen bundle
   uzerinde basarili oldu; exit code 0.
-- Bundle boyutu: ~59 MB toplam, ~5.2 MB exe.
 
 ## Kesin Sonraki Asama
 
-Phase 10: QA, observability ve stabilizasyon. Unit/integration/smoke testlerini
-genisletme, structured logging, hata raporlama ve long-running session stabilite
-testleri.
+Phase 18 opsiyonel local telemetry/product metrics veya release adayinda real
+Windows makinede manuel tray/audio QA.

@@ -1077,9 +1077,7 @@ def create_wake_word_provider_from_config(
 def describe_wake_word_setup(config: AtlasConfig) -> WakeWordSetupStatus:
     provider = config.wake_word_provider.strip().casefold()
     model_path = (
-        str(Path(config.wake_word_model_path).expanduser())
-        if config.wake_word_model_path
-        else None
+        str(Path(config.wake_word_model_path).expanduser()) if config.wake_word_model_path else None
     )
     allow_fallback = config.wake_word_allow_mock_fallback
 
@@ -1125,7 +1123,7 @@ def describe_wake_word_setup(config: AtlasConfig) -> WakeWordSetupStatus:
             return _wake_word_unavailable_status(
                 provider="vosk",
                 reason="vosk package is not installed.",
-                setup_hint="Install with python -m pip install -e \".[dev,speech]\".",
+                setup_hint='Install with python -m pip install -e ".[dev,speech]".',
                 allow_fallback=allow_fallback,
                 model_path=model_path,
             )
@@ -1161,7 +1159,7 @@ def describe_wake_word_setup(config: AtlasConfig) -> WakeWordSetupStatus:
             return _wake_word_unavailable_status(
                 provider="openwakeword",
                 reason="openwakeword package is not installed.",
-                setup_hint="Install with python -m pip install -e \".[dev,wake-word]\".",
+                setup_hint='Install with python -m pip install -e ".[dev,wake-word]".',
                 allow_fallback=allow_fallback,
                 model_path=model_path,
             )

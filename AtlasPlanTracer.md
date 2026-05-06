@@ -7,6 +7,11 @@ Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 
 ## Mevcut Asama
 
+Tarihsel not: Bu dosya Phase 9 kaydini korur. Aktif phase takibi
+`AtlasPerfectAssistantTracer.md` icindedir. 2026-05-06 Phase 17 release
+hardening tamamlandi; frozen release mutable dosyalari bundle root yerine
+user-data kokune cozer ve genisletilmis dev/frozen release smoke kapsamindadir.
+
 Phase 9 tamamlandi. Proje artik Phase 1-8'deki tum sinirlar ve Phase 9
 PyInstaller paketleme, Startup folder shortcut yonetimi, release smoke testi
 ve bundle-aware path resolution sinirina sahiptir. Ilk gercek build basarili

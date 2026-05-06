@@ -598,7 +598,7 @@ Son sonuc:
 
 ## Phase 17 - Release Hardening
 
-Durum: Beklemede.
+Durum: Tamamlandi.
 
 Amac:
 
@@ -627,9 +627,55 @@ Dogrulama:
 ```powershell
 python -m ruff check .
 python -m pytest -q
+python -m atlas.app.main --release-smoke
 python scripts/build.py
 dist\atlas-assistant\atlas-assistant.exe --release-smoke
 ```
+
+Tamamlanan ciktilar:
+
+- PyInstaller `--onedir` stratejisi korundu; `atlas.spec`, build artifact
+  path'i (`dist\atlas-assistant`) ile frozen app path'ini ve user-data path'ini
+  ayri tutacak sekilde guncellendi. `vosk` hidden import/binary davranisi
+  paket kuruluysa devreye girer; `desktop`, `wake-word` ve `speech` extra'lari
+  default bundle icin zorunlu degildir.
+- `atlas.packaging.paths`, frozen modda user-mutable dosyalari
+  `%LOCALAPPDATA%\Atlas` altina cozer. Dev/source modda `Path.cwd()` davranisi
+  korunur; `ATLAS_USER_DATA_DIR` ve `ATLAS_ENV_FILE` override'lari vardir.
+- Runtime config pathleri `resolve_user_data_config_paths(...)` ile settings,
+  memory, diagnostics, app log ve audit JSONL icin tek yerden normalize edilir.
+  Frozen release settings/memory/diagnostics dosyalarini bundle root'a yazmaz.
+- Startup shortcut sozlesmesi `StartupShortcutSpec` ile target path, working
+  directory ve args'i test edilebilir hale geldi. Dev mode working directory
+  proje cwd'sidir; frozen mode working directory exe klasorudur. Existing
+  shortcut icin `overwrite=False` idempotent kalir; remove yalnizca kullanici
+  Startup klasorundeki beklenen `Atlas Assistant.lnk` dosyasini siler.
+- Release smoke kapsami genisletildi:
+  config load, safe defaults, settings path, memory path, diagnostics path,
+  desktop shell fallback, optional dependency missing fallback, no API key
+  crash-free startup, startup shortcut pathleri ve secret persistence/export
+  kontrolleri tek raporda dogrulanir.
+- First-run guvenli varsayimlari korundu: API key yokken Realtime mock/fake
+  modda kalir, audio fake defaulttur, model preset `GPT Mini`, voice input mode
+  `wake_word`, desktop shell backend `headless` kalir.
+- Settings JSON ve diagnostics export API key/secret yazmaz; unsupported
+  `OPENAI_API_KEY`/`api_key` settings field'lari reddedilir, diagnostic payload
+  maskelenir ve bounded kalir.
+- README Phase 17 release hardening, build, release smoke, first-run checklist
+  ve known issues/recovery notlariyla guncellendi.
+- Yeni test dosyasi:
+  `atlas/tests/test_phase17_release_hardening.py`.
+
+Son sonuc:
+
+- `python -m ruff check .` basarili.
+- `python -m pytest -q` basarili: 220 passed.
+- `python -m atlas.app.main --release-smoke` basarili; config/safe defaults,
+  user-data paths, memory/diagnostics paths, desktop fallback, optional
+  dependency fallback, API key yokken startup ve no-secret kontrolleri gecti.
+- `python scripts/build.py` basarili; ruff format check, ruff lint, pytest,
+  PyInstaller build ve build icindeki frozen smoke gecti.
+- `dist\atlas-assistant\atlas-assistant.exe --release-smoke` basarili.
 
 ## Phase 18 - Local Telemetry ve Product Metrics
 
@@ -662,8 +708,8 @@ Kabul kriterleri:
 | 13 - Realtime Latency/Barge-in/Recovery | Tamamlandi | interruption + reconnect + latency tracer testleri gecti |
 | 14 - Ana Asistan Arayuzu | Tamamlandi | Main window PTT/model/status callbacks test edilir |
 | 15 - Gercek Ses Deneyimi | Tamamlandi | live audio checklist ve voice UX fake-first testleri gecti |
-| 16 - Tool Yetkinligi ve Guvenlik | Siradaki | guvenli tool kapsam genisler, HIGH policy bozulmaz |
-| 17 - Release Hardening | Beklemede | dev + frozen smoke gecer |
+| 16 - Tool Yetkinligi ve Guvenlik | Tamamlandi | guvenli tool kapsam genisledi, HIGH policy bozulmadi |
+| 17 - Release Hardening | Tamamlandi | dev + frozen smoke gecer |
 | 18 - Local Telemetry | Opsiyonel | masked local metrics calisir |
 
 ## Calisma Kurallari
@@ -681,9 +727,5 @@ Kabul kriterleri:
 
 ## Kesin Sonraki Adim
 
-Phase 16 ile devam et:
-
-1. App launcher alias/discovery kalitesini artir.
-2. Browser/Youtube/filesystem tool UX metinlerini dogal ve guvenli hale getir.
-3. HIGH risk confirmation politikasini bozmadan guvenli tool kapsamlarini
-   secerek genislet.
+Phase 18 opsiyonel local telemetry/product metrics ya da release adayinda real
+Windows makinede manuel tray/audio QA ile devam et.

@@ -258,15 +258,14 @@ def test_pywebview_assistant_window_is_single_window_and_forwards_callbacks() ->
         on_up=lambda: ptt_events.append("up") or {"accepted": True},
     )
     adapter.bind_settings_save_handler(
-        lambda updates: saved_updates.append(dict(updates))
-        or {"success": True, "saved_fields": dict(updates)}
+        lambda updates: (
+            saved_updates.append(dict(updates)) or {"success": True, "saved_fields": dict(updates)}
+        )
     )
     adapter.bind_quick_action_handler(
         lambda action_id: shortcut_events.append(action_id) or {"accepted": True}
     )
-    adapter.bind_assistant_retry_handler(
-        lambda: retry_events.append("retry") or {"success": True}
-    )
+    adapter.bind_assistant_retry_handler(lambda: retry_events.append("retry") or {"success": True})
 
     adapter.start()
     adapter.show_assistant_window(view)

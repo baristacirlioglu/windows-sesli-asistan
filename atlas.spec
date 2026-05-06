@@ -1,21 +1,19 @@
-# -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec for Atlas assistant — Windows --onedir bundle.
+# ruff: noqa: F821
+"""PyInstaller spec for Atlas assistant - Windows --onedir bundle.
 
 Build command::
 
     pyinstaller atlas.spec --noconfirm
 
-This produces a ``dist/atlas-assistant/`` folder containing:
-  - ``atlas-assistant.exe``  (the frozen entry point)
-  - ``_internal/``           (Python runtime + dependencies)
-
-User-mutable files (.env, atlas_settings.json, atlas_memory.sqlite3,
-diagnostics/) are NOT baked into the bundle — they live next to the .exe
-and are resolved at runtime via ``atlas.packaging.paths``.
+This produces ``dist/atlas-assistant/`` with ``atlas-assistant.exe`` and the
+``_internal/`` runtime folder. User-mutable files are not baked into the bundle
+and are not written next to the .exe by default; frozen releases resolve .env,
+settings, memory, logs and diagnostics through ``atlas.packaging.paths`` to the
+current user's Atlas data directory.
 """
 
-from pathlib import Path
 import importlib.util
+from pathlib import Path
 
 block_cipher = None
 project_root = Path(SPECPATH)
@@ -26,30 +24,34 @@ vosk_binaries = (
     if vosk_package_dir
     else []
 )
+optional_hiddenimports = ["vosk"] if vosk_spec else []
 
 a = Analysis(
     [str(project_root / "atlas" / "app" / "main.py")],
     pathex=[str(project_root)],
     binaries=vosk_binaries,
     datas=[
-        # Ship .env.example so the user has a template next to the .exe
+        # Ship .env.example so the user has a template in the bundle folder.
         (str(project_root / ".env.example"), "."),
     ],
     hiddenimports=[
-        # Subpackages that PyInstaller may not discover via static analysis
+        # Subpackages that PyInstaller may not discover via static analysis.
         "atlas.app",
         "atlas.app.config",
+        "atlas.app.control_plane",
+        "atlas.app.errors",
         "atlas.app.lifecycle",
         "atlas.app.logging_config",
         "atlas.app.orchestration",
+        "atlas.app.push_to_talk",
         "atlas.app.settings",
         "atlas.audio",
         "atlas.audio.devices",
+        "atlas.audio.health",
         "atlas.audio.microphone",
         "atlas.audio.pipeline",
         "atlas.audio.speaker",
         "atlas.audio.wake_word",
-        "vosk",
         "atlas.memory",
         "atlas.memory.service",
         "atlas.memory.sqlite_store",
@@ -63,6 +65,9 @@ a = Analysis(
         "atlas.packaging.startup",
         "atlas.realtime",
         "atlas.realtime.client",
+        "atlas.realtime.events",
+        "atlas.realtime.latency",
+        "atlas.realtime.session",
         "atlas.realtime.tool_bridge",
         "atlas.safety",
         "atlas.safety.audit",
@@ -81,6 +86,7 @@ a = Analysis(
         "atlas.tools.whatsapp",
         "atlas.tools.youtube",
         "atlas.ui",
+        "atlas.ui.assistant",
         "atlas.ui.confirmation",
         "atlas.ui.diagnostics",
         "atlas.ui.memory",
@@ -88,17 +94,25 @@ a = Analysis(
         "atlas.ui.shell",
         "atlas.ui.status",
         "atlas.ui.tray",
-    ],
+    ]
+    + optional_hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
     excludes=[
-        # Optional deps — not bundled by default
+        # Optional deps - not bundled by default.
         "openwakeword",
         "pystray",
         "pywebview",
-        # Heavy scientific stack — sounddevice is included but numpy/scipy
-        # should only be pulled in if sounddevice actually needs them
+        # Heavy scientific stack - sounddevice is included but numpy/scipy
+        # should only be pulled in if sounddevice actually needs them.
+        "numpy",
+        "scipy",
+        "pandas",
+        "openpyxl",
+        "pytest",
+        "py",
+        "pygments",
         "matplotlib",
         "tkinter",
         "PIL",
@@ -121,7 +135,7 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=True,
-    console=True,  # Keep console for now — tray mode can switch to windowed later
+    console=True,
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,

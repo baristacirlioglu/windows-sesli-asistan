@@ -32,10 +32,10 @@ class TestBundleRoot:
 
 
 class TestResolveUserDataPath:
-    def test_relative_resolves_to_bundle_root(self, tmp_path: Path):
+    def test_relative_resolves_to_user_data_root(self, tmp_path: Path):
         from atlas.packaging import paths as paths_mod
 
-        with mock.patch.object(paths_mod, "bundle_root", return_value=tmp_path):
+        with mock.patch.object(paths_mod, "user_data_root", return_value=tmp_path):
             result = paths_mod.resolve_user_data_path(".env")
             assert result == tmp_path / ".env"
 
@@ -88,19 +88,23 @@ class TestStartupShortcut:
         with mock.patch.object(startup_mod, "shortcut_path", return_value=fake):
             assert startup_mod.is_startup_enabled()
 
-    def test_remove_shortcut_deletes_file(self, tmp_path: Path):
+    def test_remove_shortcut_deletes_file(self, tmp_path: Path, monkeypatch):
         from atlas.packaging import startup as startup_mod
 
-        fake = tmp_path / "Atlas Assistant.lnk"
+        monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
+        fake = startup_mod.shortcut_path()
+        fake.parent.mkdir(parents=True)
         fake.touch()
         with mock.patch.object(startup_mod, "shortcut_path", return_value=fake):
             assert startup_mod.remove_startup_shortcut()
             assert not fake.exists()
 
-    def test_remove_shortcut_noop_when_missing(self, tmp_path: Path):
+    def test_remove_shortcut_noop_when_missing(self, tmp_path: Path, monkeypatch):
         from atlas.packaging import startup as startup_mod
 
-        with mock.patch.object(startup_mod, "shortcut_path", return_value=tmp_path / "nofile.lnk"):
+        monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
+        missing = startup_mod.shortcut_path()
+        with mock.patch.object(startup_mod, "shortcut_path", return_value=missing):
             assert not startup_mod.remove_startup_shortcut()
 
     def test_executable_target_frozen(self, tmp_path: Path):
@@ -122,6 +126,16 @@ class TestStartupShortcut:
             target, args = startup_mod._executable_target()
             assert target == sys.executable
             assert "-m atlas.app.main" in args
+
+    def test_startup_shortcut_spec_uses_dev_working_directory(self, tmp_path: Path, monkeypatch):
+        from atlas.packaging import startup as startup_mod
+
+        monkeypatch.chdir(tmp_path)
+        with mock.patch.object(startup_mod, "is_frozen", return_value=False):
+            spec = startup_mod.startup_shortcut_spec()
+        assert spec.target_path == sys.executable
+        assert spec.arguments == "-m atlas.app.main"
+        assert spec.working_directory == str(tmp_path)
 
 
 # ── Release smoke ───────────────────────────────────────────────────────

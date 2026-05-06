@@ -1,9 +1,14 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-05 (Phase 9 tamamlandi)
+Son guncelleme: 2026-05-06 (Phase 17 release hardening notu)
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
+
+Phase 17 notu: Phase 9 altindaki bundle-root user file karari tarihsel
+kalmistir. Guncel release karari frozen modda `.env`, settings, memory, log,
+audit ve diagnostics pathlerinin bundle/repo yerine `%LOCALAPPDATA%\Atlas`
+user-data kokune cozulmesidir. Dev/source modda `Path.cwd()` davranisi korunur.
 
 ## Urun Hedefi
 

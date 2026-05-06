@@ -159,10 +159,9 @@ def test_youtube_play_video_canonical_watch_url() -> None:
 def test_youtube_play_video_from_youtube_url() -> None:
     opened: list[str] = []
     tool = YouTubeTool(opener=lambda url: opened.append(url) or True)
-    result = tool.run({
-        "action": "play_video",
-        "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-    })
+    result = tool.run(
+        {"action": "play_video", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
+    )
     assert result.success
     assert opened == ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"]
 
@@ -170,10 +169,7 @@ def test_youtube_play_video_from_youtube_url() -> None:
 def test_youtube_play_video_from_youtu_be_url() -> None:
     opened: list[str] = []
     tool = YouTubeTool(opener=lambda url: opened.append(url) or True)
-    result = tool.run({
-        "action": "play_video",
-        "url": "https://youtu.be/dQw4w9WgXcQ"
-    })
+    result = tool.run({"action": "play_video", "url": "https://youtu.be/dQw4w9WgXcQ"})
     assert result.success
     assert opened == ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"]
 
@@ -271,11 +267,13 @@ def test_filesystem_destructive_actions_not_enabled(tmp_path: Path) -> None:
 
 def test_whatsapp_draft_natural_message() -> None:
     tool = WhatsAppTool()
-    result = tool.run({
-        "action": "draft_message",
-        "recipient": "+90 555 111 2233",
-        "message": "Merhaba Atlas",
-    })
+    result = tool.run(
+        {
+            "action": "draft_message",
+            "recipient": "+90 555 111 2233",
+            "message": "Merhaba Atlas",
+        }
+    )
     assert result.success
     assert "taslak" in result.message.casefold() or "gonderilmedi" in result.message.casefold()
     assert result.data["draft_url_contains_message"] is False
@@ -285,11 +283,13 @@ def test_whatsapp_draft_natural_message() -> None:
 
 def test_whatsapp_draft_url_does_not_leak_message() -> None:
     tool = WhatsAppTool()
-    result = tool.run({
-        "action": "draft_message",
-        "recipient": "+90 555 111 2233",
-        "message": "Gizli mesaj icerigi",
-    })
+    result = tool.run(
+        {
+            "action": "draft_message",
+            "recipient": "+90 555 111 2233",
+            "message": "Gizli mesaj icerigi",
+        }
+    )
     assert result.success
     assert "Gizli" not in result.data["draft_url"]
     assert result.data["draft_url_contains_message"] is False
@@ -297,11 +297,13 @@ def test_whatsapp_draft_url_does_not_leak_message() -> None:
 
 def test_whatsapp_send_disabled_natural_message() -> None:
     tool = WhatsAppTool()
-    result = tool.run({
-        "action": "send_message",
-        "recipient": "+90 555 111 2233",
-        "message": "test",
-    })
+    result = tool.run(
+        {
+            "action": "send_message",
+            "recipient": "+90 555 111 2233",
+            "message": "test",
+        }
+    )
     assert not result.success
     assert "aktif degil" in result.message.casefold() or "disabled" in result.message.casefold()
     assert result.data["sent"] is False
@@ -315,14 +317,16 @@ def test_whatsapp_send_stays_disabled_after_confirmation() -> None:
         SafetyPolicy(),
         manager,
     )
-    pending = bridge.handle_tool_call({
-        "name": "whatsapp.message",
-        "arguments": {
-            "action": "send_message",
-            "recipient": "+90 555 111 2233",
-            "message": "test",
-        },
-    })
+    pending = bridge.handle_tool_call(
+        {
+            "name": "whatsapp.message",
+            "arguments": {
+                "action": "send_message",
+                "recipient": "+90 555 111 2233",
+                "message": "test",
+            },
+        }
+    )
     assert pending.pending_confirmation_id is not None
     confirmed = bridge.confirm_pending(pending.pending_confirmation_id)
     assert not confirmed.success
@@ -333,11 +337,13 @@ def test_whatsapp_send_stays_disabled_after_confirmation() -> None:
 def test_whatsapp_message_preview_length_truncated() -> None:
     tool = WhatsAppTool()
     long_msg = "A" * 200
-    result = tool.run({
-        "action": "draft_message",
-        "recipient": "+90 555 111 2233",
-        "message": long_msg,
-    })
+    result = tool.run(
+        {
+            "action": "draft_message",
+            "recipient": "+90 555 111 2233",
+            "message": long_msg,
+        }
+    )
     assert result.success
     assert result.data["message_length"] == 200
     assert len(result.data["message_preview"]) < 200
@@ -395,10 +401,12 @@ def test_powershell_requires_high_risk_confirmation() -> None:
         SafetyPolicy(),
         manager,
     )
-    pending = bridge.handle_tool_call({
-        "name": "powershell.disabled",
-        "arguments": {"command": "Get-Process"},
-    })
+    pending = bridge.handle_tool_call(
+        {
+            "name": "powershell.disabled",
+            "arguments": {"command": "Get-Process"},
+        }
+    )
     assert pending.pending_confirmation_id is not None
     assert manager.list_pending()[0].risk_level is RiskLevel.HIGH
     confirmed = bridge.confirm_pending(pending.pending_confirmation_id)

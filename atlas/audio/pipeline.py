@@ -14,6 +14,9 @@ from atlas.realtime.events import RealtimeEvent
 logger = logging.getLogger(__name__)
 
 INPUT_AUDIO_BUFFER_APPEND_EVENT = "input_audio_buffer.append"
+INPUT_AUDIO_BUFFER_CLEAR_EVENT = "input_audio_buffer.clear"
+INPUT_AUDIO_BUFFER_COMMIT_EVENT = "input_audio_buffer.commit"
+INPUT_AUDIO_BUFFER_SPEECH_STARTED_EVENT = "input_audio_buffer.speech_started"
 OUTPUT_AUDIO_DELTA_EVENT = "response.output_audio.delta"
 LEGACY_OUTPUT_AUDIO_DELTA_EVENT = "response.audio.delta"
 SUPPORTED_OUTPUT_AUDIO_DELTA_EVENTS = {
@@ -96,14 +99,26 @@ class AudioPipeline:
     channels: int = 1
     sample_width: int = 2
     _running: bool = field(default=False, init=False, repr=False)
+    _input_enabled: bool = field(default=False, init=False, repr=False)
 
     @property
     def is_running(self) -> bool:
         return self._running
 
+    @property
+    def is_input_enabled(self) -> bool:
+        return self._running and self._input_enabled and self.microphone.is_running
+
     def start(self) -> None:
-        if self._running:
+        if self._running and self._input_enabled:
             return
+
+        if self._running and not self._input_enabled:
+            self.microphone.start()
+            self._input_enabled = True
+            logger.info("audio_pipeline_input_resumed")
+            return
+
         self.microphone.start()
         try:
             self.speaker.start()
@@ -111,20 +126,30 @@ class AudioPipeline:
             self.microphone.stop()
             raise
         self._running = True
+        self._input_enabled = True
         logger.info("audio_pipeline_started")
 
     def stop(self) -> None:
         if not self._running:
             return
         try:
-            self.microphone.stop()
+            if self._input_enabled or self.microphone.is_running:
+                self.microphone.stop()
         finally:
             self.speaker.stop()
+            self._input_enabled = False
             self._running = False
             logger.info("audio_pipeline_stopped")
 
+    def pause_input(self) -> None:
+        if not self._running or not self._input_enabled:
+            return
+        self.microphone.stop()
+        self._input_enabled = False
+        logger.info("audio_pipeline_input_paused")
+
     def pump_microphone_once(self) -> bool:
-        if not self._running:
+        if not self._running or not self._input_enabled:
             return False
 
         frame = self.microphone.read_frame()
@@ -136,6 +161,12 @@ class AudioPipeline:
 
     def handle_realtime_event(self, event: RealtimeEvent | Mapping[str, Any]) -> bool:
         if not self._running:
+            return False
+
+        raw_event = event.raw_event if isinstance(event, RealtimeEvent) else dict(event)
+        if raw_event.get("type") == INPUT_AUDIO_BUFFER_SPEECH_STARTED_EVENT:
+            self.speaker.clear()
+            logger.info("audio_playback_cleared_for_user_speech")
             return False
 
         return play_realtime_audio_event(

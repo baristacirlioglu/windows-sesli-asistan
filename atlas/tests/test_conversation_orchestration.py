@@ -136,6 +136,24 @@ def test_wake_word_starts_realtime_session_and_audio_pipeline() -> None:
     assert len(wake_word_records) == 1
 
 
+def test_preconnected_realtime_starts_audio_pipeline_on_wake_word() -> None:
+    orchestrator, provider, listener, lifecycle, client, _, pipeline, _ = make_orchestrator()
+
+    assert orchestrator.start()
+    assert orchestrator.preconnect_realtime()
+    assert client.connected
+    assert not pipeline.is_running
+    assert listener.is_running
+
+    provider.trigger()
+
+    assert lifecycle.state is AtlasState.ACTIVE
+    assert client.connected
+    assert pipeline.is_running
+    assert not listener.is_running
+    assert ConversationRecordKind.SESSION_STARTED in record_kinds(orchestrator)
+
+
 def test_audio_pipeline_pumps_microphone_frame_through_orchestration() -> None:
     frame = AudioFrame(data=b"\x01\x00", sample_rate=24000, channels=1, sample_width=2)
     orchestrator, provider, _, _, _, transport, _, _ = make_orchestrator(microphone_frames=[frame])
@@ -182,12 +200,30 @@ def test_tool_call_result_event_is_recorded() -> None:
     transport.queue_event(
         {
             "type": "response.function_call_arguments.done",
+            "response_id": "resp_1",
             "call_id": "call_1",
             "name": "test.low",
             "arguments": '{"value": "atlas"}',
         }
     )
+    transport.queue_event(
+        {
+            "type": "response.done",
+            "response": {
+                "id": "resp_1",
+                "output": [
+                    {
+                        "type": "function_call",
+                        "call_id": "call_1",
+                        "name": "test.low",
+                        "arguments": '{"value": "atlas"}',
+                    }
+                ],
+            },
+        }
+    )
 
+    orchestrator.handle_next_realtime_event()
     orchestrator.handle_next_realtime_event()
 
     tool_result_event = transport.sent_events[-2]

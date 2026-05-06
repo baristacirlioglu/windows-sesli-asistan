@@ -42,15 +42,29 @@ class AtlasConfig:
     wake_word_inference_framework: str = "onnx"
     wake_word_allow_mock_fallback: bool = True
     realtime_enabled: bool = False
+    realtime_preconnect: bool = True
     realtime_url: str = "wss://api.openai.com/v1/realtime"
     realtime_connect_timeout_seconds: float = 10.0
+    realtime_receive_timeout_seconds: float = 0.001
     realtime_close_timeout_seconds: float = 5.0
+    realtime_turn_detection: str = "server_vad"
+    realtime_vad_threshold: float = 0.5
+    realtime_vad_prefix_padding_ms: int = 150
+    realtime_vad_silence_duration_ms: int = 300
+    realtime_semantic_vad_eagerness: str = "high"
+    realtime_input_transcription_enabled: bool = True
+    realtime_input_transcription_model: str = "gpt-4o-mini-transcribe"
+    realtime_input_transcription_language: str = "tr"
+    realtime_input_transcription_prompt: str | None = (
+        "Turkce konusmalari, Windows komutlarini, uygulama adlarini ve Atlas adini net yaz."
+    )
     realtime_mock_mode: bool = True
     audio_sample_rate: int = 24000
     audio_channels: int = 1
     audio_sample_width: int = 2
     audio_frame_duration_ms: int = 20
     audio_buffer_frames: int = 50
+    audio_output_jitter_buffer_ms: int = 180
     audio_input_device: str | None = None
     audio_output_device: str | None = None
     audio_fake_mode: bool = True
@@ -134,15 +148,75 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
             _get_value("ATLAS_REALTIME_ENABLED", file_values, settings_values),
             default=False,
         ),
+        realtime_preconnect=_parse_bool(
+            _get_value("ATLAS_REALTIME_PRECONNECT", file_values, settings_values),
+            default=True,
+        ),
         realtime_url=_get_value("ATLAS_REALTIME_URL", file_values, settings_values)
         or "wss://api.openai.com/v1/realtime",
         realtime_connect_timeout_seconds=_parse_float(
             _get_value("ATLAS_REALTIME_CONNECT_TIMEOUT_SECONDS", file_values, settings_values),
             default=10.0,
         ),
+        realtime_receive_timeout_seconds=_parse_float(
+            _get_value("ATLAS_REALTIME_RECEIVE_TIMEOUT_SECONDS", file_values, settings_values),
+            default=0.001,
+        ),
         realtime_close_timeout_seconds=_parse_float(
             _get_value("ATLAS_REALTIME_CLOSE_TIMEOUT_SECONDS", file_values, settings_values),
             default=5.0,
+        ),
+        realtime_turn_detection=(
+            _get_value("ATLAS_REALTIME_TURN_DETECTION", file_values, settings_values)
+            or "server_vad"
+        ).casefold(),
+        realtime_vad_threshold=_parse_float(
+            _get_value("ATLAS_REALTIME_VAD_THRESHOLD", file_values, settings_values),
+            default=0.5,
+        ),
+        realtime_vad_prefix_padding_ms=_parse_int(
+            _get_value("ATLAS_REALTIME_VAD_PREFIX_PADDING_MS", file_values, settings_values),
+            default=150,
+        ),
+        realtime_vad_silence_duration_ms=_parse_int(
+            _get_value("ATLAS_REALTIME_VAD_SILENCE_DURATION_MS", file_values, settings_values),
+            default=300,
+        ),
+        realtime_semantic_vad_eagerness=(
+            _get_value("ATLAS_REALTIME_SEMANTIC_VAD_EAGERNESS", file_values, settings_values)
+            or "high"
+        ).casefold(),
+        realtime_input_transcription_enabled=_parse_bool(
+            _get_value(
+                "ATLAS_REALTIME_INPUT_TRANSCRIPTION_ENABLED",
+                file_values,
+                settings_values,
+            ),
+            default=True,
+        ),
+        realtime_input_transcription_model=(
+            _get_value(
+                "ATLAS_REALTIME_INPUT_TRANSCRIPTION_MODEL",
+                file_values,
+                settings_values,
+            )
+            or "gpt-4o-mini-transcribe"
+        ),
+        realtime_input_transcription_language=(
+            _get_value(
+                "ATLAS_REALTIME_INPUT_TRANSCRIPTION_LANGUAGE",
+                file_values,
+                settings_values,
+            )
+            or "tr"
+        ),
+        realtime_input_transcription_prompt=(
+            _get_value(
+                "ATLAS_REALTIME_INPUT_TRANSCRIPTION_PROMPT",
+                file_values,
+                settings_values,
+            )
+            or "Turkce konusmalari, Windows komutlarini, uygulama adlarini ve Atlas adini net yaz."
         ),
         realtime_mock_mode=_parse_bool(
             _get_value("ATLAS_REALTIME_MOCK_MODE", file_values, settings_values),
@@ -167,6 +241,10 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
         audio_buffer_frames=_parse_int(
             _get_value("ATLAS_AUDIO_BUFFER_FRAMES", file_values, settings_values),
             default=50,
+        ),
+        audio_output_jitter_buffer_ms=_parse_int(
+            _get_value("ATLAS_AUDIO_OUTPUT_JITTER_BUFFER_MS", file_values, settings_values),
+            default=180,
         ),
         audio_input_device=_get_value("ATLAS_AUDIO_INPUT_DEVICE", file_values, settings_values)
         or None,

@@ -10,6 +10,7 @@ def test_load_config_reads_audio_settings(tmp_path, monkeypatch) -> None:
         "ATLAS_AUDIO_SAMPLE_WIDTH",
         "ATLAS_AUDIO_FRAME_DURATION_MS",
         "ATLAS_AUDIO_BUFFER_FRAMES",
+        "ATLAS_AUDIO_OUTPUT_JITTER_BUFFER_MS",
         "ATLAS_AUDIO_INPUT_DEVICE",
         "ATLAS_AUDIO_OUTPUT_DEVICE",
         "ATLAS_AUDIO_FAKE_MODE",
@@ -25,6 +26,7 @@ def test_load_config_reads_audio_settings(tmp_path, monkeypatch) -> None:
                 "ATLAS_AUDIO_SAMPLE_WIDTH=2",
                 "ATLAS_AUDIO_FRAME_DURATION_MS=40",
                 "ATLAS_AUDIO_BUFFER_FRAMES=10",
+                "ATLAS_AUDIO_OUTPUT_JITTER_BUFFER_MS=220",
                 "ATLAS_AUDIO_INPUT_DEVICE=mic-1",
                 "ATLAS_AUDIO_OUTPUT_DEVICE=speaker-1",
                 "ATLAS_AUDIO_FAKE_MODE=false",
@@ -40,6 +42,7 @@ def test_load_config_reads_audio_settings(tmp_path, monkeypatch) -> None:
     assert config.audio_sample_width == 2
     assert config.audio_frame_duration_ms == 40
     assert config.audio_buffer_frames == 10
+    assert config.audio_output_jitter_buffer_ms == 220
     assert config.audio_input_device == "mic-1"
     assert config.audio_output_device == "speaker-1"
     assert not config.audio_fake_mode

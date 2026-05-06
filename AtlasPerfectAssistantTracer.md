@@ -54,8 +54,9 @@ Atlas'in v1 urun hedefi:
 1. Realtime varsayilan olarak dev guvenli modda: `ATLAS_REALTIME_ENABLED=false`
    ve `ATLAS_REALTIME_MOCK_MODE=true`. Gercek kullanici deneyimi icin real-mode
    konfigurasyon ve live QA gerekiyor.
-2. Bas-konus yok. Mevcut akista wake word, sleep/wake quick action ve text
-   input sinirlari var; PTT hold/toggle controller yok.
+2. Bas-konus runtime controller'i eklendi. Hold/toggle fake-first akis
+   deterministik calisiyor; gercek global hotkey ve ana pencere PTT butonu
+   Phase 14/15 kapsaminda urun yuzeyine daha net baglanacak.
 3. Model secimi serbest text alanina yakin. Kullanici icin `GPT 1.5` ve
    `GPT Mini` gibi guvenli preset secimi lazim.
 4. Barge-in kismen var: `input_audio_buffer.speech_started` geldiginde speaker
@@ -179,7 +180,7 @@ python -m pytest -q
 
 ## Phase 12 - Bas-Konus Runtime
 
-Durum: Siradaki.
+Durum: Tamamlandi.
 
 Amac:
 
@@ -204,11 +205,47 @@ Kabul kriterleri:
   temiz doner.
 - Runtime loop Ctrl+C/shutdown durumunda PTT worker'larini temiz kapatir.
 
+Tamamlanan ciktilar:
+
+- `atlas/app/push_to_talk.py` icinde `PushToTalkController` ve
+  `PushToTalkState` eklendi:
+  - `push_to_talk_hold`: button/key down dinlemeyi baslatir, up input turn'u
+    commit edip response akisini bekler.
+  - `push_to_talk_toggle`: ilk basista dinler, ikinci basista input turn'u
+    bitirir.
+- Orchestrator, PTT modlarinda wake listener'i baslatmaz; PTT aktifken gelen
+  wake word event'i yeni session baslatmaz.
+- PTT turn baslangicinda Realtime input buffer temizlenir, audio pipeline
+  baslar; turn sonunda mikrofon input'u durur, `input_audio_buffer.commit` ve
+  `response.create` gonderilir.
+- Realtime session update, PTT modlarinda resmi OpenAI Realtime push-to-talk
+  dokumanina uygun sekilde manual turn boundary icin VAD'i kapatir
+  (`turn_detection=None`).
+- Audio pipeline mikrofon input'unu speaker playback'ten ayiracak sekilde
+  `pause_input()` ve `is_input_enabled` sozlesmesini tasir. Bu sayede release
+  sonrasi mic kapanirken assistant audio playback fake-first testte calisir.
+- Status model `push_to_talk_state`, `push_to_talk_active` ve
+  `push_to_talk_hotkey` alanlarini tasir; tray runtime sync bu state'i
+  okuyabilecek hale geldi.
+- `atlas/tests/test_phase12_push_to_talk.py`, hold/toggle akislarini,
+  PTT aktifken wake guard'ini, manual mode ayrimini ve UI status sozlesmesini
+  fake microphone/fake realtime ile dogrular.
+
+OpenAI dokuman kontrolu:
+
+- Resmi Realtime conversations dokumani, WebSocket PTT akisi icin VAD'i
+  kapatmayi, push up sonrasinda `input_audio_buffer.commit` ve ardindan
+  `response.create` gondermeyi tarif ediyor.
+- Disable VAD bolumu, granular PTT kontrolu icin `turn_detection=null`,
+  yeni input oncesi `input_audio_buffer.clear`, manuel commit ve response
+  create eventlerini dogruluyor.
+
 Dogrulama:
 
 ```powershell
 python -m pytest atlas/tests/test_conversation_orchestration.py -q
-python -m pytest atlas/tests/test_phase11_push_to_talk.py -q
+python -m pytest atlas/tests/test_phase12_push_to_talk.py -q
+python -m pytest -q
 ```
 
 ## Phase 13 - Realtime Latency, Barge-in ve Recovery
@@ -430,8 +467,8 @@ Kabul kriterleri:
 | Phase | Durum | Cikis Kriteri |
 | --- | --- | --- |
 | 11 - Plan Reconciliation ve Control Plane | Tamamlandi | Voice mode + model preset config/UI testleri gecti |
-| 12 - Bas-Konus Runtime | Siradaki | PTT hold/toggle fake runtime testleri gecer |
-| 13 - Realtime Latency/Barge-in/Recovery | Beklemede | interruption + reconnect + latency tracer testleri gecer |
+| 12 - Bas-Konus Runtime | Tamamlandi | PTT hold/toggle fake runtime testleri gecti |
+| 13 - Realtime Latency/Barge-in/Recovery | Siradaki | interruption + reconnect + latency tracer testleri gecer |
 | 14 - Ana Asistan Arayuzu | Beklemede | Main window PTT/model/status callbacks test edilir |
 | 15 - Gercek Ses Deneyimi | Beklemede | live audio checklist ve voice UX smoke tamamlanir |
 | 16 - Tool Yetkinligi ve Guvenlik | Beklemede | guvenli tool kapsam genisler, HIGH policy bozulmaz |
@@ -453,10 +490,13 @@ Kabul kriterleri:
 
 ## Kesin Sonraki Adim
 
-Phase 12 ile devam et:
+Phase 13 ile devam et:
 
-1. `PushToTalkController` veya esdeger runtime state makinesini ekle.
-2. Hold/toggle PTT eventlerini orchestrator session/audio akisi ile bagla.
-3. Wake word ve PTT ayni anda cakismayacak state guard'larini yaz.
-4. UI quick action/main window callback sinirlarini status modelden besle.
-5. Fake microphone/realtime testleriyle PTT down/up akisini dogrula.
+1. Realtime latency, barge-in ve recovery davranislarini resmi OpenAI
+   dokumanlariyla tekrar dogrula.
+2. Assistant response cancel/interruption politikasini fake transport ile testli
+   hale getir.
+3. Playback clear, response cancel ve transcript/history reconciliation
+   sinirlarini sertlestir.
+4. Reconnect ve latency tracer eventlerini diagnostic status ile uyumlu hale
+   getir.

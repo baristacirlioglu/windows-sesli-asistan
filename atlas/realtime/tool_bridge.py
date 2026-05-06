@@ -207,6 +207,33 @@ def normalize_tool_call_event(event: Mapping[str, Any]) -> ToolCallRequest:
     )
 
 
+def extract_tool_call_payloads(event: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    payload = event.get("tool_call") or event.get("function")
+    if isinstance(payload, Mapping):
+        return [payload]
+
+    item = event.get("item")
+    if isinstance(item, Mapping) and item.get("type") == "function_call":
+        return [item]
+
+    response = event.get("response")
+    if isinstance(response, Mapping):
+        output = response.get("output")
+        if isinstance(output, list):
+            return [
+                candidate
+                for candidate in output
+                if isinstance(candidate, Mapping) and candidate.get("type") == "function_call"
+            ]
+
+    event_type = event.get("type")
+    if isinstance(event_type, str) and "function_call" in event_type:
+        if isinstance(event.get("name"), str) or isinstance(event.get("arguments"), str):
+            return [event]
+
+    return []
+
+
 def build_tool_result_event(call_id: str | None, result: ToolResult) -> dict[str, Any]:
     safe_call_id = call_id or "missing_call_id"
     if call_id is None:
@@ -222,33 +249,26 @@ def build_tool_result_event(call_id: str | None, result: ToolResult) -> dict[str
     }
 
 
-def build_response_create_event() -> dict[str, Any]:
+def build_response_create_event(
+    output_modalities: list[str] | None = None,
+    *,
+    instructions: str | None = None,
+) -> dict[str, Any]:
+    response: dict[str, Any] = {
+        "output_modalities": output_modalities or ["audio"],
+    }
+    if instructions:
+        response["instructions"] = instructions
+
     return {
         "type": "response.create",
-        "response": {
-            "output_modalities": ["text"],
-        },
+        "response": response,
     }
 
 
 def _extract_tool_call_payload(event: Mapping[str, Any]) -> Mapping[str, Any]:
-    payload = event.get("tool_call") or event.get("function")
-    if isinstance(payload, Mapping):
-        return payload
-
-    item = event.get("item")
-    if isinstance(item, Mapping) and item.get("type") == "function_call":
-        return item
-
-    response = event.get("response")
-    if isinstance(response, Mapping):
-        output = response.get("output")
-        if isinstance(output, list):
-            for candidate in output:
-                if isinstance(candidate, Mapping) and candidate.get("type") == "function_call":
-                    return candidate
-
-    return event
+    payloads = extract_tool_call_payloads(event)
+    return payloads[0] if payloads else event
 
 
 def _decode_arguments(raw_arguments: Any) -> dict[str, Any]:

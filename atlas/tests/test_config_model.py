@@ -88,6 +88,44 @@ def test_load_config_falls_back_for_invalid_voice_input_mode(
     assert config.voice_input_mode == "wake_word"
 
 
+def test_load_config_reads_realtime_latency_settings(tmp_path, monkeypatch) -> None:
+    for key in (
+        "ATLAS_REALTIME_PRECONNECT",
+        "ATLAS_REALTIME_RECEIVE_TIMEOUT_SECONDS",
+        "ATLAS_REALTIME_TURN_DETECTION",
+        "ATLAS_REALTIME_VAD_THRESHOLD",
+        "ATLAS_REALTIME_VAD_PREFIX_PADDING_MS",
+        "ATLAS_REALTIME_VAD_SILENCE_DURATION_MS",
+        "ATLAS_REALTIME_INPUT_TRANSCRIPTION_LANGUAGE",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n".join(
+            (
+                "ATLAS_REALTIME_PRECONNECT=false",
+                "ATLAS_REALTIME_RECEIVE_TIMEOUT_SECONDS=0.004",
+                "ATLAS_REALTIME_TURN_DETECTION=semantic_vad",
+                "ATLAS_REALTIME_VAD_THRESHOLD=0.7",
+                "ATLAS_REALTIME_VAD_PREFIX_PADDING_MS=90",
+                "ATLAS_REALTIME_VAD_SILENCE_DURATION_MS=250",
+                "ATLAS_REALTIME_INPUT_TRANSCRIPTION_LANGUAGE=tr",
+            )
+        ),
+        encoding="utf-8",
+    )
+
+    config = load_config(env_file)
+
+    assert config.realtime_preconnect is False
+    assert config.realtime_receive_timeout_seconds == 0.004
+    assert config.realtime_turn_detection == "semantic_vad"
+    assert config.realtime_vad_threshold == 0.7
+    assert config.realtime_vad_prefix_padding_ms == 90
+    assert config.realtime_vad_silence_duration_ms == 250
+    assert config.realtime_input_transcription_language == "tr"
+
+
 def test_load_config_reads_phase6_confirmation_and_audit_settings(
     tmp_path,
     monkeypatch,

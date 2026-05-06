@@ -7,9 +7,10 @@ from argparse import ArgumentParser, Namespace
 from collections.abc import Sequence
 
 from atlas.app.config import AtlasConfig, load_config
-from atlas.app.lifecycle import AtlasLifecycle
+from atlas.app.lifecycle import AtlasLifecycle, AtlasState
 from atlas.app.logging_config import setup_logging
 from atlas.app.orchestration import AtlasConversationOrchestrator
+from atlas.app.push_to_talk import PushToTalkController
 from atlas.audio.devices import HeadlessAudioDeviceEnumerator, SoundDeviceAudioDeviceEnumerator
 from atlas.audio.microphone import create_microphone_input
 from atlas.audio.pipeline import AudioPipeline
@@ -400,6 +401,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         confirmation_ui=tray_app,
         tool_bridge=tool_bridge,
     )
+    push_to_talk_controller = PushToTalkController(
+        config=config,
+        orchestrator=orchestrator,
+    )
     _bind_tray_runtime_actions(
         tray_app,
         config=config,
@@ -411,6 +416,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         config,
         realtime_connected=lambda: orchestrator.realtime_client.connected,
         wake_word_listening=lambda: orchestrator.wake_word_listener.is_running,
+        push_to_talk_state=lambda: push_to_talk_controller.state.value,
         memory_enabled=lambda: memory.effective_enabled,
         last_error=lambda: orchestrator.last_error,
     )
@@ -433,6 +439,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             extra={"wake_word": config.wake_word, "provider": config.wake_word_provider},
         )
 
+        if _should_preconnect_realtime(args, config):
+            orchestrator.preconnect_realtime()
+
         if args.mock_trigger:
             run_mock_wake_word_demo(provider, lifecycle)
 
@@ -452,11 +461,85 @@ def main(argv: Sequence[str] | None = None) -> int:
                     max_duration_seconds=args.live_realtime_max_duration_seconds,
                 )
 
+        if _should_run_until_shutdown(args):
+            if not started:
+                logger.error("atlas_runtime_start_failed_wake_word_listener")
+                print(
+                    "Atlas could not start wake word listening. Check atlas.log for details.",
+                    flush=True,
+                )
+                return 1
+            print("Atlas is running. Press Ctrl+C to stop.", flush=True)
+            run_runtime_loop(
+                orchestrator,
+                lifecycle,
+                idle_sleep_seconds=args.runtime_idle_sleep_seconds,
+            )
+
     finally:
+        push_to_talk_controller.stop()
+        push_to_talk_controller.close()
         orchestrator.stop()
         tray_app.stop()
         memory.close()
     return 0
+
+
+def _should_run_until_shutdown(args: Namespace) -> bool:
+    return not (args.mock_trigger or args.connect_realtime or args.live_wake_word)
+
+
+def _should_preconnect_realtime(args: Namespace, config: AtlasConfig) -> bool:
+    return (
+        _should_run_until_shutdown(args)
+        and config.realtime_preconnect
+        and config.realtime_enabled
+        and not config.realtime_mock_mode
+        and bool(config.openai_api_key)
+    )
+
+
+def pump_realtime_io_once(
+    orchestrator: AtlasConversationOrchestrator,
+    *,
+    max_audio_frames: int = 50,
+    max_events: int = 50,
+) -> bool:
+    did_work = False
+
+    for _ in range(max(1, max_audio_frames)):
+        if not orchestrator.pump_audio_once():
+            break
+        did_work = True
+
+    for _ in range(max(1, max_events)):
+        event = orchestrator.handle_next_realtime_event()
+        if event is None:
+            break
+        did_work = True
+
+    return did_work
+
+
+def run_runtime_loop(
+    orchestrator: AtlasConversationOrchestrator,
+    lifecycle: AtlasLifecycle,
+    *,
+    idle_sleep_seconds: float = 0.005,
+) -> None:
+    logger.info("atlas_runtime_loop_started")
+    try:
+        while lifecycle.state is not AtlasState.SHUTTING_DOWN:
+            did_work = False
+            if orchestrator.realtime_client.connected:
+                did_work = pump_realtime_io_once(orchestrator)
+            if not did_work:
+                time.sleep(max(0.001, idle_sleep_seconds))
+    except KeyboardInterrupt:
+        logger.info("atlas_runtime_loop_interrupted")
+        lifecycle.shutdown()
+    finally:
+        logger.info("atlas_runtime_loop_stopped", extra={"state": lifecycle.state})
 
 
 def run_mock_wake_word_demo(provider: object, lifecycle: AtlasLifecycle) -> None:
@@ -522,9 +605,8 @@ def run_live_realtime_conversation(
     while time.monotonic() < deadline:
         if not orchestrator.realtime_client.connected:
             break
-        orchestrator.pump_audio_once()
-        orchestrator.handle_next_realtime_event()
-        time.sleep(max(0.001, idle_sleep_seconds))
+        if not pump_realtime_io_once(orchestrator):
+            time.sleep(max(0.001, idle_sleep_seconds))
 
     logger.info(
         "live_realtime_conversation_finished",
@@ -564,8 +646,14 @@ def _parse_args(argv: Sequence[str] | None) -> Namespace:
     parser.add_argument(
         "--live-realtime-idle-sleep-seconds",
         type=float,
-        default=0.02,
+        default=0.005,
         help="Idle sleep between microphone/event polling iterations during live realtime use.",
+    )
+    parser.add_argument(
+        "--runtime-idle-sleep-seconds",
+        type=float,
+        default=0.005,
+        help="Idle sleep between runtime loop iterations during normal assistant mode.",
     )
     parser.add_argument(
         "--shell-backend",

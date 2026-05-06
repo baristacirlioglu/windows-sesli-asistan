@@ -59,6 +59,19 @@ class AtlasLifecycle:
         )
         return self.state
 
+    def start_active_session(self, *, source: str = "manual") -> AtlasState:
+        if self.state is AtlasState.SHUTTING_DOWN:
+            logger.info("active_session_ignored_shutting_down", extra={"source": source})
+            return self.state
+
+        if self.state in {AtlasState.IDLE, AtlasState.LISTENING, AtlasState.SLEEPING}:
+            logger.info("active_session_started", extra={"source": source, "state": self.state})
+            self._transition(AtlasState.ACTIVE)
+            return self.state
+
+        logger.info("active_session_ignored_already_active", extra={"source": source})
+        return self.state
+
     def on_wake_word_detected(self) -> AtlasState:
         return self.wake_word_detected()
 
@@ -78,6 +91,11 @@ class AtlasLifecycle:
     def return_to_idle(self) -> AtlasState:
         if self.state is AtlasState.SLEEPING:
             self._transition(AtlasState.IDLE)
+        return self.state
+
+    def finish_active_session(self, *, next_state: AtlasState = AtlasState.IDLE) -> AtlasState:
+        if self.state is AtlasState.ACTIVE:
+            self._transition(next_state)
         return self.state
 
     def shutdown(self) -> AtlasState:

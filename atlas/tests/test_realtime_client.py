@@ -88,10 +88,19 @@ def test_client_sends_session_update_with_instructions_and_tool_schemas() -> Non
     assert session_update["type"] == "session.update"
     assert session_update["session"]["type"] == "realtime"
     assert session_update["session"]["model"] == "gpt-realtime-mini"
-    assert "You are Atlas" in session_update["session"]["instructions"]
+    assert "Sen Atlas" in session_update["session"]["instructions"]
     assert session_update["session"]["tools"][0]["name"] == "test_low"
     assert session_update["session"]["output_modalities"] == ["audio"]
     assert session_update["session"]["audio"]["input"]["format"]["rate"] == 24000
+    assert session_update["session"]["audio"]["input"]["turn_detection"] == {
+        "type": "server_vad",
+        "threshold": 0.5,
+        "prefix_padding_ms": 150,
+        "silence_duration_ms": 300,
+        "create_response": True,
+        "interrupt_response": True,
+    }
+    assert session_update["session"]["audio"]["input"]["transcription"]["language"] == "tr"
     assert session_update["session"]["audio"]["output"]["voice"] == "marin"
 
 
@@ -107,6 +116,7 @@ def test_client_send_user_text_sends_message_and_response_create() -> None:
     assert message_event["item"]["role"] == "user"
     assert message_event["item"]["content"][0]["text"] == "Merhaba Atlas"
     assert response_event["type"] == "response.create"
+    assert response_event["response"]["output_modalities"] == ["audio"]
 
 
 def test_client_disconnect_is_idempotent() -> None:

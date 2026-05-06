@@ -48,6 +48,7 @@ class AppLauncherTool(BaseTool):
     DEFAULT_WHITELIST: ClassVar[dict[str, tuple[str, ...]]] = {
         "chrome": ("chrome",),
         "google chrome": ("chrome",),
+        "krom": ("chrome",),
         "edge": ("msedge",),
         "microsoft edge": ("msedge",),
         "firefox": ("firefox",),
@@ -76,6 +77,22 @@ class AppLauncherTool(BaseTool):
         "explorer": ("explorer",),
         "file explorer": ("explorer",),
         "dosya gezgini": ("explorer",),
+        # Phase 16: extended Turkish aliases and common natural forms
+        "chrome'u ac": ("chrome",),
+        "kromu ac": ("chrome",),
+        "chrome ac": ("chrome",),
+        "edge'i ac": ("msedge",),
+        "firefox'u ac": ("firefox",),
+        "firefox ac": ("firefox",),
+        "spotify'i ac": ("spotify",),
+        "spotify ac": ("spotify",),
+        "spotify'i baslat": ("spotify",),
+        "discord'u ac": ("discord",),
+        "discord ac": ("discord",),
+        "steam'i ac": ("steam",),
+        "steam ac": ("steam",),
+        "vs code'u ac": ("code",),
+        "vscode'u ac": ("code",),
     }
 
     def __init__(
@@ -91,18 +108,28 @@ class AppLauncherTool(BaseTool):
 
     def run(self, args: Mapping[str, Any]) -> ToolResult:
         requested_app = str(args.get("app", "")).strip()
-        normalized_app = requested_app.casefold()
+        normalized_app = _normalize_natural_command(requested_app)
         if not normalized_app:
-            return ToolResult(success=False, message="App name is required.", error="Missing app.")
+            return ToolResult(
+                success=False,
+                message="Hangi uygulamayi acmami istiyorsun?",
+                error="Missing app.",
+            )
 
         pre_resolved: DiscoveryResult | None = None
         command = self._whitelist.get(normalized_app)
+        if command is None:
+            # Try stripping common Turkish suffixes for better alias matching
+            stripped = _strip_turkish_verb_suffix(normalized_app)
+            if stripped != normalized_app:
+                command = self._whitelist.get(stripped)
+
         if command is None:
             discovered = self._discoverer(requested_app)
             if discovered is None:
                 return ToolResult(
                     success=False,
-                    message="Installed application was not found.",
+                    message=f"'{requested_app}' uygulamasi bulunamadi.",
                     error=f"App was not found: {normalized_app}",
                     data={
                         "tool_name": self.name,
@@ -119,7 +146,7 @@ class AppLauncherTool(BaseTool):
         if not command or not str(command[0]).strip():
             return ToolResult(
                 success=False,
-                message="Whitelisted application command is invalid.",
+                message="Uygulama komutu gecersiz.",
                 error="Whitelisted command is empty.",
                 data={
                     "tool_name": self.name,
@@ -139,7 +166,7 @@ class AppLauncherTool(BaseTool):
         except OSError as exc:
             return ToolResult(
                 success=False,
-                message="Failed to launch application.",
+                message=f"'{requested_app}' acilirken hata olustu.",
                 error=str(exc),
                 data={
                     "tool_name": self.name,
@@ -152,9 +179,10 @@ class AppLauncherTool(BaseTool):
                 },
             )
 
+        display_name = _display_name(requested_app)
         return ToolResult(
             success=True,
-            message="Application launch requested.",
+            message=f"{display_name} aciliyor.",
             data={
                 "tool_name": self.name,
                 "requested_app": requested_app,
@@ -403,3 +431,34 @@ def _normalize_app_name(value: str) -> str:
         )
     )
     return re.sub(r"[^a-z0-9]+", "", normalized)
+
+
+def _normalize_natural_command(value: str) -> str:
+    """Normalize a natural Turkish command like 'Chrome'u aç' to a casefold key."""
+    return value.strip().casefold()
+
+
+def _strip_turkish_verb_suffix(value: str) -> str:
+    """Strip trailing Turkish verb patterns like 'u ac', 'i baslat', etc."""
+    suffixes = (
+        "'u ac", "'i ac", "'ı ac", "'u aç", "'i aç", "'ı aç",
+        "u ac", "i ac", " ac", " aç",
+        "'u baslat", "'i baslat", "'ı baslat",
+        "u baslat", "i baslat", " baslat",
+    )
+    for suffix in suffixes:
+        if value.endswith(suffix):
+            return value[: -len(suffix)].strip()
+    return value
+
+
+def _display_name(requested_app: str) -> str:
+    """Return a clean display name for spoken/UI result."""
+    name = requested_app.strip()
+    # Remove trailing Turkish verb commands for display
+    for pattern in ("'u aç", "'i aç", "'ı aç", "'u ac", "'i ac", "'ı ac",
+                    " aç", " ac", " başlat", " baslat"):
+        if name.casefold().endswith(pattern):
+            name = name[: -len(pattern)].strip()
+            break
+    return name or requested_app

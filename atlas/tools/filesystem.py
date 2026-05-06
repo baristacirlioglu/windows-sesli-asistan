@@ -29,7 +29,8 @@ class FileSystemTool(BaseTool):
                 "description": (
                     "Folder path, relative to the user's home or absolute under the "
                     "user's home. Aliases: home, desktop/masaustu, documents/belgeler, "
-                    "downloads/indirilenler."
+                    "downloads/indirilenler, pictures/resimler, videos/videolar, "
+                    "music/muzik."
                 ),
             }
         },
@@ -39,13 +40,24 @@ class FileSystemTool(BaseTool):
     FOLDER_ALIASES: ClassVar[dict[str, tuple[str, ...]]] = {
         "home": (".",),
         "~": (".",),
+        "ev": (".",),
+        "ana klasor": (".",),
         "desktop": ("Desktop", "OneDrive/Desktop", "Masaüstü", "OneDrive/Masaüstü"),
         "masaüstü": ("Masaüstü", "OneDrive/Masaüstü", "Desktop", "OneDrive/Desktop"),
         "masaustu": ("Masaüstü", "OneDrive/Masaüstü", "Desktop", "OneDrive/Desktop"),
+        "masa ustu": ("Masaüstü", "OneDrive/Masaüstü", "Desktop", "OneDrive/Desktop"),
         "documents": ("Documents", "OneDrive/Documents", "Belgeler", "OneDrive/Belgeler"),
         "belgeler": ("Belgeler", "OneDrive/Belgeler", "Documents", "OneDrive/Documents"),
+        "belgelerim": ("Belgeler", "OneDrive/Belgeler", "Documents", "OneDrive/Documents"),
         "downloads": ("Downloads", "İndirilenler"),
         "indirilenler": ("İndirilenler", "Downloads"),
+        "indirmeler": ("İndirilenler", "Downloads"),
+        "pictures": ("Pictures", "Resimler"),
+        "resimler": ("Resimler", "Pictures"),
+        "videos": ("Videos", "Videolar"),
+        "videolar": ("Videolar", "Videos"),
+        "music": ("Music", "Müzik"),
+        "muzik": ("Müzik", "Music"),
     }
 
     def __init__(
@@ -61,7 +73,7 @@ class FileSystemTool(BaseTool):
         if not requested_path:
             return ToolResult(
                 success=False,
-                message="Folder path is required.",
+                message="Hangi klasoru acmami istiyorsun?",
                 error="Missing path.",
                 data={
                     "tool_name": self.name,
@@ -73,9 +85,10 @@ class FileSystemTool(BaseTool):
 
         resolved_path, validation_error = self._validate_folder_path(requested_path)
         if validation_error or resolved_path is None:
+            reason = _friendly_error(requested_path, validation_error)
             return ToolResult(
                 success=False,
-                message="Folder path is not allowed.",
+                message=reason,
                 error=validation_error,
                 data={
                     "tool_name": self.name,
@@ -92,7 +105,7 @@ class FileSystemTool(BaseTool):
         except OSError as exc:
             return ToolResult(
                 success=False,
-                message="Failed to open folder.",
+                message=f"'{requested_path}' klasoru acilirken hata olustu.",
                 error=str(exc),
                 data={
                     "tool_name": self.name,
@@ -107,7 +120,7 @@ class FileSystemTool(BaseTool):
         if opened is False:
             return ToolResult(
                 success=False,
-                message="Folder opener did not accept the path.",
+                message="Klasor acici komutu basarisiz oldu.",
                 error="Folder opener returned False.",
                 data={
                     "tool_name": self.name,
@@ -119,9 +132,10 @@ class FileSystemTool(BaseTool):
                 },
             )
 
+        folder_name = resolved_path.name or requested_path
         return ToolResult(
             success=True,
-            message="Folder open requested.",
+            message=f"{folder_name} klasoru aciliyor.",
             data={
                 "tool_name": self.name,
                 "requested_path": requested_path,
@@ -191,3 +205,14 @@ def _is_relative_to(path: Path, root: Path) -> bool:
     except ValueError:
         return False
     return True
+
+
+def _friendly_error(requested_path: str, error: str | None) -> str:
+    """Return a short, natural error message for spoken UX."""
+    if error and "home directory" in error:
+        return "Sadece ev klasorunun icindeki klasorleri acabilirim."
+    if error and "existing folder" in error:
+        return f"'{requested_path}' bir klasor degil veya mevcut degil."
+    if error:
+        return f"'{requested_path}' klasoru acilamadi."
+    return "Klasor yolu gecersiz."

@@ -63,7 +63,7 @@ class YouTubeTool(BaseTool):
 
         return ToolResult(
             success=False,
-            message="Unsupported YouTube action.",
+            message="Desteklenmeyen YouTube islemi.",
             error=f"Unsupported action: {action}",
             data={
                 "tool_name": self.name,
@@ -78,14 +78,14 @@ class YouTubeTool(BaseTool):
         if not query:
             return ToolResult(
                 success=False,
-                message="Search query is required.",
+                message="Arama sorgusu gerekiyor.",
                 error="Missing query.",
                 data={"tool_name": self.name, "action": "search", "opened": False},
             )
         if len(query) > 200:
             return ToolResult(
                 success=False,
-                message="Search query is too long.",
+                message="Arama sorgusu cok uzun.",
                 error="YouTube search query is limited to 200 characters.",
                 data={
                     "tool_name": self.name,
@@ -99,7 +99,7 @@ class YouTubeTool(BaseTool):
         return self._open_url(
             url=url,
             action="search",
-            success_message="YouTube search opened in the default browser.",
+            success_message=f"YouTube'da '{query}' aratiliyor.",
             data={"query": query, "mode": "results"},
         )
 
@@ -113,7 +113,7 @@ class YouTubeTool(BaseTool):
             if not VIDEO_ID_PATTERN.fullmatch(raw_video_id):
                 return ToolResult(
                     success=False,
-                    message="Invalid YouTube video id.",
+                    message="Gecersiz YouTube video kimliği.",
                     error="YouTube video ids must be 11 URL-safe characters.",
                     data={
                         "tool_name": self.name,
@@ -130,7 +130,7 @@ class YouTubeTool(BaseTool):
         if not video_id:
             return ToolResult(
                 success=False,
-                message="A valid YouTube video id or URL is required.",
+                message="Gecerli bir YouTube video kimliği veya URL gerekiyor.",
                 error="Missing or unsupported YouTube video reference.",
                 data={
                     "tool_name": self.name,
@@ -144,7 +144,7 @@ class YouTubeTool(BaseTool):
         return self._open_url(
             url=url,
             action="play_video",
-            success_message="YouTube video URL opened in the default browser.",
+            success_message="YouTube videosu aciliyor.",
             data={"video_id": video_id, "mode": "watch", "source": source},
         )
 
@@ -161,7 +161,7 @@ class YouTubeTool(BaseTool):
         except Exception as exc:
             return ToolResult(
                 success=False,
-                message="Browser opener failed.",
+                message="Tarayici acilamadi.",
                 error=str(exc),
                 data={
                     "tool_name": self.name,
@@ -175,7 +175,7 @@ class YouTubeTool(BaseTool):
         if not opened:
             return ToolResult(
                 success=False,
-                message="Browser did not accept the YouTube URL.",
+                message="Tarayici YouTube URL'sini kabul etmedi.",
                 error="webbrowser.open_new_tab returned False.",
                 data={
                     "tool_name": self.name,

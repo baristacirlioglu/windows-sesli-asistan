@@ -11,7 +11,8 @@ from atlas.tools.schemas import ToolResult
 class ScreenTool(BaseTool):
     name: ClassVar[str] = "screen.placeholder"
     description: ClassVar[str] = (
-        "Safe placeholder for future screen inspection and control adapter boundaries."
+        "Safe placeholder for future screen inspection and control adapter boundaries. "
+        "No real screenshot, OCR, click, type, or hotkey capability exists."
     )
     risk_level: ClassVar[RiskLevel] = RiskLevel.MEDIUM
     input_schema: ClassVar[dict[str, Any]] = {
@@ -51,7 +52,7 @@ class ScreenTool(BaseTool):
         if not action:
             return ToolResult(
                 success=False,
-                message="Screen action is required.",
+                message="Ekran islemi belirtilmedi.",
                 error="Missing action.",
                 data={"tool_name": self.name, "implemented": False},
             )
@@ -59,7 +60,7 @@ class ScreenTool(BaseTool):
         if action not in self.PASSIVE_ACTIONS | self.CONTROL_ACTIONS:
             return ToolResult(
                 success=False,
-                message="Unsupported screen placeholder action.",
+                message="Desteklenmeyen ekran islemi.",
                 error=f"Unsupported action: {action}",
                 data={
                     "tool_name": self.name,
@@ -69,16 +70,31 @@ class ScreenTool(BaseTool):
                 },
             )
 
+        if action in self.CONTROL_ACTIONS:
+            return ToolResult(
+                success=False,
+                message="Ekran kontrolu bu surumde aktif degil. Bu islem yuksek risk tasiyor.",
+                error="Screen control actions are disabled.",
+                data={
+                    "tool_name": self.name,
+                    "requested_action": action,
+                    "implemented": False,
+                    "real_screen_access_enabled": False,
+                    "adapter_boundary": "future_screen_control_adapter",
+                    "requires_confirmation_for_control": True,
+                },
+            )
+
         return ToolResult(
             success=False,
-            message="Screen tool is a placeholder in this branch.",
-            error="Screen actions are not implemented.",
+            message="Ekran gozleme bu surumde aktif degil. Gercek ekran erisimi yok.",
+            error="Screen passive actions are not implemented.",
             data={
                 "tool_name": self.name,
                 "requested_action": action,
                 "implemented": False,
                 "real_screen_access_enabled": False,
-                "adapter_boundary": "future_screen_inspection_and_control_adapter",
-                "requires_confirmation_for_control": action in self.CONTROL_ACTIONS,
+                "adapter_boundary": "future_screen_inspection_adapter",
+                "requires_confirmation_for_control": False,
             },
         )

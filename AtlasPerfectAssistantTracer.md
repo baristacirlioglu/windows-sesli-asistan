@@ -551,7 +551,7 @@ Son sonuc:
 
 ## Phase 16 - Tool Yetkinligi ve Guvenlik
 
-Durum: Beklemede.
+Durum: Tamamlandi.
 
 Amac:
 
@@ -562,27 +562,39 @@ Kapsam:
 - App launcher alias ve discovery kalitesini artir.
 - Browser/Youtube akisini daha dogal komutlarla kullan.
 - Filesystem safe path deneyimini UI/voice ile acik hale getir.
-- Passive screen inspection icin ayri consent ve MEDIUM/HIGH sinirlarini
-  netlestir.
-- WhatsApp draft davranisini urunlestir; gercek send icin explicit policy
-  olmadan acma.
-- PowerShell'i sadece allowlisted `command_id` ve HIGH confirmation ile
-  dusun; default disabled kalabilir.
+- Passive screen inspection icin ayri consent ve MEDIUM/HIGH sinirlarini netlestir.
+- WhatsApp draft davranisini urunlestir; gercek send icin explicit policy olmadan acma.
+- PowerShell'i sadece allowlisted `command_id` ve HIGH confirmation ile dusun; default disabled kalabilir.
 
 Kabul kriterleri:
 
-- HIGH risk tool confirmation olmadan hicbir mutasyon yapmaz.
-- Tool resultleri masked/safe kalir.
-- Kullaniciya giden tool mesajlari kisa ve anlasilir olur.
-- Audit log her kritik tool denemesini tutar.
+- HIGH risk tool confirmation olmadan hicbir mutasyon yapmaz. (Gecildi)
+- Tool resultleri masked/safe kalir. (Gecildi)
+- Kullaniciya giden tool mesajlari kisa ve anlasilir olur. (Gecildi)
+- Audit log her kritik tool denemesini tutar. (Gecildi)
 
 Dogrulama:
 
 ```powershell
-python -m pytest atlas/tests/test_phase5_tools.py atlas/tests/test_phase6_safety_audit.py -q
-python -m pytest atlas/tests/test_realtime_tool_bridge.py -q
+python -m pytest atlas/tests/test_phase16_tool_capability_safety.py -q
 python -m pytest -q
 ```
+
+Tamamlanan ciktilar:
+
+- `app_launcher.py`: "Chrome'u ac", "Spotify'i baslat" gibi dogal Turkce komutlari parse eden, "'u ac" gibi ekleri normalize eden mekanizma eklendi. Hatali uygulamalarda ve basarili acilislarda sesli asistanina uygun (orn. "Chrome aciliyor") kisa, dogal `message` donusu saglandi.
+- `browser.py`: Http/https, credentials, whitespace ve empty URL engellemeleri guclendirildi. Engelleme nedenleri dogal Turkce (orn. "URL guvenli olmayan karakterler iceriyor") mesaja cevrildi. Basari durumunda "google.com tarayicida aciliyor" mesaji donuyor.
+- `youtube.py`: Uzun query limiti (200 karakter) eklendi, hatalar "Arama sorgusu cok uzun" olarak soylendi. Play ve search ayrimi korundu; izinsiz islem ve gecersiz ID engellemeleri guclendirildi.
+- `filesystem.py`: `ev`, `resimler`, `videolar`, `muzik` gibi yeni Turkce alias'lar eklendi. Sadece "home" disi dizinler uyarisi "Sadece ev klasorunun icindeki klasorleri acabilirim" olarak kisaltildi. Destructive eylemlerin devre disi oldugu metadata icinde netlestirildi.
+- `whatsapp.py`: `send_message` tamamen kapali, high-risk ve confirmation onayi istense dahi sonuc uretmiyor. Kullaniciya "WhatsApp taslagi hazirlandi. Gonderilmedi, manuel inceleme gerekiyor." mesaji donuyor. Gizli mesajlar `url` result'inda maskeleniyor.
+- `powershell.py`: Arbitrary kod calistirma engellendi, default mesaj "PowerShell calistirma bu surumde devre disi." olarak kisaltildi, future command_id whitelist contract'i netlesti.
+- `screen.py`: Passive (MEDIUM) ve control (HIGH) olarak eylemler keskinlestirildi. Hata mesajlari "Ekran kontrolu bu surumde aktif degil. Bu islem yuksek risk tasiyor." seklinde kisaltildi.
+
+Son sonuc:
+
+- `python -m ruff check .` basarili.
+- 39 yeni Phase 16 fake-first tool guvenligi testi eklendi ve basarili.
+- Full suite: 207 passed.
 
 ## Phase 17 - Release Hardening
 

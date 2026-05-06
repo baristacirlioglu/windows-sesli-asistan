@@ -46,7 +46,7 @@ class BrowserTool(BaseTool):
         if validation_error or validated_url is None:
             return ToolResult(
                 success=False,
-                message="Invalid URL.",
+                message=_rejection_message(requested_url, validation_error),
                 error=validation_error,
                 data={
                     "tool_name": self.name,
@@ -61,7 +61,7 @@ class BrowserTool(BaseTool):
         except Exception as exc:
             return ToolResult(
                 success=False,
-                message="Browser opener failed.",
+                message="Tarayici acilamadi.",
                 error=str(exc),
                 data={
                     "tool_name": self.name,
@@ -77,7 +77,7 @@ class BrowserTool(BaseTool):
         if not opened:
             return ToolResult(
                 success=False,
-                message="Browser did not accept the URL.",
+                message="Tarayici URL'yi kabul etmedi.",
                 error="webbrowser.open_new_tab returned False.",
                 data={
                     "tool_name": self.name,
@@ -90,9 +90,10 @@ class BrowserTool(BaseTool):
                 },
             )
 
+        display_host = validated_url.host
         return ToolResult(
             success=True,
-            message="URL opened in the default browser.",
+            message=f"{display_host} tarayicida aciliyor.",
             data={
                 "tool_name": self.name,
                 "requested_url": requested_url,
@@ -148,3 +149,20 @@ class ValidatedUrl:
     url: str
     scheme: str
     host: str
+
+
+def _rejection_message(requested_url: str, error: str | None) -> str:
+    """Return a short, natural rejection reason for spoken UX."""
+    if not requested_url:
+        return "Bir URL belirtmen gerekiyor."
+    if error and "control characters" in error:
+        return "URL guvenli olmayan karakterler iceriyor."
+    if error and "whitespace" in error:
+        return "URL bosluk iceriyor, gecersiz."
+    if error and "credentials" in error:
+        return "Kullanici bilgisi iceren URL'ler reddedilir."
+    if error and "http" in error.lower():
+        return "Sadece http ve https URL'ler destekleniyor."
+    if error and "host" in error.lower():
+        return "URL'de host bilgisi eksik."
+    return "Gecersiz URL."

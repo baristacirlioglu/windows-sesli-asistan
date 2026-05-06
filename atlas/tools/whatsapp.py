@@ -48,14 +48,16 @@ class WhatsAppTool(BaseTool):
 
         if not action:
             return ToolResult(
-                success=False, message="WhatsApp action is required.", error="Missing action."
+                success=False,
+                message="WhatsApp islemi belirtilmedi.",
+                error="Missing action.",
             )
 
         if action == "draft_message":
             if not recipient or not message:
                 return ToolResult(
                     success=False,
-                    message="Recipient and message are required for a draft.",
+                    message="Alici ve mesaj bilgisi gerekli.",
                     error="Missing recipient or message.",
                     data={
                         "tool_name": self.name,
@@ -67,7 +69,7 @@ class WhatsAppTool(BaseTool):
             safe_draft_url = _build_manual_draft_url(recipient=recipient, message="")
             return ToolResult(
                 success=True,
-                message="WhatsApp draft prepared for manual review. No message was sent.",
+                message="WhatsApp taslagi hazirlandi. Gonderilmedi, manuel inceleme gerekiyor.",
                 data={
                     "tool_name": self.name,
                     "action": action,
@@ -86,7 +88,7 @@ class WhatsAppTool(BaseTool):
         if action == "send_message":
             return ToolResult(
                 success=False,
-                message="WhatsApp sending is not implemented in this branch.",
+                message="WhatsApp gonderimi bu surumde aktif degil.",
                 error="send_message remains disabled even after confirmation.",
                 data={
                     "tool_name": self.name,
@@ -102,7 +104,7 @@ class WhatsAppTool(BaseTool):
 
         return ToolResult(
             success=False,
-            message="Unsupported WhatsApp action.",
+            message="Desteklenmeyen WhatsApp islemi.",
             error=f"Unsupported action: {action}",
             data={"tool_name": self.name, "action": action, "sent": False},
         )

@@ -1,0 +1,361 @@
+from __future__ import annotations
+
+import json
+
+from atlas.app.config import AtlasConfig
+from atlas.app.lifecycle import AtlasLifecycle, AtlasState
+from atlas.app.main import _bind_assistant_runtime_actions
+from atlas.app.push_to_talk import PushToTalkState
+from atlas.ui.assistant import (
+    AssistantActivityItem,
+    build_assistant_window_view,
+    render_assistant_window_html,
+)
+from atlas.ui.settings import HeadlessSettingsUI, SettingsController
+from atlas.ui.shell import HeadlessDesktopShellAdapter, OptionalWindowsDesktopShellAdapter
+from atlas.ui.status import TrayIndicator, TrayQuickAction, build_status_model
+from atlas.ui.tray import TrayApp
+
+
+def make_config(settings_path: str = "atlas_settings.json") -> AtlasConfig:
+    return AtlasConfig(
+        openai_api_key=None,
+        model="gpt-realtime-mini",
+        wake_word="hey atlas",
+        wake_word_provider="mock",
+        wake_word_cooldown_seconds=2.0,
+        wake_word_confidence_threshold=0.5,
+        log_level="INFO",
+        confirm_high_risk=True,
+        settings_path=settings_path,
+        voice_input_mode="push_to_talk_hold",
+    )
+
+
+class FakePystrayModule:
+    def __init__(self) -> None:
+        self.icons = []
+        module = self
+
+        class Menu(tuple):
+            def __new__(cls, *items):
+                return super().__new__(cls, items)
+
+        class MenuItem:
+            def __init__(self, text, action=None, *, enabled=True, default=False) -> None:
+                self.text = text
+                self.action = action
+                self.enabled = enabled
+                self.default = default
+
+        class Icon:
+            def __init__(self, name, icon, title, menu) -> None:
+                self.name = name
+                self.icon = icon
+                self.title = title
+                self.menu = menu
+                self.detached = False
+                self.stopped = False
+                self.menu_updates = 0
+                self.notifications = []
+                module.icons.append(self)
+
+            def run_detached(self) -> None:
+                self.detached = True
+
+            def stop(self) -> None:
+                self.stopped = True
+
+            def update_menu(self) -> None:
+                self.menu_updates += 1
+
+            def notify(self, message, *, title=None) -> None:
+                self.notifications.append((title, message))
+
+        self.Menu = Menu
+        self.MenuItem = MenuItem
+        self.Icon = Icon
+
+
+class FakeWindow:
+    def __init__(self, title: str, html: str, width: int, height: int, js_api=None) -> None:
+        self.title = title
+        self.html = html
+        self.width = width
+        self.height = height
+        self.js_api = js_api
+        self.loaded_html = []
+
+    def load_html(self, html: str) -> None:
+        self.loaded_html.append(html)
+        self.html = html
+
+
+class FakeWebviewModule:
+    def __init__(self) -> None:
+        self.windows = []
+        self.starts = 0
+
+    def create_window(self, title, *, html, width, height, js_api=None):
+        window = FakeWindow(title, html, width, height, js_api=js_api)
+        self.windows.append(window)
+        return window
+
+    def start(self, *, debug=False) -> None:
+        self.starts += 1
+        self.debug = debug
+
+
+class FakeRealtimeClient:
+    def __init__(self) -> None:
+        self.connected = False
+
+
+class FakeWakeWordListener:
+    is_running = False
+
+
+class FakePushToTalkController:
+    def __init__(self) -> None:
+        self.state = PushToTalkState.IDLE
+        self.down_count = 0
+        self.up_count = 0
+
+    def handle_button_down(self) -> dict[str, object]:
+        self.down_count += 1
+        self.state = PushToTalkState.LISTENING
+        return {"accepted": True, "state": self.state.value}
+
+    def handle_button_up(self) -> dict[str, object]:
+        self.up_count += 1
+        self.state = PushToTalkState.AWAITING_RESPONSE
+        return {"accepted": True, "state": self.state.value}
+
+
+class FakeOrchestrator:
+    def __init__(self) -> None:
+        self.lifecycle = AtlasLifecycle()
+        self.realtime_client = FakeRealtimeClient()
+        self.wake_word_listener = FakeWakeWordListener()
+        self.last_error = "Connection lost"
+        self.latency_snapshot = {"reconnect_ms": 42}
+        self.preconnect_count = 0
+        self.start_count = 0
+
+    def preconnect_realtime(self) -> bool:
+        self.preconnect_count += 1
+        self.realtime_client.connected = True
+        self.last_error = None
+        return True
+
+    def start(self) -> bool:
+        self.start_count += 1
+        return True
+
+
+def test_assistant_window_view_reads_status_latency_error_and_activity() -> None:
+    status = build_status_model(
+        state=AtlasState.ACTIVE,
+        wake_word="hey atlas",
+        realtime_connected=True,
+        voice_input_mode="push_to_talk_hold",
+        push_to_talk_state=PushToTalkState.LISTENING.value,
+        model="gpt-realtime-1.5",
+        realtime_latency={
+            "session_connect_ms": 12,
+            "first_audio_frame_ms": 34,
+            "first_assistant_audio_ms": 56,
+            "interruption_cutoff_ms": 78,
+            "reconnect_ms": 90,
+        },
+        last_error="Recovered transport warning",
+    )
+    activity = (
+        AssistantActivityItem("You", "Merhaba Atlas", "user"),
+        AssistantActivityItem("Atlas", "Hazirim.", "assistant"),
+    )
+
+    view = build_assistant_window_view(status, activity_items=activity)
+    html = render_assistant_window_html(view)
+
+    assert view.state_tone == "error"
+    assert view.ptt_enabled is True
+    assert view.ptt_active is True
+    assert view.ptt_label == "Listening"
+    assert view.selected_model_label == "GPT 1.5"
+    assert view.connection_label == "Connected"
+    assert view.preconnect_label == "Preconnected"
+    assert [metric.metric_id for metric in view.latency_metrics] == [
+        "session_connect_ms",
+        "first_audio_frame_ms",
+        "first_assistant_audio_ms",
+        "interruption_cutoff_ms",
+        "reconnect_ms",
+    ]
+    assert "session_connect_ms" in html
+    assert "first_assistant_audio_ms" in html
+    assert "GPT 1.5" in html
+    assert "GPT Mini" in html
+    assert "Merhaba Atlas" in html
+    assert "Recovered transport warning" in html
+
+
+def test_headless_assistant_window_opens_and_receives_status_sync() -> None:
+    config = make_config()
+    shell = HeadlessDesktopShellAdapter()
+    tray = TrayApp(shell_adapter=shell)
+
+    tray.sync_from_runtime(
+        state=AtlasState.ACTIVE,
+        config=config,
+        realtime_connected=True,
+        push_to_talk_state=PushToTalkState.LISTENING.value,
+    )
+    opened = tray.show_assistant_window(
+        activity_items=(AssistantActivityItem("Session", "Started from test."),)
+    )
+
+    assert shell.assistant_views[-1] == opened
+    assert shell.assistant_views[-1].state_label == "Push to talk listening"
+    assert shell.assistant_views[-1].activity_feed[0].text == "Started from test."
+
+    tray.sync_from_runtime(
+        state=AtlasState.IDLE,
+        config=config,
+        realtime_connected=False,
+        push_to_talk_state=PushToTalkState.IDLE.value,
+    )
+
+    assert shell.assistant_views[-1].state_label == "Idle"
+    assert shell.assistant_views[-1].activity_feed[0].text == "Started from test."
+
+
+def test_pywebview_assistant_window_is_single_window_and_forwards_callbacks() -> None:
+    pystray = FakePystrayModule()
+    webview = FakeWebviewModule()
+    adapter = OptionalWindowsDesktopShellAdapter(
+        pystray_module=pystray,
+        webview_module=webview,
+        icon_image_factory=lambda _status: object(),
+        start_webview_threaded=False,
+    )
+    ptt_events = []
+    shortcut_events = []
+    retry_events = []
+    saved_updates = []
+    status = build_status_model(
+        state=AtlasState.ACTIVE,
+        wake_word="hey atlas",
+        realtime_ready=True,
+        voice_input_mode="push_to_talk_hold",
+        push_to_talk_state=PushToTalkState.IDLE.value,
+    )
+    view = build_assistant_window_view(status)
+
+    adapter.bind_assistant_push_to_talk_handlers(
+        on_down=lambda: ptt_events.append("down") or {"accepted": True},
+        on_up=lambda: ptt_events.append("up") or {"accepted": True},
+    )
+    adapter.bind_settings_save_handler(
+        lambda updates: saved_updates.append(dict(updates))
+        or {"success": True, "saved_fields": dict(updates)}
+    )
+    adapter.bind_quick_action_handler(
+        lambda action_id: shortcut_events.append(action_id) or {"accepted": True}
+    )
+    adapter.bind_assistant_retry_handler(
+        lambda: retry_events.append("retry") or {"success": True}
+    )
+
+    adapter.start()
+    adapter.show_assistant_window(view)
+    adapter.show_assistant_window(view)
+    window = webview.windows[0]
+
+    down = window.js_api.ptt_down()
+    up = window.js_api.ptt_up()
+    model = window.js_api.select_model_preset("gpt_1_5")
+    shortcut = window.js_api.open_shortcut(TrayQuickAction.OPEN_SETTINGS.value)
+    retry = window.js_api.retry_recovery()
+    adapter.sync_status(
+        build_status_model(
+            state=AtlasState.ACTIVE,
+            wake_word="hey atlas",
+            realtime_connected=True,
+            voice_input_mode="push_to_talk_hold",
+        )
+    )
+
+    assert len(webview.windows) == 1
+    assert webview.starts == 1
+    assert window.title == "Atlas"
+    assert len(window.loaded_html) == 2
+    assert down["success"] is True
+    assert up["success"] is True
+    assert ptt_events == ["down", "up"]
+    assert model["success"] is True
+    assert saved_updates == [{"model_preset": "gpt_1_5"}]
+    assert shortcut["success"] is True
+    assert shortcut_events == [TrayQuickAction.OPEN_SETTINGS.value]
+    assert retry["success"] is True
+    assert retry_events == ["retry"]
+    assert "Connected" in window.html
+
+
+def test_assistant_model_segment_saves_through_settings_controller(tmp_path) -> None:
+    settings_path = tmp_path / "atlas_settings.json"
+    config = make_config(str(settings_path))
+    settings_ui = HeadlessSettingsUI()
+    controller = SettingsController(config, ui=settings_ui)
+    tray = TrayApp(
+        shell_adapter=HeadlessDesktopShellAdapter(),
+        settings_ui=settings_ui,
+        settings_controller=controller,
+    )
+    tray.sync_from_runtime(state=AtlasState.IDLE, config=config)
+
+    result = tray.select_assistant_model_preset("gpt_1_5")
+    document = json.loads(settings_path.read_text(encoding="utf-8"))
+
+    assert result.success is True
+    assert result.saved_fields == {"model_preset": "gpt_1_5"}
+    assert document["settings"]["model_preset"] == "gpt_1_5"
+    assert tray.status.selected_model == "gpt-realtime-1.5"
+    assert tray.status.selected_model_preset == "gpt_1_5"
+    assert tray.status.selected_model_label == "GPT 1.5"
+    assert settings_ui.saved_events[-1] == {"model_preset": "gpt_1_5"}
+
+
+def test_main_assistant_runtime_binding_connects_ptt_and_retry_to_runtime() -> None:
+    config = make_config()
+    shell = HeadlessDesktopShellAdapter()
+    tray = TrayApp(shell_adapter=shell)
+    orchestrator = FakeOrchestrator()
+    ptt = FakePushToTalkController()
+    tray.sync_from_runtime(
+        state=AtlasState.ACTIVE,
+        config=config,
+        push_to_talk_state=ptt.state.value,
+        last_error=orchestrator.last_error,
+    )
+
+    _bind_assistant_runtime_actions(
+        tray,
+        config=config,
+        orchestrator=orchestrator,
+        push_to_talk_controller=ptt,
+    )
+
+    down = shell.assistant_ptt_down_handler()
+    up = shell.assistant_ptt_up_handler()
+    retry = shell.assistant_retry_handler()
+
+    assert down["accepted"] is True
+    assert up["accepted"] is True
+    assert ptt.down_count == 1
+    assert ptt.up_count == 1
+    assert retry["success"] is True
+    assert retry["connected"] is True
+    assert orchestrator.preconnect_count == 1
+    assert orchestrator.start_count == 0
+    assert shell.status_snapshots[-1].indicator is TrayIndicator.IDLE

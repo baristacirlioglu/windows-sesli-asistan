@@ -379,7 +379,7 @@ Son sonuc:
 
 ## Phase 14 - Ana Asistan Arayuzu
 
-Durum: Beklemede.
+Durum: Tamamlandi.
 
 Amac:
 
@@ -414,6 +414,50 @@ Dogrulama:
 
 ```powershell
 python -m pytest atlas/tests/test_phase8_tray_settings.py -q
+python -m pytest atlas/tests/test_phase14_assistant_window.py -q
+python -m pytest -q
+```
+
+Tamamlanan ciktilar:
+
+- `atlas/ui/assistant.py` icinde ana Atlas penceresi icin fake-first view
+  model, activity feed donusturucusu ve pywebview HTML renderer'i eklendi.
+- Ana pencere su yuzeyleri StatusModel/runtime snapshot'larindan okur:
+  state indicator, buyuk bas-konus butonu, gorunur voice mode state'i,
+  `GPT 1.5` / `GPT Mini` segmented model secimi, realtime connection ve
+  preconnect durumu, transcript/activity feed, son hata ve retry/recovery
+  paneli, settings/memory/diagnostics kisa yollari.
+- Phase 13 latency snapshot alanlari ana pencerede okunur metrik olarak
+  gosterilir:
+  `session_connect_ms`, `first_audio_frame_ms`, `first_assistant_audio_ms`,
+  `interruption_cutoff_ms`, `reconnect_ms`.
+- `DesktopShellAdapter` sozlesmesi ana pencereyi destekleyecek sekilde
+  genisledi. Headless adapter assistant view snapshot'larini deterministik
+  tutar; pywebview adapter tek `Atlas` penceresi acar ve status sync geldikce
+  HTML'i yeniler.
+- Pywebview ana pencere API'si PTT down/up callback'lerini, retry/recovery
+  handler'ini, tray quick action shortcut'larini ve model preset save akisini
+  fake-first sinirda iletir.
+- `TrayApp` ana pencereyi acabilir, assistant model secimini
+  `SettingsController.save({"model_preset": ...})` uzerinden persist eder ve
+  status modelini secilen preset ile hemen senkronlar.
+- Runtime bootstrap, ana pencere PTT down/up handler'larini
+  `PushToTalkController`'a; retry/recovery aksiyonunu
+  `AtlasConversationOrchestrator.preconnect_realtime()` ve status sync akisine
+  baglar. Real OpenAI network, real audio, API key veya desktop automation
+  test zorunlulugu eklenmedi.
+- Tray quick actions listesine `open_assistant` / `Atlas` aksiyonu eklendi;
+  mevcut settings, memory, diagnostics ve confirmation davranislari korunur.
+- Yeni test dosyasi:
+  `atlas/tests/test_phase14_assistant_window.py`.
+
+Dogrulama:
+
+```powershell
+python -m ruff check .
+python -m pytest atlas/tests/test_phase8_tray_settings.py -q
+python -m pytest atlas/tests/test_phase12_push_to_talk.py -q
+python -m pytest atlas/tests/test_phase13_realtime_latency_barge_in_recovery.py -q
 python -m pytest atlas/tests/test_phase14_assistant_window.py -q
 python -m pytest -q
 ```
@@ -550,8 +594,8 @@ Kabul kriterleri:
 | 11 - Plan Reconciliation ve Control Plane | Tamamlandi | Voice mode + model preset config/UI testleri gecti |
 | 12 - Bas-Konus Runtime | Tamamlandi | PTT hold/toggle fake runtime testleri gecti |
 | 13 - Realtime Latency/Barge-in/Recovery | Tamamlandi | interruption + reconnect + latency tracer testleri gecti |
-| 14 - Ana Asistan Arayuzu | Siradaki | Main window PTT/model/status callbacks test edilir |
-| 15 - Gercek Ses Deneyimi | Beklemede | live audio checklist ve voice UX smoke tamamlanir |
+| 14 - Ana Asistan Arayuzu | Tamamlandi | Main window PTT/model/status callbacks test edilir |
+| 15 - Gercek Ses Deneyimi | Siradaki | live audio checklist ve voice UX smoke tamamlanir |
 | 16 - Tool Yetkinligi ve Guvenlik | Beklemede | guvenli tool kapsam genisler, HIGH policy bozulmaz |
 | 17 - Release Hardening | Beklemede | dev + frozen smoke gecer |
 | 18 - Local Telemetry | Opsiyonel | masked local metrics calisir |
@@ -571,9 +615,10 @@ Kabul kriterleri:
 
 ## Kesin Sonraki Adim
 
-Phase 14 ile devam et:
+Phase 15 ile devam et:
 
-1. Ana Atlas penceresini headless/fake shell sozlesmesiyle ekle.
-2. PTT button, model segmented control, realtime connection indicator,
-   transcript/activity feed ve last error/retry yuzeyini status modelden besle.
-3. Phase 13 latency/recovery snapshot'ini UI'da okunabilir hale getir.
+1. Gercek ses deneyimi icin mic/speaker/sample-rate/live audio checklist'ini
+   hazirla.
+2. Wake word real-mode kurulum ve fallback UI metinlerini netlestir.
+3. Voice persona, spoken confirmation ve kullaniciya giden hata metinlerini
+   fake-first testleri bozmadan urunlestir.

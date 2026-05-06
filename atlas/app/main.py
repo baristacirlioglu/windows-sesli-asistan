@@ -36,6 +36,7 @@ from atlas.tools.registry import ToolRegistry
 from atlas.tools.screen import ScreenTool
 from atlas.tools.whatsapp import WhatsAppTool
 from atlas.tools.youtube import YouTubeTool
+from atlas.ui.assistant import activity_items_from_records
 from atlas.ui.confirmation import ConfirmationUI
 from atlas.ui.memory import HeadlessMemoryUI
 from atlas.ui.settings import HeadlessSettingsUI, SettingsController
@@ -290,6 +291,14 @@ def _bind_tray_runtime_actions(
         return
 
     def dispatch(action_id: str) -> object:
+        if action_id == TrayQuickAction.OPEN_ASSISTANT.value:
+            event = tray_app.trigger_quick_action(action_id)
+            if event.accepted:
+                tray_app.show_assistant_window(
+                    activity_items=activity_items_from_records(orchestrator.history)
+                )
+            return event
+
         event = tray_app.handle_quick_action(
             action_id,
             config=config,
@@ -310,6 +319,47 @@ def _bind_tray_runtime_actions(
         return event
 
     binder(dispatch)
+
+
+def _bind_assistant_runtime_actions(
+    tray_app: TrayApp,
+    *,
+    config: AtlasConfig,
+    orchestrator: AtlasConversationOrchestrator,
+    push_to_talk_controller: PushToTalkController,
+) -> None:
+    tray_app.bind_assistant_push_to_talk_handlers(
+        on_down=push_to_talk_controller.handle_button_down,
+        on_up=push_to_talk_controller.handle_button_up,
+    )
+
+    def retry_recovery() -> dict[str, object]:
+        if orchestrator.realtime_client.connected:
+            success = True
+            message = "Realtime is already connected."
+        else:
+            success = orchestrator.preconnect_realtime()
+            message = "Realtime recovery started." if success else "Realtime recovery failed."
+            if not success:
+                orchestrator.start()
+
+        tray_app.sync_from_runtime(
+            state=orchestrator.lifecycle.state,
+            config=config,
+            realtime_connected=orchestrator.realtime_client.connected,
+            wake_word_listening=orchestrator.wake_word_listener.is_running,
+            push_to_talk_state=push_to_talk_controller.state.value,
+            last_error=orchestrator.last_error,
+            realtime_latency=orchestrator.latency_snapshot,
+        )
+        return {
+            "success": success,
+            "message": message,
+            "connected": orchestrator.realtime_client.connected,
+            "last_error": orchestrator.last_error,
+        }
+
+    tray_app.bind_assistant_retry_handler(retry_recovery)
 
 
 def _bind_confirmation_runtime_actions(
@@ -410,6 +460,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         config=config,
         orchestrator=orchestrator,
         tool_bridge=tool_bridge,
+    )
+    _bind_assistant_runtime_actions(
+        tray_app,
+        config=config,
+        orchestrator=orchestrator,
+        push_to_talk_controller=push_to_talk_controller,
     )
     tray_app.bind_lifecycle(
         lifecycle,

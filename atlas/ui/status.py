@@ -28,6 +28,7 @@ class TrayIndicator(StrEnum):
 
 
 class TrayQuickAction(StrEnum):
+    OPEN_ASSISTANT = "open_assistant"
     OPEN_SETTINGS = "open_settings"
     SHOW_MEMORY = "show_memory"
     SLEEP = "sleep"
@@ -211,6 +212,12 @@ def _quick_actions_for_indicator(
     can_wake = indicator in {TrayIndicator.IDLE, TrayIndicator.SLEEPING, TrayIndicator.ERROR}
 
     return [
+        QuickActionViewModel(
+            action_id=TrayQuickAction.OPEN_ASSISTANT.value,
+            label="Atlas",
+            enabled=not is_shutting_down,
+            description="Open the main Atlas window.",
+        ),
         QuickActionViewModel(
             action_id=TrayQuickAction.OPEN_SETTINGS.value,
             label="Settings",

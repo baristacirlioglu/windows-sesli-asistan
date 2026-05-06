@@ -8,6 +8,12 @@ from dataclasses import asdict, dataclass, field, is_dataclass
 from enum import StrEnum
 from typing import Any, Protocol
 
+from atlas.ui.assistant import (
+    AssistantActivityItem,
+    AssistantWindowViewModel,
+    build_assistant_window_view,
+    render_assistant_window_html,
+)
 from atlas.ui.confirmation import ConfirmationViewModel
 from atlas.ui.diagnostics import DiagnosticExportResult, DiagnosticSourceResult
 from atlas.ui.settings import SettingsSaveResult, SettingsViewModel, render_settings_shell_html
@@ -17,6 +23,8 @@ QuickActionHandler = Callable[[str], object]
 SettingsSaveHandler = Callable[[dict[str, Any]], object]
 MemoryActionHandler = Callable[[str, dict[str, Any]], object]
 ConfirmationActionHandler = Callable[[str, str], object]
+AssistantPttHandler = Callable[[], object]
+AssistantRetryHandler = Callable[[], object]
 
 
 class DesktopShellBackend(StrEnum):
@@ -72,6 +80,9 @@ class DesktopShellAdapter(Protocol):
     def sync_status(self, status: StatusModel) -> None:
         raise NotImplementedError
 
+    def show_assistant_window(self, view: AssistantWindowViewModel) -> None:
+        raise NotImplementedError
+
     def show_settings(self, view: SettingsViewModel) -> None:
         raise NotImplementedError
 
@@ -87,16 +98,31 @@ class DesktopShellAdapter(Protocol):
     def close_confirmation(self, action_id: str, outcome: str) -> None:
         raise NotImplementedError
 
+    def bind_assistant_push_to_talk_handlers(
+        self,
+        *,
+        on_down: AssistantPttHandler,
+        on_up: AssistantPttHandler,
+    ) -> None:
+        raise NotImplementedError
+
+    def bind_assistant_retry_handler(self, handler: AssistantRetryHandler) -> None:
+        raise NotImplementedError
+
 
 @dataclass
 class HeadlessDesktopShellAdapter:
     running: bool = False
     status_snapshots: list[StatusModel] = field(default_factory=list)
+    assistant_views: list[AssistantWindowViewModel] = field(default_factory=list)
     settings_views: list[SettingsViewModel] = field(default_factory=list)
     memory_action_results: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
     diagnostic_results: list[DiagnosticExportResult] = field(default_factory=list)
     pending_confirmations: dict[str, ConfirmationViewModel] = field(default_factory=dict)
     closed_confirmations: list[tuple[str, str]] = field(default_factory=list)
+    assistant_ptt_down_handler: AssistantPttHandler | None = None
+    assistant_ptt_up_handler: AssistantPttHandler | None = None
+    assistant_retry_handler: AssistantRetryHandler | None = None
 
     @property
     def backend_id(self) -> str:
@@ -110,6 +136,14 @@ class HeadlessDesktopShellAdapter:
 
     def sync_status(self, status: StatusModel) -> None:
         self.status_snapshots.append(status)
+        if self.assistant_views:
+            latest_activity = self.assistant_views[-1].activity_feed
+            self.assistant_views.append(
+                build_assistant_window_view(status, activity_items=latest_activity)
+            )
+
+    def show_assistant_window(self, view: AssistantWindowViewModel) -> None:
+        self.assistant_views.append(view)
 
     def show_settings(self, view: SettingsViewModel) -> None:
         self.settings_views.append(view)
@@ -127,6 +161,18 @@ class HeadlessDesktopShellAdapter:
         self.pending_confirmations.pop(action_id, None)
         self.closed_confirmations.append((action_id, outcome))
 
+    def bind_assistant_push_to_talk_handlers(
+        self,
+        *,
+        on_down: AssistantPttHandler,
+        on_up: AssistantPttHandler,
+    ) -> None:
+        self.assistant_ptt_down_handler = on_down
+        self.assistant_ptt_up_handler = on_up
+
+    def bind_assistant_retry_handler(self, handler: AssistantRetryHandler) -> None:
+        self.assistant_retry_handler = handler
+
 
 @dataclass
 class OptionalWindowsDesktopShellAdapter:
@@ -135,6 +181,9 @@ class OptionalWindowsDesktopShellAdapter:
     settings_save_handler: SettingsSaveHandler | None = None
     memory_action_handler: MemoryActionHandler | None = None
     confirmation_action_handler: ConfirmationActionHandler | None = None
+    assistant_ptt_down_handler: AssistantPttHandler | None = None
+    assistant_ptt_up_handler: AssistantPttHandler | None = None
+    assistant_retry_handler: AssistantRetryHandler | None = None
     pystray_module: object | None = field(default=None, repr=False)
     webview_module: object | None = field(default=None, repr=False)
     icon_image_factory: Callable[[StatusModel | None], object | None] | None = field(
@@ -144,6 +193,7 @@ class OptionalWindowsDesktopShellAdapter:
     start_webview_threaded: bool = True
     running: bool = False
     status_snapshots: list[StatusModel] = field(default_factory=list)
+    assistant_window_open: bool = False
     settings_window_open: bool = False
     memory_result_window_open: bool = False
     diagnostic_result_window_open: bool = False
@@ -153,13 +203,20 @@ class OptionalWindowsDesktopShellAdapter:
     pending_confirmations: dict[str, ConfirmationViewModel] = field(default_factory=dict)
     closed_confirmations: list[tuple[str, str]] = field(default_factory=list)
     _icon: object | None = field(default=None, init=False, repr=False)
+    _assistant_window: object | None = field(default=None, init=False, repr=False)
     _settings_window: object | None = field(default=None, init=False, repr=False)
     _memory_result_window: object | None = field(default=None, init=False, repr=False)
     _diagnostic_result_window: object | None = field(default=None, init=False, repr=False)
     _confirmation_window: object | None = field(default=None, init=False, repr=False)
+    _assistant_api: object | None = field(default=None, init=False, repr=False)
     _settings_api: object | None = field(default=None, init=False, repr=False)
     _confirmation_api: object | None = field(default=None, init=False, repr=False)
     _latest_status: StatusModel | None = field(default=None, init=False, repr=False)
+    _assistant_activity_items: tuple[AssistantActivityItem, ...] = field(
+        default_factory=tuple,
+        init=False,
+        repr=False,
+    )
     _webview_started: bool = field(default=False, init=False, repr=False)
     _webview_thread: threading.Thread | None = field(default=None, init=False, repr=False)
 
@@ -201,6 +258,7 @@ class OptionalWindowsDesktopShellAdapter:
                 stop()
         self._icon = None
         self.running = False
+        self.assistant_window_open = False
         self.settings_window_open = False
         self.memory_result_window_open = False
         self.diagnostic_result_window_open = False
@@ -209,6 +267,15 @@ class OptionalWindowsDesktopShellAdapter:
     def sync_status(self, status: StatusModel) -> None:
         self._latest_status = status
         self.status_snapshots.append(status)
+        if self.assistant_window_open and self._assistant_window is not None:
+            view = build_assistant_window_view(
+                status,
+                activity_items=self._assistant_activity_items,
+            )
+            self._load_window_html(
+                self._assistant_window,
+                render_assistant_window_html(view),
+            )
         if self._icon is None:
             return
         self._icon.title = self._status_title()
@@ -216,6 +283,29 @@ class OptionalWindowsDesktopShellAdapter:
         update_menu = getattr(self._icon, "update_menu", None)
         if callable(update_menu):
             update_menu()
+
+    def show_assistant_window(self, view: AssistantWindowViewModel) -> None:
+        webview = self._webview()
+        html = render_assistant_window_html(view)
+        self._assistant_activity_items = view.activity_feed
+        if self._assistant_api is None:
+            self._assistant_api = _AssistantWindowApi(self)
+        if self.assistant_window_open and self._assistant_window is not None:
+            if self._load_window_html(self._assistant_window, html):
+                return
+            return
+
+        self._assistant_window = self._create_window(
+            webview,
+            title="Atlas",
+            html=html,
+            width=1120,
+            height=760,
+            js_api=self._assistant_api,
+        )
+        self.assistant_window_open = True
+        self._attach_closed_handler(self._assistant_window, "assistant")
+        self._ensure_webview_started(webview)
 
     def show_settings(self, view: SettingsViewModel) -> None:
         webview = self._webview()
@@ -344,6 +434,18 @@ class OptionalWindowsDesktopShellAdapter:
     def bind_confirmation_action_handler(self, handler: ConfirmationActionHandler) -> None:
         self.confirmation_action_handler = handler
 
+    def bind_assistant_push_to_talk_handlers(
+        self,
+        *,
+        on_down: AssistantPttHandler,
+        on_up: AssistantPttHandler,
+    ) -> None:
+        self.assistant_ptt_down_handler = on_down
+        self.assistant_ptt_up_handler = on_up
+
+    def bind_assistant_retry_handler(self, handler: AssistantRetryHandler) -> None:
+        self.assistant_retry_handler = handler
+
     def _handle_settings_save(self, updates: dict[str, Any]) -> dict[str, Any]:
         if self.settings_save_handler is None:
             return {
@@ -384,6 +486,43 @@ class OptionalWindowsDesktopShellAdapter:
         except Exception as exc:
             return {"success": False, "error": str(exc)}
         return _tool_result_payload(result)
+
+    def _handle_assistant_ptt(self, direction: str) -> dict[str, Any]:
+        handler = (
+            self.assistant_ptt_down_handler
+            if direction == "down"
+            else self.assistant_ptt_up_handler
+        )
+        if handler is None:
+            return {"success": False, "error": "push-to-talk handler is not available"}
+        try:
+            result = handler()
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+        return _action_result_payload(result)
+
+    def _handle_assistant_model_preset(self, preset: str) -> dict[str, Any]:
+        if not isinstance(preset, str) or not preset.strip():
+            return {"success": False, "error": "model preset is required"}
+        return self._handle_settings_save({"model_preset": preset.strip()})
+
+    def _handle_assistant_shortcut(self, action_id: str) -> dict[str, Any]:
+        if self.quick_action_handler is None:
+            return {"success": False, "error": "shortcut handler is not available"}
+        try:
+            result = self.quick_action_handler(action_id)
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+        return _action_result_payload(result)
+
+    def _handle_assistant_retry(self) -> dict[str, Any]:
+        if self.assistant_retry_handler is None:
+            return {"success": False, "error": "retry handler is not available"}
+        try:
+            result = self.assistant_retry_handler()
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+        return _action_result_payload(result)
 
     def _pystray(self) -> object:
         if self.pystray_module is None:
@@ -480,7 +619,10 @@ class OptionalWindowsDesktopShellAdapter:
             return
 
         def closed() -> None:
-            if window_kind == "settings":
+            if window_kind == "assistant":
+                self.assistant_window_open = False
+                self._assistant_window = None
+            elif window_kind == "settings":
                 self.settings_window_open = False
                 self._settings_window = None
             elif window_kind == "memory":
@@ -524,6 +666,28 @@ class OptionalWindowsDesktopShellAdapter:
 
     def _noop(self, *_: object) -> None:
         return None
+
+
+@dataclass
+class _AssistantWindowApi:
+    adapter: OptionalWindowsDesktopShellAdapter
+
+    def ptt_down(self) -> dict[str, Any]:
+        return self.adapter._handle_assistant_ptt("down")
+
+    def ptt_up(self) -> dict[str, Any]:
+        return self.adapter._handle_assistant_ptt("up")
+
+    def select_model_preset(self, preset: str) -> dict[str, Any]:
+        return self.adapter._handle_assistant_model_preset(preset)
+
+    def open_shortcut(self, action_id: str) -> dict[str, Any]:
+        if not isinstance(action_id, str) or not action_id.strip():
+            return {"success": False, "error": "shortcut action is required"}
+        return self.adapter._handle_assistant_shortcut(action_id.strip())
+
+    def retry_recovery(self) -> dict[str, Any]:
+        return self.adapter._handle_assistant_retry()
 
 
 @dataclass
@@ -1140,9 +1304,24 @@ def _tool_result_payload(result: object) -> dict[str, Any]:
     if callable(to_dict):
         payload = to_dict()
         return _json_safe(payload) if isinstance(payload, dict) else {"success": False}
+    if is_dataclass(result) and not isinstance(result, type):
+        payload = _json_safe(asdict(result))
+        return payload if isinstance(payload, dict) else {"success": False}
     if isinstance(result, dict):
         return _json_safe(result)
     return {"success": False, "error": str(result)}
+
+
+def _action_result_payload(result: object) -> dict[str, Any]:
+    payload = _tool_result_payload(result)
+    if "success" in payload:
+        payload["success"] = bool(payload["success"])
+        return payload
+    if "accepted" in payload:
+        payload["success"] = bool(payload["accepted"])
+        return payload
+    payload["success"] = True
+    return payload
 
 
 def _json_safe(value: Any) -> Any:

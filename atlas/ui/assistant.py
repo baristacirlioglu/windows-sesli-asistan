@@ -1,0 +1,617 @@
+from __future__ import annotations
+
+import html
+import json
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from atlas.app.control_plane import MODEL_PRESET_OPTIONS
+from atlas.ui.status import StatusModel, TrayQuickAction
+
+LATENCY_FIELDS: tuple[str, ...] = (
+    "session_connect_ms",
+    "first_audio_frame_ms",
+    "first_assistant_audio_ms",
+    "interruption_cutoff_ms",
+    "reconnect_ms",
+)
+
+
+@dataclass(frozen=True)
+class AssistantActivityItem:
+    role: str
+    text: str
+    tone: str = "neutral"
+
+
+@dataclass(frozen=True)
+class AssistantLatencyMetric:
+    metric_id: str
+    label: str
+    value: str
+
+
+@dataclass(frozen=True)
+class AssistantShortcut:
+    action_id: str
+    label: str
+    enabled: bool
+
+
+@dataclass(frozen=True)
+class AssistantWindowViewModel:
+    status: StatusModel
+    state_label: str
+    state_tone: str
+    ptt_enabled: bool
+    ptt_active: bool
+    ptt_label: str
+    mode_label: str
+    selected_model_preset: str | None
+    selected_model_label: str
+    model_options: tuple[tuple[str, str], ...] = MODEL_PRESET_OPTIONS
+    connection_label: str = "Not connected"
+    preconnect_label: str = "Not ready"
+    latency_metrics: tuple[AssistantLatencyMetric, ...] = field(default_factory=tuple)
+    activity_feed: tuple[AssistantActivityItem, ...] = field(default_factory=tuple)
+    last_error: str | None = None
+    retry_enabled: bool = True
+    shortcuts: tuple[AssistantShortcut, ...] = field(default_factory=tuple)
+
+
+def build_assistant_window_view(
+    status: StatusModel,
+    *,
+    activity_items: Iterable[AssistantActivityItem] = (),
+) -> AssistantWindowViewModel:
+    ptt_enabled = status.voice_input_mode in {"push_to_talk_hold", "push_to_talk_toggle"}
+    return AssistantWindowViewModel(
+        status=status,
+        state_label=_state_label(status),
+        state_tone=_state_tone(status),
+        ptt_enabled=ptt_enabled,
+        ptt_active=status.push_to_talk_active,
+        ptt_label=_ptt_label(status, ptt_enabled=ptt_enabled),
+        mode_label=status.voice_input_mode_label,
+        selected_model_preset=status.selected_model_preset,
+        selected_model_label=status.selected_model_label,
+        connection_label=_connection_label(status),
+        preconnect_label=_preconnect_label(status),
+        latency_metrics=_latency_metrics(status.realtime_latency),
+        activity_feed=tuple(activity_items),
+        last_error=status.last_error,
+        retry_enabled=status.state.value != "shutting_down",
+        shortcuts=_assistant_shortcuts(status),
+    )
+
+
+def activity_items_from_records(
+    records: Iterable[object],
+    *,
+    limit: int = 12,
+) -> tuple[AssistantActivityItem, ...]:
+    items: list[AssistantActivityItem] = []
+    for record in records:
+        kind = _record_kind(record)
+        payload = _record_payload(record)
+        item = _activity_item_for_record(kind, payload)
+        if item is not None:
+            items.append(item)
+    return tuple(items[-max(1, limit) :])
+
+
+def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
+    model_buttons = "\n".join(
+        _render_model_button(view, preset_id, label)
+        for preset_id, label in view.model_options
+    )
+    latency_items = "\n".join(_render_latency_metric(metric) for metric in view.latency_metrics)
+    activity_items = _render_activity_feed(view.activity_feed)
+    shortcuts = "\n".join(_render_shortcut(shortcut) for shortcut in view.shortcuts)
+    last_error = _render_last_error(view)
+    ptt_disabled = " disabled" if not view.ptt_enabled else ""
+    ptt_active = " active" if view.ptt_active else ""
+    ptt_enabled_json = json.dumps(view.ptt_enabled)
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atlas</title>
+  <style>
+    :root {{
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #5a6578;
+      --line: #d8dee8;
+      --surface: #f7f9fc;
+      --panel: #ffffff;
+      --accent: #0f8b7b;
+      --accent-dark: #0b665b;
+      --danger: #b42318;
+      --warn: #9a5b12;
+      --focus: #315efb;
+    }}
+    * {{ box-sizing: border-box; }}
+    body {{
+      margin: 0;
+      font-family: Segoe UI, Arial, sans-serif;
+      color: var(--ink);
+      background: var(--surface);
+    }}
+    header {{
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 12px;
+      align-items: center;
+      padding: 18px 22px 14px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
+    }}
+    h1, h2, p {{ margin: 0; }}
+    h1 {{ font-size: 28px; line-height: 1.1; font-weight: 650; }}
+    h2 {{ font-size: 15px; margin-bottom: 10px; }}
+    main {{
+      display: grid;
+      grid-template-columns: minmax(280px, 380px) minmax(340px, 1fr);
+      gap: 18px;
+      padding: 18px 22px 22px;
+    }}
+    section {{
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+    }}
+    button {{
+      border: 1px solid #aeb8c8;
+      border-radius: 6px;
+      background: #ffffff;
+      color: var(--ink);
+      min-height: 36px;
+      padding: 8px 12px;
+      font: inherit;
+      cursor: pointer;
+    }}
+    button:disabled {{
+      color: #8792a2;
+      background: #eef2f6;
+      cursor: default;
+    }}
+    button:focus-visible {{
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }}
+    .state {{
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      margin-top: 6px;
+      min-width: 0;
+    }}
+    .dot {{
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: #8a95a6;
+      flex: 0 0 auto;
+    }}
+    .dot.ready {{ background: var(--accent); }}
+    .dot.active {{ background: #315efb; }}
+    .dot.error {{ background: var(--danger); }}
+    .dot.sleeping {{ background: var(--warn); }}
+    .header-status {{
+      text-align: right;
+      color: var(--muted);
+      font-size: 13px;
+      min-width: 180px;
+    }}
+    .primary-pane {{
+      display: grid;
+      gap: 14px;
+      align-content: start;
+    }}
+    .ptt {{
+      width: min(100%, 280px);
+      aspect-ratio: 1;
+      border-radius: 999px;
+      justify-self: center;
+      border: 6px solid #d9efe9;
+      background:
+        radial-gradient(
+          circle at 50% 34%,
+          #21b89a 0,
+          var(--accent) 58%,
+          var(--accent-dark) 100%
+        );
+      color: white;
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 1.15;
+      box-shadow: 0 14px 34px rgba(15, 139, 123, 0.22);
+      padding: 22px;
+    }}
+    .ptt.active {{
+      transform: translateY(1px);
+      box-shadow: 0 8px 22px rgba(15, 139, 123, 0.25);
+    }}
+    .ptt:disabled {{
+      border-color: #d8dee8;
+      background: #e8edf3;
+      color: #657083;
+      box-shadow: none;
+    }}
+    .mode {{
+      text-align: center;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }}
+    .segmented {{
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }}
+    .segmented button.active {{
+      background: #172033;
+      color: #ffffff;
+      border-color: #172033;
+    }}
+    .connection {{
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      color: var(--muted);
+    }}
+    .connection strong {{
+      display: block;
+      color: var(--ink);
+      font-size: 14px;
+      margin-bottom: 2px;
+    }}
+    .latency {{
+      display: grid;
+      grid-template-columns: repeat(5, minmax(84px, 1fr));
+      gap: 8px;
+    }}
+    .metric {{
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px;
+      min-width: 0;
+      background: #fbfcfe;
+    }}
+    .metric strong {{
+      display: block;
+      font-size: 16px;
+      line-height: 1.2;
+    }}
+    .metric span {{
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      overflow-wrap: anywhere;
+      margin-top: 3px;
+    }}
+    .feed {{
+      display: grid;
+      gap: 8px;
+      min-height: 240px;
+      align-content: start;
+    }}
+    .feed-item {{
+      border-left: 3px solid #9ba7b8;
+      padding: 8px 10px;
+      background: #fbfcfe;
+      overflow-wrap: anywhere;
+    }}
+    .feed-item.user {{ border-left-color: #315efb; }}
+    .feed-item.assistant {{ border-left-color: var(--accent); }}
+    .feed-item.error {{ border-left-color: var(--danger); }}
+    .feed-role {{
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 3px;
+    }}
+    .error-surface {{
+      border-color: #f2c3bd;
+      background: #fff7f5;
+    }}
+    .error-surface p {{
+      color: var(--danger);
+      overflow-wrap: anywhere;
+      margin-bottom: 10px;
+    }}
+    .shortcuts {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }}
+    @media (max-width: 780px) {{
+      header {{ grid-template-columns: 1fr; }}
+      .header-status {{ text-align: left; }}
+      main {{ grid-template-columns: 1fr; padding: 14px; }}
+      .latency {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
+      .ptt {{ width: min(100%, 240px); }}
+    }}
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Atlas</h1>
+      <p class="state">
+        <span class="dot {_escape(view.state_tone)}"></span>{_escape(view.state_label)}
+      </p>
+    </div>
+    <div class="header-status">
+      <div>{_escape(view.connection_label)}</div>
+      <div>{_escape(view.preconnect_label)}</div>
+    </div>
+  </header>
+  <main>
+    <div class="primary-pane">
+      <section aria-label="Push to talk">
+        <button id="ptt" class="ptt{ptt_active}" type="button"{ptt_disabled}>
+          {_escape(view.ptt_label)}
+        </button>
+        <p class="mode">{_escape(view.mode_label)}</p>
+      </section>
+      <section aria-label="Model">
+        <h2>Model</h2>
+        <div class="segmented">{model_buttons}</div>
+      </section>
+      <section aria-label="Connection">
+        <h2>Realtime</h2>
+        <div class="connection">
+          <p><strong>Connection</strong>{_escape(view.connection_label)}</p>
+          <p><strong>Preconnect</strong>{_escape(view.preconnect_label)}</p>
+        </div>
+      </section>
+      {last_error}
+      <section aria-label="Shortcuts">
+        <h2>Shortcuts</h2>
+        <div class="shortcuts">{shortcuts}</div>
+      </section>
+    </div>
+    <div class="primary-pane">
+      <section aria-label="Latency snapshot">
+        <h2>Latency Snapshot</h2>
+        <div class="latency">{latency_items}</div>
+      </section>
+      <section aria-label="Activity feed">
+        <h2>Activity</h2>
+        <div class="feed">{activity_items}</div>
+      </section>
+    </div>
+  </main>
+  <script>
+    const pttEnabled = {ptt_enabled_json};
+    const ptt = document.getElementById("ptt");
+    let pointerIsDown = false;
+
+    async function callAtlasApi(method, ...args) {{
+      if (!window.pywebview || !window.pywebview.api || !window.pywebview.api[method]) {{
+        return {{ success: false, error: "desktop api unavailable" }};
+      }}
+      return await window.pywebview.api[method](...args);
+    }}
+
+    async function pttDown() {{
+      if (!pttEnabled || pointerIsDown) return;
+      pointerIsDown = true;
+      ptt.classList.add("active");
+      await callAtlasApi("ptt_down");
+    }}
+
+    async function pttUp() {{
+      if (!pttEnabled || !pointerIsDown) return;
+      pointerIsDown = false;
+      ptt.classList.remove("active");
+      await callAtlasApi("ptt_up");
+    }}
+
+    if (ptt) {{
+      ptt.addEventListener("pointerdown", pttDown);
+      ptt.addEventListener("pointerup", pttUp);
+      ptt.addEventListener("pointercancel", pttUp);
+      ptt.addEventListener("mouseleave", pttUp);
+    }}
+
+    document.querySelectorAll("[data-model-preset]").forEach((button) => {{
+      button.addEventListener("click", async () => {{
+        await callAtlasApi("select_model_preset", button.getAttribute("data-model-preset"));
+      }});
+    }});
+
+    document.querySelectorAll("[data-shortcut]").forEach((button) => {{
+      button.addEventListener("click", async () => {{
+        await callAtlasApi("open_shortcut", button.getAttribute("data-shortcut"));
+      }});
+    }});
+
+    document.querySelectorAll("[data-retry]").forEach((button) => {{
+      button.addEventListener("click", async () => {{
+        await callAtlasApi("retry_recovery");
+      }});
+    }});
+  </script>
+</body>
+</html>
+"""
+
+
+def _state_label(status: StatusModel) -> str:
+    if status.last_error:
+        return f"Needs attention: {status.last_error}"
+    return status.message or status.indicator.value.replace("_", " ").title()
+
+
+def _state_tone(status: StatusModel) -> str:
+    if status.last_error:
+        return "error"
+    if status.indicator.value in {"listening", "idle"}:
+        return "ready"
+    if status.indicator.value == "active":
+        return "active"
+    if status.indicator.value == "sleeping":
+        return "sleeping"
+    return "neutral"
+
+
+def _ptt_label(status: StatusModel, *, ptt_enabled: bool) -> str:
+    if not ptt_enabled:
+        return "Wake Mode"
+    if status.push_to_talk_state == "listening":
+        return "Listening"
+    if status.push_to_talk_state == "awaiting_response":
+        return "Responding"
+    if status.voice_input_mode == "push_to_talk_toggle":
+        return "Tap to Talk"
+    return "Hold to Talk"
+
+
+def _connection_label(status: StatusModel) -> str:
+    if status.realtime_connected:
+        return "Connected"
+    if status.realtime_ready:
+        return "Ready"
+    return "Unavailable"
+
+
+def _preconnect_label(status: StatusModel) -> str:
+    if status.realtime_connected:
+        return "Preconnected"
+    if status.realtime_ready:
+        return "Ready to connect"
+    return "Waiting for setup"
+
+
+def _latency_metrics(latency: Mapping[str, Any]) -> tuple[AssistantLatencyMetric, ...]:
+    return tuple(
+        AssistantLatencyMetric(
+            metric_id=field_name,
+            label=field_name,
+            value=_format_latency_value(latency.get(field_name)),
+        )
+        for field_name in LATENCY_FIELDS
+    )
+
+
+def _format_latency_value(value: Any) -> str:
+    if value is None or value == "":
+        return "pending"
+    if isinstance(value, int | float):
+        return f"{int(value)} ms"
+    return str(value)
+
+
+def _assistant_shortcuts(status: StatusModel) -> tuple[AssistantShortcut, ...]:
+    wanted = {
+        TrayQuickAction.OPEN_SETTINGS.value: "Settings",
+        TrayQuickAction.SHOW_MEMORY.value: "Memory",
+        TrayQuickAction.EXPORT_DIAGNOSTICS.value: "Diagnostics",
+    }
+    by_id = {action.action_id: action for action in status.quick_actions}
+    shortcuts: list[AssistantShortcut] = []
+    for action_id, label in wanted.items():
+        action = by_id.get(action_id)
+        shortcuts.append(
+            AssistantShortcut(
+                action_id=action_id,
+                label=action.label if action else label,
+                enabled=bool(action.enabled) if action else False,
+            )
+        )
+    return tuple(shortcuts)
+
+
+def _render_model_button(
+    view: AssistantWindowViewModel,
+    preset_id: str,
+    label: str,
+) -> str:
+    active = " active" if preset_id == view.selected_model_preset else ""
+    return (
+        f'<button type="button" class="{active.strip()}" '
+        f'data-model-preset="{_escape(preset_id)}">{_escape(label)}</button>'
+    )
+
+
+def _render_latency_metric(metric: AssistantLatencyMetric) -> str:
+    return (
+        f'<div class="metric" data-metric="{_escape(metric.metric_id)}">'
+        f"<strong>{_escape(metric.value)}</strong><span>{_escape(metric.label)}</span></div>"
+    )
+
+
+def _render_activity_feed(items: tuple[AssistantActivityItem, ...]) -> str:
+    if not items:
+        return '<p class="feed-item"><span class="feed-role">Atlas</span>No activity yet.</p>'
+    return "\n".join(
+        f'<article class="feed-item {_escape(item.tone)}">'
+        f'<div class="feed-role">{_escape(item.role)}</div>{_escape(item.text)}</article>'
+        for item in items
+    )
+
+
+def _render_last_error(view: AssistantWindowViewModel) -> str:
+    message = view.last_error or "No errors."
+    retry_disabled = " disabled" if not view.retry_enabled else ""
+    retry_button = f'<button type="button" data-retry="true"{retry_disabled}>Retry</button>'
+    return (
+        '<section class="error-surface" aria-label="Recovery">'
+        "<h2>Recovery</h2>"
+        f"<p>{_escape(message)}</p>"
+        f"{retry_button}"
+        "</section>"
+    )
+
+
+def _render_shortcut(shortcut: AssistantShortcut) -> str:
+    disabled = " disabled" if not shortcut.enabled else ""
+    return (
+        f'<button type="button" data-shortcut="{_escape(shortcut.action_id)}"{disabled}>'
+        f"{_escape(shortcut.label)}</button>"
+    )
+
+
+def _record_kind(record: object) -> str:
+    raw_kind = getattr(record, "kind", "")
+    return str(getattr(raw_kind, "value", raw_kind))
+
+
+def _record_payload(record: object) -> Mapping[str, Any]:
+    payload = getattr(record, "payload", {})
+    return payload if isinstance(payload, Mapping) else {}
+
+
+def _activity_item_for_record(
+    kind: str,
+    payload: Mapping[str, Any],
+) -> AssistantActivityItem | None:
+    if kind == "user_text":
+        return AssistantActivityItem("You", _payload_text(payload), "user")
+    if kind == "assistant_text":
+        return AssistantActivityItem("Atlas", _payload_text(payload), "assistant")
+    if kind == "error":
+        return AssistantActivityItem("Error", _payload_text(payload), "error")
+    if kind == "session_started":
+        source = str(payload.get("input_source") or "session")
+        return AssistantActivityItem("Session", f"Started from {source}.")
+    if kind == "assistant_interrupted":
+        return AssistantActivityItem("Atlas", "Response interrupted.", "assistant")
+    return None
+
+
+def _payload_text(payload: Mapping[str, Any]) -> str:
+    for key in ("text", "message", "event_type"):
+        value = payload.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return "Activity recorded."
+
+
+def _escape(value: str) -> str:
+    return html.escape(value, quote=True)

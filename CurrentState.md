@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-07 (Phase 20 QA kayit/handoff tamamlandi)
+Son guncelleme: 2026-05-07 (Phase 21 wake-word/UI/control plan hazirlandi)
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -66,7 +66,12 @@ startup/diagnostics/telemetry durumunu raporlar, gercek Windows tray/audio/
 realtime/wake-word/startup kontrolleri `docs/phase19_release_candidate_qa.md`
 manual runbook'unda tutulur. Phase 20 ile bu runbook'un sonuc kaydi icin
 `docs/phase20_real_windows_qa_results.md` artifact'i ve v1.0 release gate,
-known issues ve handoff icin `docs/v1_release_checklist.md` eklendi.
+known issues ve handoff icin `docs/v1_release_checklist.md` eklendi. Phase 21
+planlamasi ile aktif urun yonu netlestirildi: Atlas idle durumdayken full
+Realtime olmayacak, local `hey atlas` wake word ile bounded Realtime oturum
+acacak, modern ana asistan UI'i ve istege bagli bas-konus yuzeyi olacak,
+browser/desktop uygulama islemleri ise whitelisted, typed ve fake-first
+adapterlerle genisletilecek.
 
 ## Mevcut Mimari
 
@@ -423,6 +428,21 @@ known issues ve handoff icin `docs/v1_release_checklist.md` eklendi.
     input resume olur. Server VAD auto-interrupt kapatildi; gercek interrupt
     karari echo-aware client orchestration'da verilir. Speaker output queue
     kapasitesi 500 chunk'a cikarildi.
+- Phase 21 wake-word/UI/control plan hazirlandi:
+  - `docs/phase21_wake_word_ui_control_plan.md`, yeni aktif urun yonunu
+    tanimlar: idle durumda local wake-word-first, `hey atlas` ile bounded
+    Realtime session, full realtime olmayan varsayilan davranis, modern ana
+    asistan UI'i, UI icinde acilip kapanabilen bas-konus ve kontrollu
+    browser/desktop uygulama aksiyonlari.
+  - Browser ve desktop kontrol hedefi guvenlik katmanlarina bolundu: once
+    mevcut launch/open/search tool'lari cilalanacak, sonra Atlas-owned
+    controlled browser session ve app-specific semantic adapters gelecek,
+    raw click/type/hotkey ise HIGH risk confirmation ve allowlist olmadan
+    eklenmeyecek.
+  - Phase 20 QA artifact'leri release kaniti olarak kalir; aktif sonraki
+    feature roadmap Phase 21'dir.
+  - `atlas/tests/test_phase21_plan_docs.py`, Phase 21 planinin kullanici
+    isteklerini tasidigini ve ana handoff dosyalarindan linklendigini dogrular.
 
 ## Bilinen Eksikler
 
@@ -459,6 +479,11 @@ known issues ve handoff icin `docs/v1_release_checklist.md` eklendi.
   server VAD tarafindan user speech gibi algilanabilir. Phase 20 echo guard,
   playback drain bekleme ve client-controlled interrupt bu kesilmeyi azaltir;
   kulaklik veya echo-canceling mikrofon yine onerilir.
+- Kullanici hedefi artik Phase 21 kapsaminda net: Atlas varsayilan olarak
+  `hey atlas` wake word ile uyanmali, idle durumda full Realtime kalmamali,
+  modern ana UI ve tercih edilebilir bas-konus sunmali, browser ve bilgisayar
+  uygulamalari icinde spesifik ama whitelisted/typed islemler yapabilmelidir.
+  Bu kapsam henuz uygulanmadi; plan artifact'i hazirdir.
 
 ## Dogrulama Komutlari
 
@@ -472,6 +497,17 @@ python scripts/build.py
 dist\atlas-assistant\atlas-assistant.exe --release-smoke
 dist\atlas-assistant\atlas-assistant.exe --release-readiness
 ```
+
+Phase 21 plan hazirligi kapsaminda degisen/eklenen ana dosyalar:
+
+- `docs/phase21_wake_word_ui_control_plan.md` (yeni)
+- `atlas/tests/test_phase21_plan_docs.py` (yeni)
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+- `docs/v1_release_checklist.md`
 
 Phase 20 kapsaminda degisen/eklenen ana dosyalar:
 
@@ -627,7 +663,8 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-07 tarihinde Phase 20 tamamlandiktan sonra:
+2026-05-07 tarihinde Phase 20 tamamlandiktan ve Phase 21 plan hazirligi
+yapildiktan sonra:
 
 - `python -m ruff check .` basarili oldu.
 - `python -m pytest -q` basarili oldu; 238 test gecti.
@@ -643,7 +680,8 @@ Onceki Phase 3 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-`docs/phase20_real_windows_qa_results.md` icindeki Pending manual QA
-alanlarini gercek Windows makinede doldurmak, sonra unresolved issue'lari
-`docs/v1_release_checklist.md` icindeki v1.0 known issues tablosunda release
-kararina baglamak.
+Phase 21'i uygulamaya basla: wake-word-first runtime hardening, modern ana
+asistan UI'i, UI icinden acilip kapanabilen bas-konus ve kontrollu browser/
+desktop action adapterleri. Phase 20 manual QA artifact'leri release kaniti
+olarak korunur; real API/audio/desktop mutation adimlari yine manual QA
+kapsaminda kalir.

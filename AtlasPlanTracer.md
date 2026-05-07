@@ -1,6 +1,6 @@
 # AtlasPlanTracer
 
-Son guncelleme: 2026-05-07 (Phase 20 QA kayit/handoff tamamlandi)
+Son guncelleme: 2026-05-07 (Phase 21 wake-word/UI/control plan hazirlandi)
 
 Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 `CurrentState.md` ve `FullAtlasImplementationPlan.md` ile durum dogrulanmalidir.
@@ -16,7 +16,9 @@ kokune cozer ve local telemetry de bounded/masked user-data path kapsamindadir.
 real Windows QA runbook'u aktif release kapisidir. 2026-05-07 Phase 20 ile
 `docs/phase20_real_windows_qa_results.md` QA sonuc artifact'i ve
 `docs/v1_release_checklist.md` v1.0 release checklist/known issues handoff'u
-eklendi.
+eklendi. 2026-05-07 Phase 21 plan hazirligi ile aktif sonraki is
+wake-word-first runtime, modern ana UI, UI bas-konus ve controlled
+browser/desktop app actions olarak guncellendi.
 
 Phase 9 tamamlandi. Proje artik Phase 1-8'deki tum sinirlar ve Phase 9
 PyInstaller paketleme, Startup folder shortcut yonetimi, release smoke testi
@@ -282,13 +284,21 @@ mock/dev guvenli moddur.
   geri girerse server VAD `speech_started` uretip cevabi kesebiliyor. Real
   audio echo guard, `response.done` sonrasi playback drain bekleme,
   client-controlled interrupt ve daha genis speaker queue eklendi.
+- Phase 21 plan hazirlandi: `docs/phase21_wake_word_ui_control_plan.md`,
+  Atlas'in idle durumda full Realtime olmadan local `hey atlas` wake word ile
+  uyanmasini, modern ana UI'i, UI icinde optional bas-konus'u ve controlled
+  browser/desktop app actions roadmap'ini tanimlar.
+- `atlas/tests/test_phase21_plan_docs.py`, Phase 21 plan artifact'inin ana
+  memory/handoff dosyalarindan linkli kaldigini ve kullanici kapsam maddelerini
+  tasidigini dogrular.
 
 ## Aktif Durum
 
-Tarihsel Phase 9 tamamlandi. Guncel aktif durumda Phase 20 de tamamlandi:
-release adayinda source/frozen smoke'a ve fake-first readiness komutuna ek
-olarak manual real Windows QA sonuc artifact'i ve v1.0 release
-checklist/handoff'u hazirdir.
+Tarihsel Phase 9 tamamlandi. Guncel aktif durumda Phase 20 tamamlandi ve Phase
+21 planlandi: release adayinda source/frozen smoke'a ve fake-first readiness
+komutuna ek olarak manual real Windows QA sonuc artifact'i hazirdir; aktif
+feature roadmap artik wake-word-first product UX, modern UI, optional
+bas-konus ve controlled app/browser aksiyonlaridir.
 
 - `python -m ruff check .` basarili.
 - `python -m pytest -q` basarili; 238 test gecti.
@@ -299,6 +309,17 @@ checklist/handoff'u hazirdir.
 - `python scripts/build.py` basarili; PyInstaller build ve frozen smoke gecti.
 - `dist/atlas-assistant/atlas-assistant.exe --release-readiness` basarili;
   frozen bundle exit code 0.
+
+Phase 21 plan hazirligi kapsaminda degisen/eklenen dosyalar:
+
+- `docs/phase21_wake_word_ui_control_plan.md` (yeni)
+- `atlas/tests/test_phase21_plan_docs.py` (yeni)
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+- `docs/v1_release_checklist.md`
 
 Phase 20 kapsaminda degisen/eklenen dosyalar:
 
@@ -367,18 +388,19 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-`docs/phase20_real_windows_qa_results.md` icindeki Pending manual QA
-alanlarini hedef Windows makinede doldurmak ve unresolved issue'lari
-`docs/v1_release_checklist.md` known issues tablosunda release kararina
-baglamak.
+Phase 21'i uygulamaya baslamak: wake-word-first runtime hardening, modern ana
+asistan UI'i, UI icinde optional bas-konus ve controlled browser/desktop app
+actions. Phase 20 manual QA artifact'leri release kaniti olarak korunur.
 
 Siradaki net adimlar:
 
-1. Gercek Windows makinede `docs/phase19_release_candidate_qa.md` runbook'unu
-   islet ve sonucu `docs/phase20_real_windows_qa_results.md` icine kaydet.
-2. Kalan issue'lari `docs/v1_release_checklist.md` tablosunda owner,
-   severity, workaround ve release karariyla kapat.
-3. Frozen bundle smoke/readiness sonucunu release oncesi tekrar calistirma.
+1. `wake_word` product mode icin idle durumda Realtime network acilmadigini,
+   `hey atlas` veya PTT ile bounded session basladigini ve session bitince
+   wake listening'e donuldugunu fake-first testlerle sabitle.
+2. Modern ana asistan window state modelini status, model preset, voice mode,
+   PTT, activity feed, error/retry ve diagnostics kontrolleriyle tasarla.
+3. Browser/app action genisletmesini typed schema, whitelist, fake adapter ve
+   HIGH risk confirmation siniriyla parcalara ayir.
 
 ## Karar Kaydi
 
@@ -523,8 +545,8 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 20 manual result alanlarini doldur veya v1.0
-   release checklist kararlarini tamamla.
+6. Aktif sonraki is olarak Phase 21 wake-word-first runtime, modern UI,
+   optional bas-konus ve controlled app/browser action planini uygula.
 
 ## Acik Sorular
 

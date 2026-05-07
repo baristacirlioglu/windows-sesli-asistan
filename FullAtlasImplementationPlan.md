@@ -1,6 +1,6 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-07 (Phase 20 real Windows QA kayit/handoff notu)
+Son guncelleme: 2026-05-07 (Phase 21 wake-word/UI/control plan notu)
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
@@ -707,6 +707,48 @@ Tamamlanan ciktilar:
   eder; `response.done` sonrasinda local playback drain bekler ve sonra input
   resume olur. Server VAD auto-interrupt kapali tutulur; interrupt karari
   echo-aware client orchestration'da verilir.
+
+## Phase 21 - Wake-Word-First UI ve Kontrollu App/Browser Aksiyonlari
+
+Durum: Planlandi.
+
+Kapsam:
+
+- Atlas idle durumdayken full Realtime API session acik kalmayacak; local
+  wake-word listener `hey atlas` duyunca bounded Realtime conversation
+  baslatacak ve session bitince tekrar wake-word listening'e donecek.
+- `--live-realtime-now` yalnizca manual QA/debug bypass olarak kalacak.
+- Modern ana asistan penceresi gunluk kullanim yuzeyi olacak: connection ve
+  wake-word state, model preset, voice mode, bas-konus button'u, activity feed,
+  son tool/action sonucu, error/retry ve diagnostics action'i.
+- Bas-konus UI icinden off/hold/toggle olarak secilebilir olacak ve wake-word
+  lifecycle'iyle ayni state modelini kullanacak.
+- Browser ve desktop uygulama islemleri controlled capability tier'lara
+  ayrilacak: mevcut safe launch/open/search tool'lari korunacak; sonraki adimda
+  Atlas-owned controlled browser session, app-specific semantic adapters ve
+  fake-first tool tests eklenecek; raw click/type/hotkey sadece HIGH risk
+  confirmation, allowlist ve audit siniriyle dusunulecek.
+
+Plan artifact'i:
+
+- `docs/phase21_wake_word_ui_control_plan.md`, Phase 21 product intent,
+  non-goals, operating model, UI scope, browser/desktop action tiers, safety
+  rules, 21A-21E breakdown, test strategy ve handoff notlarini tanimlar.
+- `docs/v1_release_checklist.md`, Phase 21 product scope tamamlanmadan v1.0'in
+  hazir sayilmamasi gerektigini release gate'e tasir.
+- `atlas/tests/test_phase21_plan_docs.py`, Phase 21 planinin ana memory/handoff
+  dosyalarindan linkli kalmasini ve kullanici kapsam maddelerini korur.
+
+Kabul sinirlari:
+
+- Unit/integration testler fake-first kalir; real API, real audio, real desktop
+  automation ve startup mutation manual QA disinda calismaz.
+- Wake-word-first default, Realtime network'un idle durumda acilmadigini test
+  eder.
+- UI state tests, PTT hold/toggle/off davranisini ve wake-word ile
+  cakismadigini dogrular.
+- Tool/action genisletmeleri typed schema, safety policy ve fake adapter tests
+  olmadan real desktop/browser mutation'a gecmez.
 
 ## Surekli Handoff Kurali
 

@@ -17,7 +17,11 @@ candidate icin fake-first readiness komutu ve real Windows manuel
 tray/audio/realtime/startup QA runbook'u eklendi. Phase 20 ile bu runbook'un
 sonuc kayit artifact'i ve v1.0 release checklist/known issues handoff
 dokumantasyonu eklendi; real API/audio/desktop/startup isleri yine explicit
-manual QA adimi olarak kalir.
+manual QA adimi olarak kalir. Phase 21 planlamasi ile aktif urun yonu
+netlestirildi: Atlas idle durumda full Realtime olmayacak, local `hey atlas`
+wake word ile bounded Realtime session baslatacak, modern ana UI ve istege
+bagli bas-konus sunacak, browser/desktop uygulama islemleri typed,
+whitelisted ve fake-first adapterlerle genisletilecek.
 
 Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
 denenir. Real desktop shell varsayilan degildir;
@@ -25,6 +29,8 @@ denenir. Real desktop shell varsayilan degildir;
 `--shell-backend pystray_pywebview` ile opsiyonel olarak acilir.
 Wake-word provider eksikse canli ses testi wake-word beklemeden
 `--live-realtime-now` ile baslatilabilir.
+Bu flag product default degildir; Phase 21 hedefinde normal kullanim wake-word
+first kalir ve Realtime session yalnizca wake word veya PTT ile baslar.
 Real audio modunda Atlas konusurken kendi sesi mikrofona geri girerse echo
 guard mikrofona giden input'u gecici durdurur, local playback drain bekler ve
 server auto-interrupt yerine client-controlled interrupt kullanir; bu,
@@ -1059,6 +1065,31 @@ Phase 20, Phase 19 runbook'unu release kararina baglayan takip katmanidir:
 - `test_phase20_release_docs.py`, bu dokumanlarin manual QA kapilarini ve
   fake-first guvenlik notlarini tasidigini dogrular.
 
+## Phase 21 Wake-Word UI ve Kontrollu Aksiyon Plani
+
+Phase 21 aktif sonraki urun yonudur. Ayrintili plan:
+`docs/phase21_wake_word_ui_control_plan.md`.
+
+Hedefler:
+
+- Atlas idle durumdayken full Realtime API session acik kalmaz.
+- Local `hey atlas` wake word duyulunca bounded Realtime conversation baslar.
+- Session bitince Atlas wake-word listening'e geri doner.
+- Modern ana asistan UI'i status, model preset, voice mode, bas-konus,
+  activity feed, retry/recovery ve diagnostics kontrollerini tasir.
+- Bas-konus UI icinden off/hold/toggle olarak acilip kapatilabilir.
+- Browser ve desktop uygulama islemleri typed, whitelisted, app-specific ve
+  fake-first adapterlerle genisletilir.
+
+Guvenlik sinirlari:
+
+- Real API key, real audio stream, real browser/desktop mutation ve Startup
+  mutation unit testlere alinmaz.
+- `--live-realtime-now` manual QA/debug bypass olarak kalir; product default
+  wake-word-first davranistir.
+- Raw click/type/hotkey veya genel ekran kontrolu HIGH risk confirmation,
+  allowlist ve audit siniri olmadan eklenmez.
+
 ## Historical Phase 9 Windows Paketleme ve Startup
 
 Bu bolum tarihsel Phase 9 karar kaydidir. Phase 17 path karari yukaridadir:
@@ -1186,8 +1217,12 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. `docs/phase20_real_windows_qa_results.md` icindeki Pending manual QA
-   alanlarini real Windows makine sonucuyla doldur.
-2. `docs/v1_release_checklist.md` icindeki gate status'lerini ve known issue
-   kararlarini release oncesi guncelle.
-3. Frozen bundle smoke/readiness sonucunu yayin oncesi tekrar calistirma.
+1. Phase 21 wake-word-first runtime hardening: idle durumda Realtime network
+   yok, `hey atlas` veya PTT ile bounded session var, session bitince wake
+   listening'e donus var.
+2. Modern ana asistan UI: status, model preset, voice mode, bas-konus,
+   activity feed, retry/recovery ve diagnostics controls.
+3. Controlled browser/app actions: typed schema, whitelist, fake adapters ve
+   HIGH risk confirmation siniriyla parcali implementasyon.
+4. Phase 20 manual QA artifact'lerini release kaniti olarak koru ve real
+   API/audio/desktop/startup adimlarini explicit manual QA disinda calistirma.

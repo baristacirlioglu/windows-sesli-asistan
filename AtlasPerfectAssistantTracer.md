@@ -1,6 +1,6 @@
 # AtlasPerfectAssistantTracer
 
-Son guncelleme: 2026-05-07
+Son guncelleme: 2026-05-07 (Phase 21 wake-word/UI/control plan hazirlandi)
 
 Bu dosya Atlas'i hizli, az hatali, realtime calisan ve gercek bir sesli
 asistan hissi veren urun haline getirmek icin yeni aktif plan/tracer dosyasidir.
@@ -13,7 +13,10 @@ once bu dosya, sonra `CurrentState.md`, sonra gerekirse
 Atlas'in v1 urun hedefi:
 
 - Windows'ta tray + ana asistan arayuzu ile acilir.
+- Idle durumda full Realtime API session acmaz; local `Hey Atlas` wake word
+  duyulunca bounded Realtime conversation baslatir.
 - `Hey Atlas` wake word ve bas-konus modlari arasinda gecis yapar.
+- Modern ana UI icinde bas-konus off/hold/toggle olarak acilip kapatilabilir.
 - UI icinde model secimi sunar:
   - `GPT 1.5` etiketi -> `gpt-realtime-1.5`
   - `GPT Mini` etiketi -> `gpt-realtime-mini`
@@ -24,6 +27,9 @@ Atlas'in v1 urun hedefi:
   gosterir.
 - Tehlikeli tool'lar confirmation olmadan calismaz; guvenli tool'lar ise
   akici ve dogal kullanilir.
+- Browser ve bilgisayar uygulamalari icindeki spesifik islemler typed,
+  whitelisted, app-specific adapters ile genisletilir; raw click/type/hotkey
+  otomasyonu HIGH risk confirmation ve allowlist olmadan eklenmez.
 
 ## Baseline Snapshot
 
@@ -59,14 +65,14 @@ Atlas'in v1 urun hedefi:
    Phase 14/15 kapsaminda urun yuzeyine daha net baglanacak.
 3. Model secimi serbest text alanina yakin. Kullanici icin `GPT 1.5` ve
    `GPT Mini` gibi guvenli preset secimi lazim.
-4. Barge-in kismen var: `input_audio_buffer.speech_started` geldiginde speaker
-   clear ediliyor. Ancak assistant response cancel, playback drain, state
-   reconciliation ve testli interruption politikasi tam degil.
+4. Barge-in/echo guard iyilestirildi: server auto-interrupt kapali, playback
+   drain bekleme mevcut. Gercek cihazlarda ince ayar ve manual QA yine gerekli.
 5. Runtime loop polling ile calisiyor. Audio pump ve event receive icin daha
    net background worker, backpressure ve latency olcumleri gerekiyor.
-6. UI daha cok settings/diagnostics arayuzu. Gercek asistan hissi icin ana
-   pencere, PTT tusu, model segmented control, transcript/activity feed,
-   connection indicator ve error recovery yuzeyi gerekiyor.
+6. UI daha cok settings/diagnostics arayuzu. Phase 21'de gunluk kullanim icin
+   modern ana asistan penceresi, PTT tusu, model segmented control,
+   transcript/activity feed, connection indicator ve error recovery yuzeyi
+   urun hedefi olarak netlestirildi.
 7. Real audio adapter var ama default fake. Mikrofon/speaker device mismatch,
    stream start failure, sample-rate uyumsuzlugu ve jitter pratikte daha cok
    live test ister.
@@ -78,6 +84,9 @@ Atlas'in v1 urun hedefi:
    gerekiyor.
 10. Dokumantasyon/tracer uyumu dagilmaya baslamis. Yeni phase sonunda bu dosya
     ve gerekiyorsa eski handoff dosyalari guncellenmeli.
+11. Browser/app icinde spesifik islem yetenegi henuz acma/arama seviyesinde.
+    Phase 21 planinda controlled browser session ve app-specific semantic
+    adapters fake-first olarak ele alinacak.
 
 ## Urun Modlari
 
@@ -844,6 +853,49 @@ Son sonuc:
   PyInstaller build ve frozen smoke gecti.
 - `dist\atlas-assistant\atlas-assistant.exe --release-readiness` basarili.
 
+## Phase 21 - Wake-Word-First UI ve Kontrollu App/Browser Aksiyonlari
+
+Durum: Planlandi.
+
+Yeni kullanici hedefi:
+
+- Atlas `hey atlas` duyunca uyansin; idle durumda full Realtime session acik
+  kalmasin.
+- Modern, gunluk kullanim icin tasarlanmis ana asistan UI'i olsun.
+- UI icinde bas-konus off/hold/toggle olarak kullanilabilsin.
+- Tarayici ve bilgisayar uygulamalari icinde spesifik islemler yapabilsin,
+  ancak bu yetenekler typed, whitelisted, app-specific ve fake-first
+  testlenmis adapterlerle gelsin.
+
+Plan:
+
+- 21A: Dokuman/tracer reconciliation ve Phase 21'i aktif sonraki is yapma.
+- 21B: Wake-word-first runtime hardening; idle durumda Realtime network yok,
+  wake/PTT ile bounded session, session bitince wake listening'e donus.
+- 21C: Modern ana asistan penceresi; status, transcript/activity, model,
+  voice mode, PTT, retry/recovery ve diagnostics controls.
+- 21D: Bas-konus product UX; UI button state, hold/toggle/off persistence ve
+  wake-word ile cakismayan lifecycle.
+- 21E: Kontrollu browser/app aksiyonlari; existing safe tools polish,
+  Atlas-owned controlled browser session, app-specific adapters ve HIGH risk
+  confirmation sinirindaki future screen/keyboard actions.
+
+Plan artifact'i:
+
+- `docs/phase21_wake_word_ui_control_plan.md`
+- `docs/v1_release_checklist.md`, Phase 21 product scope tamamlanmadan v1.0'in
+  hazir sayilmamasi icin gate notuyla guncellendi.
+- `atlas/tests/test_phase21_plan_docs.py`, Phase 21 kapsam maddelerinin ve
+  dokuman linklerinin korunmasini test eder.
+
+Kabul sinirlari:
+
+- Unit testler fake-first kalir.
+- Real API/audio/browser/desktop mutation sadece explicit manual QA olur.
+- API key ve secret degerleri tracked dosyalara yazilmaz.
+- `--live-realtime-now` manual QA/debug bypass olarak kalir; product default
+  wake-word-first olur.
+
 ## Phase Takip Tablosu
 
 | Phase | Durum | Cikis Kriteri |
@@ -858,6 +910,7 @@ Son sonuc:
 | 18 - Local Telemetry | Tamamlandi | masked local metrics calisir |
 | 19 - Release Candidate QA | Tamamlandi | fake-first readiness + manual runbook hazir |
 | 20 - Real Windows QA Kaydi | Tamamlandi | QA artifact + v1.0 checklist/handoff hazir |
+| 21 - Wake-Word UI ve Kontrollu Aksiyonlar | Planlandi | Wake-word-first runtime, modern UI, optional PTT ve safe app/browser action plan hazir |
 
 ## Calisma Kurallari
 
@@ -874,6 +927,7 @@ Son sonuc:
 
 ## Kesin Sonraki Adim
 
-`docs/phase20_real_windows_qa_results.md` icindeki Pending manual QA
-alanlarini hedef Windows makinede doldur; unresolved issue'lari
-`docs/v1_release_checklist.md` known issues tablosunda release kararina bagla.
+Phase 21'i uygulamaya basla: once wake-word-first runtime hardening ve modern
+ana asistan UI state'ini fake-first testlerle kur; ardindan UI bas-konus
+kontrolleri ve typed/whitelisted browser-app action adapterlerini ekle. Phase
+20 manual QA artifact'leri release kaniti olarak korunur.

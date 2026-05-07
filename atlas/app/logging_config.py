@@ -36,7 +36,12 @@ class StructuredJSONFormatter(logging.Formatter):
         return json.dumps(payload, default=str, sort_keys=True)
 
 
-def setup_logging(level: str = "INFO", log_path: str | None = None) -> None:
+def setup_logging(
+    level: str = "INFO",
+    log_path: str | None = None,
+    *,
+    telemetry: Any | None = None,
+) -> None:
     numeric_level = getattr(logging, level.upper(), logging.INFO)
 
     handlers: list[logging.Handler] = [logging.StreamHandler(sys.stderr)]
@@ -54,10 +59,10 @@ def setup_logging(level: str = "INFO", log_path: str | None = None) -> None:
         force=True,
     )
 
-    _setup_global_crash_reporting()
+    _setup_global_crash_reporting(telemetry=telemetry)
 
 
-def _setup_global_crash_reporting() -> None:
+def _setup_global_crash_reporting(*, telemetry: Any | None = None) -> None:
     def handle_unhandled_exception(
         exc_type: type[BaseException],
         exc_value: BaseException,
@@ -72,6 +77,12 @@ def _setup_global_crash_reporting() -> None:
             exc_info=(exc_type, exc_value, exc_traceback),
             extra={"crash": True},
         )
+        _record_crash_metric(
+            telemetry,
+            "crash.unhandled_exception",
+            exc_type=exc_type,
+            exc_value=exc_value,
+        )
 
     sys.excepthook = handle_unhandled_exception
 
@@ -84,5 +95,39 @@ def _setup_global_crash_reporting() -> None:
             exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
             extra={"crash": True, "thread_name": args.thread.name if args.thread else "unknown"},
         )
+        _record_crash_metric(
+            telemetry,
+            "crash.unhandled_thread_exception",
+            exc_type=args.exc_type,
+            exc_value=args.exc_value,
+            thread_name=args.thread.name if args.thread else "unknown",
+        )
 
     threading.excepthook = handle_thread_exception
+
+
+def _record_crash_metric(
+    telemetry: Any | None,
+    event_type: str,
+    *,
+    exc_type: type[BaseException],
+    exc_value: BaseException | None,
+    thread_name: str | None = None,
+) -> None:
+    if telemetry is None:
+        return
+    record = getattr(telemetry, "record", None)
+    if not callable(record):
+        return
+    try:
+        record(
+            event_type,
+            {
+                "crash": True,
+                "exception_type": exc_type.__name__,
+                "message": str(exc_value) if exc_value else "",
+                "thread_name": thread_name,
+            },
+        )
+    except Exception:
+        logging.getLogger(__name__).exception("telemetry_crash_metric_failed")

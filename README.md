@@ -11,7 +11,8 @@ confirmation/audit/masking, SQLite memory, persisted settings ve desktop shell
 adapter sinirlari eklendi. Phase 17 itibariyla PyInstaller `--onedir`
 paketleme, Windows Startup folder shortcut yonetimi, AppData/user-data path
 resolution, first-run guvenli varsayimlari ve genisletilmis release smoke testi
-sertlestirildi.
+sertlestirildi. Phase 18 ile internet'e gondermeyen bounded/masked local
+telemetry ve diagnostics icinde metric summary eklendi.
 
 Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
 denenir. Real desktop shell varsayilan degildir;
@@ -29,8 +30,8 @@ Yeni bir calismaya baslamadan once su dosyalari oku:
 
 ## Mimari
 
-- `atlas/app`: config, logging, uygulama yasam dongusu ve conversation
-  orchestration.
+- `atlas/app`: config, logging, uygulama yasam dongusu, local telemetry ve
+  conversation orchestration.
 - `atlas/audio`: wake word, mikrofon, hoparlor ve Realtime audio pipeline
   adapterleri.
 - `atlas/realtime`: OpenAI Realtime API icin client/session/event/tool bridge skeletonlari.
@@ -189,6 +190,10 @@ ATLAS_DIAGNOSTIC_EXPORT_PATH=diagnostics
 ATLAS_DIAGNOSTIC_MAX_FILES=20
 ATLAS_DIAGNOSTIC_MAX_FILE_BYTES=65536
 ATLAS_DIAGNOSTIC_MAX_TOTAL_BYTES=262144
+ATLAS_TELEMETRY_ENABLED=true
+ATLAS_TELEMETRY_PATH=atlas_telemetry.jsonl
+ATLAS_TELEMETRY_MAX_EVENTS=1000
+ATLAS_TELEMETRY_MAX_FILE_BYTES=262144
 ATLAS_DESKTOP_SHELL_BACKEND=headless
 ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS=true
 ```
@@ -196,6 +201,11 @@ ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS=true
 `atlas_settings.json` secrets icermeyen UI ayarlari icindir ve `.gitignore`
 altindadir. Config precedence: process env > persisted settings JSON > `.env` >
 default. `OPENAI_API_KEY` bu settings dosyasindan okunmaz.
+
+Telemetry yalnizca local JSONL dosyasina yazilir; internet'e gonderilmez.
+Secret degerleri maskelenir, kullanici metni/komut benzeri alanlar full metin
+yerine preview + length formatinda tutulur. `ATLAS_TELEMETRY_ENABLED=false`
+yeni metric event yazimini kapatir.
 
 Desktop shell secenekleri:
 
@@ -862,9 +872,9 @@ release smoke'u bozmaz.
 | Frozen/PyInstaller | `sys.executable` parent | `%LOCALAPPDATA%\Atlas` | `ATLAS_USER_DATA_DIR` |
 
 Frozen modda `.env`, `atlas_settings.json`, `atlas_memory.sqlite3`, `atlas.log`,
-`atlas_audit.jsonl` ve `diagnostics/` bundle/repo icine yazilmaz. Relative path
-override'lari user data kokune cozulur; absolute path override'lari aynen
-kullanilir. `ATLAS_ENV_FILE` yalnizca `.env` dosyasini override eder.
+`atlas_audit.jsonl`, `atlas_telemetry.jsonl` ve `diagnostics/` bundle/repo icine
+yazilmaz. Relative path override'lari user data kokune cozulur; absolute path
+override'lari aynen kullanilir. `ATLAS_ENV_FILE` yalnizca `.env` dosyasini override eder.
 `OPENAI_API_KEY` sadece process env veya `.env` icinden okunur; settings
 JSON'dan okunmaz ve settings JSON'a yazilmaz.
 
@@ -879,14 +889,15 @@ Smoke testi temp user-data kokunde ve fake-first calisir. Dogrulanan kapsam:
 
 1. Config load.
 2. Safe defaults: headless shell, fake audio, Realtime mock mode.
-3. Settings, memory, diagnostics ve log pathlerinin user-data altina cozulmesi.
+3. Settings, memory, telemetry, diagnostics ve log pathlerinin user-data altina cozulmesi.
 4. Memory SQLite open/close.
 5. Diagnostic export path planlama.
-6. Desktop shell dependency missing fallback ve explicit error modu.
-7. Wake-word/speech optional dependency missing fallback.
-8. API key yokken crash-free mock wake startup.
-9. Settings ve diagnostics export icinde secret/API key kalmamasi.
-10. Startup shortcut target, working directory, args ve Startup folder path'i.
+6. Local telemetry path, masking, P95 summary ve disabled davranisi.
+7. Desktop shell dependency missing fallback ve explicit error modu.
+8. Wake-word/speech optional dependency missing fallback.
+9. API key yokken crash-free mock wake startup.
+10. Settings ve diagnostics export icinde secret/API key kalmamasi.
+11. Startup shortcut target, working directory, args ve Startup folder path'i.
 
 Basarili smoke `Atlas release smoke OK.` yazar ve exit code `0` doner. Hata
 durumunda hangi check'in bozuldugunu listeler ve exit code `2` doner.
@@ -939,6 +950,8 @@ from atlas.packaging.startup import (
   release smoke bozulmaz; real stream probe icin `--live-audio-check` kullan.
 - Diagnostics export bounded ve masked kalir; secret veya tam kullanici metni
   export'a full yazilmamalidir.
+- Telemetry local ve masked kalir; raw telemetry event dosyasi diagnostics
+  bundle'a eklenmez, sadece metric summary eklenir.
 
 Fake-first/test stratejisi:
 
@@ -947,6 +960,28 @@ Fake-first/test stratejisi:
   idempotency, optional dependency fallback, settings/diagnostics secret
   guvenligi ve release smoke kapsamlarini gercek cihaz/API/desktop olmadan
   dogrular.
+
+## Phase 18 Local Telemetry
+
+Phase 18, Atlas'in hiz ve hata oranini internet'e veri gondermeden olcmek icin
+local product metrics katmani ekler:
+
+- `LocalTelemetryStore`, `atlas.telemetry.v1` JSONL eventlerini bounded event
+  count ve max file size ile tutar.
+- Metric payload'lari mevcut masking/sanitize sinirindan gecer; API key/token
+  gibi secret'lar `[REDACTED]` olur, user text/command/transcript/prompt
+  alanlari preview + length formatina cevrilir.
+- Summary; event count, event type counts, crash count, reconnect count,
+  confirmation count ve numeric `*_ms` alanlari icin P95 latency degerlerini
+  uretir.
+- Conversation orchestration latency/reconnect/transport error eventlerini,
+  confirmation manager confirmation lifecycle eventlerini ve global crash
+  reporter crash eventlerini telemetry store'a yazabilir.
+- `DiagnosticExporter`, raw telemetry JSONL dosyasini export'a koymaz; sadece
+  masked summary alanini diagnostic bundle'a ekler.
+- `test_phase18_local_telemetry.py`, masked bounded write, disabled telemetry,
+  config/settings path, confirmation metrics, crash metrics ve diagnostics
+  summary davranislarini fake-first dogrular.
 
 ## Historical Phase 9 Windows Paketleme ve Startup
 
@@ -1075,6 +1110,6 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Phase 18 opsiyonelse local telemetry ve masked product metrics.
-2. Release adayinda real Windows makinede manual audio/tray QA.
-3. Frozen bundle smoke sonucunu yayin oncesi tekrar calistirma.
+1. Release adayinda real Windows makinede manual audio/tray QA.
+2. Frozen bundle smoke sonucunu yayin oncesi tekrar calistirma.
+3. Gercek kurulum notlarini ve kalan known issue'lari v1.0 release checklist'e tasima.

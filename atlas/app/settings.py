@@ -43,6 +43,10 @@ SETTINGS_FIELD_ENV_KEYS: dict[str, str] = {
     "diagnostic_max_files": "ATLAS_DIAGNOSTIC_MAX_FILES",
     "diagnostic_max_file_bytes": "ATLAS_DIAGNOSTIC_MAX_FILE_BYTES",
     "diagnostic_max_total_bytes": "ATLAS_DIAGNOSTIC_MAX_TOTAL_BYTES",
+    "telemetry_enabled": "ATLAS_TELEMETRY_ENABLED",
+    "telemetry_path": "ATLAS_TELEMETRY_PATH",
+    "telemetry_max_events": "ATLAS_TELEMETRY_MAX_EVENTS",
+    "telemetry_max_file_bytes": "ATLAS_TELEMETRY_MAX_FILE_BYTES",
     "desktop_shell_backend": "ATLAS_DESKTOP_SHELL_BACKEND",
     "desktop_shell_fallback_to_headless": "ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS",
 }
@@ -161,6 +165,7 @@ def _json_value_for_setting(field_name: str, value: str) -> Any:
         "memory_record_command_history",
         "memory_record_conversation_summaries",
         "confirm_high_risk",
+        "telemetry_enabled",
         "desktop_shell_fallback_to_headless",
     }:
         return value.casefold() in {"1", "true", "yes", "y", "on"}
@@ -183,6 +188,8 @@ def _json_value_for_setting(field_name: str, value: str) -> Any:
         "diagnostic_max_files",
         "diagnostic_max_file_bytes",
         "diagnostic_max_total_bytes",
+        "telemetry_max_events",
+        "telemetry_max_file_bytes",
     }:
         try:
             return int(value)

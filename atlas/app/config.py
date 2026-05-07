@@ -16,6 +16,7 @@ from atlas.app.control_plane import (
     normalize_voice_input_mode,
 )
 from atlas.app.settings import DEFAULT_SETTINGS_PATH, read_persistent_settings
+from atlas.app.telemetry import DEFAULT_TELEMETRY_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +79,10 @@ class AtlasConfig:
     diagnostic_max_files: int = 20
     diagnostic_max_file_bytes: int = 65536
     diagnostic_max_total_bytes: int = 262144
+    telemetry_enabled: bool = True
+    telemetry_path: str = DEFAULT_TELEMETRY_PATH
+    telemetry_max_events: int = 1000
+    telemetry_max_file_bytes: int = 262144
     desktop_shell_backend: str = "headless"
     desktop_shell_fallback_to_headless: bool = True
 
@@ -302,6 +307,20 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
             _get_value("ATLAS_DIAGNOSTIC_MAX_TOTAL_BYTES", file_values, settings_values),
             default=262144,
         ),
+        telemetry_enabled=_parse_bool(
+            _get_value("ATLAS_TELEMETRY_ENABLED", file_values, settings_values),
+            default=True,
+        ),
+        telemetry_path=_get_value("ATLAS_TELEMETRY_PATH", file_values, settings_values)
+        or DEFAULT_TELEMETRY_PATH,
+        telemetry_max_events=_parse_int(
+            _get_value("ATLAS_TELEMETRY_MAX_EVENTS", file_values, settings_values),
+            default=1000,
+        ),
+        telemetry_max_file_bytes=_parse_int(
+            _get_value("ATLAS_TELEMETRY_MAX_FILE_BYTES", file_values, settings_values),
+            default=262144,
+        ),
         desktop_shell_backend=(
             _get_value("ATLAS_DESKTOP_SHELL_BACKEND", file_values, settings_values) or "headless"
         ).casefold(),
@@ -339,6 +358,7 @@ def resolve_user_data_config_paths(
         diagnostic_export_path=str(
             resolve_user_data_path(config.diagnostic_export_path, base_dir=base_dir)
         ),
+        telemetry_path=str(resolve_user_data_path(config.telemetry_path, base_dir=base_dir)),
     )
 
 

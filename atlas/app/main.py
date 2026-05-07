@@ -11,6 +11,7 @@ from atlas.app.lifecycle import AtlasLifecycle, AtlasState
 from atlas.app.logging_config import setup_logging
 from atlas.app.orchestration import AtlasConversationOrchestrator
 from atlas.app.push_to_talk import PushToTalkController
+from atlas.app.telemetry import build_telemetry_store
 from atlas.audio.devices import HeadlessAudioDeviceEnumerator, SoundDeviceAudioDeviceEnumerator
 from atlas.audio.health import LiveAudioChecklist, build_live_audio_checklist
 from atlas.audio.microphone import create_microphone_input
@@ -88,6 +89,7 @@ def build_tool_bridge(
     registry: ToolRegistry | None = None,
     config: AtlasConfig | None = None,
     confirmation_ui: ConfirmationUI | None = None,
+    telemetry: object | None = None,
 ) -> ToolBridge:
     active_config = config or load_config()
     audit_logger = AuditLogger(
@@ -103,6 +105,7 @@ def build_tool_bridge(
             ui=confirmation_ui,
             audit_logger=audit_logger,
             default_timeout_seconds=active_config.confirmation_timeout_seconds,
+            telemetry=telemetry,
         ),
         audit_logger=audit_logger,
     )
@@ -114,6 +117,7 @@ def build_realtime_client(
     config: AtlasConfig | None = None,
     memory: AtlasMemory | None = None,
     confirmation_ui: ConfirmationUI | None = None,
+    telemetry: object | None = None,
 ) -> RealtimeClient:
     active_registry = registry or build_default_registry(memory=memory)
     active_config = config or load_config()
@@ -125,6 +129,7 @@ def build_realtime_client(
             active_registry,
             config=active_config,
             confirmation_ui=confirmation_ui,
+            telemetry=telemetry,
         ),
         instructions_provider=memory.build_assistant_instructions if memory else None,
     )
@@ -158,6 +163,7 @@ def build_conversation_orchestrator(
     memory: AtlasMemory | None = None,
     confirmation_ui: ConfirmationUI | None = None,
     tool_bridge: ToolBridge | None = None,
+    telemetry: object | None = None,
 ) -> tuple[AtlasConversationOrchestrator, object]:
     provider = create_wake_word_provider_from_config(config)
     wake_word_listener = WakeWordListener(config=config, provider=provider, lifecycle=lifecycle)
@@ -172,6 +178,7 @@ def build_conversation_orchestrator(
         config=config,
         memory=memory,
         confirmation_ui=confirmation_ui,
+        telemetry=telemetry,
     )
     audio_pipeline = build_audio_pipeline(config, realtime_client)
     return (
@@ -182,6 +189,7 @@ def build_conversation_orchestrator(
             realtime_client=realtime_client,
             audio_pipeline=audio_pipeline,
             memory=memory,
+            telemetry=telemetry,
         ),
         provider,
     )
@@ -412,7 +420,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         load_config(env_file=env_path),
         base_dir=env_path.parent if env_path else None,
     )
-    setup_logging(config.log_level, log_path=config.log_path)
+    telemetry = build_telemetry_store(config)
+    setup_logging(config.log_level, log_path=config.log_path, telemetry=telemetry)
 
     if args.live_audio_check:
         return run_live_audio_check(
@@ -446,6 +455,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         registry=registry,
         config=config,
         confirmation_ui=tray_app,
+        telemetry=telemetry,
     )
     _bind_confirmation_runtime_actions(tray_app, tool_bridge)
     tray_app.bind_memory_action_handler(
@@ -460,6 +470,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         memory=memory,
         confirmation_ui=tray_app,
         tool_bridge=tool_bridge,
+        telemetry=telemetry,
     )
     push_to_talk_controller = PushToTalkController(
         config=config,

@@ -1,6 +1,6 @@
 # AtlasPerfectAssistantTracer
 
-Son guncelleme: 2026-05-06
+Son guncelleme: 2026-05-07
 
 Bu dosya Atlas'i hizli, az hatali, realtime calisan ve gercek bir sesli
 asistan hissi veren urun haline getirmek icin yeni aktif plan/tracer dosyasidir.
@@ -679,7 +679,7 @@ Son sonuc:
 
 ## Phase 18 - Local Telemetry ve Product Metrics
 
-Durum: Opsiyonel/Beklemede.
+Durum: Tamamlandi.
 
 Amac:
 
@@ -699,6 +699,33 @@ Kabul kriterleri:
 - Telemetry disabled ise yeni event yazilmaz.
 - Diagnostic bundle sadece masked summary icerir.
 
+Tamamlanan ciktilar:
+
+- `atlas/app/telemetry.py` eklendi: `atlas.telemetry.v1` JSONL event store'u
+  bounded event count/file size uygular, secret'lari maskeler ve metin/komut
+  alanlarini preview + length formatina cevirir.
+- Config, `.env.example`, persisted settings ve settings UI su alanlari
+  destekler: `ATLAS_TELEMETRY_ENABLED`, `ATLAS_TELEMETRY_PATH`,
+  `ATLAS_TELEMETRY_MAX_EVENTS`, `ATLAS_TELEMETRY_MAX_FILE_BYTES`.
+- Frozen/dev runtime path resolution telemetry dosyasini da user-data kokune
+  cozer; release smoke telemetry path ve disabled davranisini dogrular.
+- Conversation orchestration latency/reconnect/transport error eventlerini,
+  confirmation manager pending/approved/cancelled/timed_out eventlerini ve
+  global crash reporter crash eventlerini telemetry store'a yazabilir.
+- `DiagnosticExporter`, raw telemetry event dosyasini bundle'a koymak yerine
+  masked summary ekler: event count, event type counts, crash count,
+  reconnect count, confirmation count ve P95 latency metricleri.
+- Yeni test dosyasi: `atlas/tests/test_phase18_local_telemetry.py`.
+
+Son sonuc:
+
+- `python -m ruff format .` basarili.
+- `python -m ruff check .` basarili.
+- `python -m pytest -q` basarili: 226 passed.
+- `python -m atlas.app.main --release-smoke` basarili.
+- `python scripts/build.py` basarili; PyInstaller build ve build icindeki
+  frozen release smoke gecti.
+
 ## Phase Takip Tablosu
 
 | Phase | Durum | Cikis Kriteri |
@@ -710,7 +737,7 @@ Kabul kriterleri:
 | 15 - Gercek Ses Deneyimi | Tamamlandi | live audio checklist ve voice UX fake-first testleri gecti |
 | 16 - Tool Yetkinligi ve Guvenlik | Tamamlandi | guvenli tool kapsam genisledi, HIGH policy bozulmadi |
 | 17 - Release Hardening | Tamamlandi | dev + frozen smoke gecer |
-| 18 - Local Telemetry | Opsiyonel | masked local metrics calisir |
+| 18 - Local Telemetry | Tamamlandi | masked local metrics calisir |
 
 ## Calisma Kurallari
 
@@ -727,5 +754,5 @@ Kabul kriterleri:
 
 ## Kesin Sonraki Adim
 
-Phase 18 opsiyonel local telemetry/product metrics ya da release adayinda real
-Windows makinede manuel tray/audio QA ile devam et.
+Release adayinda real Windows makinede manuel tray/audio QA ve gercek kurulum
+kontrolleri ile devam et.

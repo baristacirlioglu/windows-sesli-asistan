@@ -82,6 +82,7 @@ class AtlasConversationOrchestrator:
         realtime_client: RealtimeClient,
         audio_pipeline: AudioPipeline | None = None,
         memory: AtlasMemory | None = None,
+        telemetry: object | None = None,
         clock: Callable[[], float] | None = None,
     ) -> None:
         self.config = config
@@ -90,6 +91,7 @@ class AtlasConversationOrchestrator:
         self.realtime_client = realtime_client
         self.audio_pipeline = audio_pipeline
         self.memory = memory
+        self.telemetry = telemetry
         self.latency_tracer = RealtimeLatencyTracer(clock=clock)
         self.last_error: str | None = None
         self._history: list[ConversationRecord] = []
@@ -229,6 +231,7 @@ class AtlasConversationOrchestrator:
                 if session.state is RealtimeSessionState.ERROR:
                     raise RuntimeError(session.last_error or "Realtime session failed.")
                 self.latency_tracer.mark_session_connected()
+                self._record_latency_snapshot("session_connect")
 
             if self.audio_pipeline and (
                 not self.audio_pipeline.is_running or not self.audio_pipeline.is_input_enabled
@@ -260,6 +263,14 @@ class AtlasConversationOrchestrator:
             lifecycle_state=self.lifecycle.state.value,
             input_source=requested_source,
         )
+        self._record_telemetry(
+            "conversation.session_started",
+            {
+                "input_source": requested_source,
+                "session_state": session.state.value,
+                "latency": self.latency_snapshot.to_dict(),
+            },
+        )
         logger.info(
             "conversation_session_started",
             extra={
@@ -283,16 +294,22 @@ class AtlasConversationOrchestrator:
             if session.state is RealtimeSessionState.ERROR:
                 raise RuntimeError(session.last_error or "Realtime session failed.")
             self.latency_tracer.mark_session_connected()
+            self._record_latency_snapshot("preconnect")
         except Exception as exc:
             self.last_error = str(exc)
             self.latency_tracer.mark_error(str(exc))
             logger.warning("realtime_preconnect_failed", extra={"error": str(exc)})
             self._record(ConversationRecordKind.ERROR, message=f"Realtime preconnect: {exc}")
+            self._record_telemetry("realtime.preconnect_failed", {"error": str(exc)})
             return False
 
         logger.info(
             "realtime_preconnected",
             extra={"session_state": session.state.value, "model": self.config.model},
+        )
+        self._record_telemetry(
+            "realtime.preconnected",
+            {"session_state": session.state.value, "latency": self.latency_snapshot.to_dict()},
         )
         return True
 
@@ -621,7 +638,10 @@ class AtlasConversationOrchestrator:
             return
         self._active_assistant_playback.in_progress = True
         self._active_assistant_playback.audio_played_ms += duration_ms
+        before = self.latency_snapshot.first_assistant_audio_ms
         self.latency_tracer.mark_first_assistant_audio()
+        if before is None and self.latency_snapshot.first_assistant_audio_ms is not None:
+            self._record_latency_snapshot("first_assistant_audio")
 
     def _resume_wake_word_listening(self) -> None:
         if self.lifecycle.state is AtlasState.SHUTTING_DOWN:
@@ -652,6 +672,10 @@ class AtlasConversationOrchestrator:
         self._record(
             ConversationRecordKind.ERROR,
             message=f"Transport error during {operation}: {error}",
+        )
+        self._record_telemetry(
+            "realtime.transport_error",
+            {"operation": operation, "message": error},
         )
         self.close_active_session()
         self._attempt_bounded_reconnect()
@@ -685,10 +709,29 @@ class AtlasConversationOrchestrator:
                         "error": str(retry_exc),
                     },
                 )
+                self._record_telemetry(
+                    "realtime.reconnect_attempt",
+                    {
+                        "attempt": attempt,
+                        "max_attempts": max_attempts,
+                        "success": False,
+                        "error": str(retry_exc),
+                    },
+                )
                 continue
 
             self.last_error = None
             self.latency_tracer.mark_reconnect_finished()
+            self._record_latency_snapshot("reconnect")
+            self._record_telemetry(
+                "realtime.reconnect_attempt",
+                {
+                    "attempt": attempt,
+                    "max_attempts": max_attempts,
+                    "success": True,
+                    "latency": self.latency_snapshot.to_dict(),
+                },
+            )
             logger.info(
                 "realtime_reconnect_attempt_succeeded",
                 extra={"attempt": attempt, "max_attempts": max_attempts},
@@ -722,6 +765,7 @@ class AtlasConversationOrchestrator:
             event_type = event.get("type")
             if event_type == INPUT_AUDIO_BUFFER_APPEND_EVENT:
                 self.latency_tracer.mark_first_audio_frame_sent()
+                self._record_latency_snapshot("first_audio_frame")
                 self._record(
                     ConversationRecordKind.USER_AUDIO,
                     event_type=event_type,
@@ -745,6 +789,21 @@ class AtlasConversationOrchestrator:
     def _record(self, kind: ConversationRecordKind, **payload: Any) -> None:
         self._history.append(ConversationRecord(kind=kind, payload=dict(payload)))
         self._persist_record(kind, payload)
+
+    def _record_latency_snapshot(self, source: str) -> None:
+        self._record_telemetry(
+            "realtime.latency",
+            {"source": source, "latency": self.latency_snapshot.to_dict()},
+        )
+
+    def _record_telemetry(self, event_type: str, data: Mapping[str, Any]) -> None:
+        record = getattr(self.telemetry, "record", None)
+        if not callable(record):
+            return
+        try:
+            record(event_type, data)
+        except Exception:
+            logger.exception("conversation_telemetry_record_failed")
 
     def _persist_record(self, kind: ConversationRecordKind, payload: Mapping[str, Any]) -> None:
         if kind is ConversationRecordKind.SESSION_STARTED:

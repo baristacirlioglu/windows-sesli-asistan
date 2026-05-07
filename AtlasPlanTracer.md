@@ -8,9 +8,9 @@ Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 ## Mevcut Asama
 
 Tarihsel not: Bu dosya Phase 9 kaydini korur. Aktif phase takibi
-`AtlasPerfectAssistantTracer.md` icindedir. 2026-05-06 Phase 17 release
-hardening tamamlandi; frozen release mutable dosyalari bundle root yerine
-user-data kokune cozer ve genisletilmis dev/frozen release smoke kapsamindadir.
+`AtlasPerfectAssistantTracer.md` icindedir. 2026-05-07 Phase 18 local telemetry
+tamamlandi; frozen release mutable dosyalari bundle root yerine user-data
+kokune cozer ve local telemetry de bounded/masked user-data path kapsamindadir.
 
 Phase 9 tamamlandi. Proje artik Phase 1-8'deki tum sinirlar ve Phase 9
 PyInstaller paketleme, Startup folder shortcut yonetimi, release smoke testi
@@ -313,12 +313,12 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 11: Telemetry & Production Analytics (Opsiyonel/Planlanan) veya dogrudan Release.
+Release adayinda real Windows makinede manuel tray/audio QA.
 
 Siradaki net adimlar:
 
-1. Opsiyonel olarak, uretim (production) performansini ve asistan metriklerini takip etmek icin telemetry altyapisinin tasarimi.
-2. Eger telemetry istenmiyorsa, projenin tamamen release (v1.0) hazirliginin yapilmasi ve yayinlanmasi.
+1. Gercek Windows makinede tray/audio/realtime kurulum QA.
+2. Frozen bundle smoke sonucunu release oncesi tekrar calistirma.
 
 ## Karar Kaydi
 

@@ -72,6 +72,7 @@ class DiagnosticExportPlan:
     limits: DiagnosticExportLimits
     include_status: bool = True
     include_settings: bool = True
+    include_telemetry: bool = True
 
 
 @dataclass(frozen=True)
@@ -108,6 +109,7 @@ class DiagnosticExporter:
         log_sources: list[DiagnosticLogSource] | tuple[DiagnosticLogSource, ...] | None = None,
         status: Any | None = None,
         settings: Any | None = None,
+        telemetry: Any | None = None,
     ) -> DiagnosticExportResult:
         destination = Path(output_path)
         sources = (
@@ -128,6 +130,7 @@ class DiagnosticExporter:
             "limits": asdict(self.limits),
             "status": mask_sensitive_data(diagnostic_payload(status)),
             "settings": mask_sensitive_data(diagnostic_payload(settings)),
+            "telemetry": mask_sensitive_data(diagnostic_payload(telemetry)),
             "log_sources": [asdict(source) for source in sources],
             "logs": [asdict(log) for log in logs],
         }
@@ -223,6 +226,7 @@ def export_runtime_diagnostics(
     *,
     status: Any | None = None,
     settings: Any | None = None,
+    telemetry: Any | None = None,
     extra_log_paths: list[str | Path] | tuple[str | Path, ...] = (),
     clock: Callable[[], datetime] | None = None,
     exporter: DiagnosticExporter | None = None,
@@ -238,6 +242,7 @@ def export_runtime_diagnostics(
         log_sources=plan.log_sources,
         status=diagnostic_payload(status),
         settings=diagnostic_payload(settings),
+        telemetry=telemetry if telemetry is not None else _telemetry_summary_from_config(config),
     )
     return plan, result
 
@@ -275,6 +280,15 @@ def build_diagnostic_export_plan(
         log_sources=discover_diagnostic_log_sources(config, extra_log_paths=extra_log_paths),
         limits=DiagnosticExportLimits.from_config(config),
     )
+
+
+def _telemetry_summary_from_config(config: AtlasConfig) -> dict[str, Any]:
+    try:
+        from atlas.app.telemetry import telemetry_summary_from_config
+
+        return telemetry_summary_from_config(config)
+    except Exception as exc:
+        return {"enabled": getattr(config, "telemetry_enabled", False), "error": str(exc)}
 
 
 def discover_diagnostic_log_sources(

@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-06 (Phase 17 tamamlandi)
+Son guncelleme: 2026-05-07 (Phase 18 tamamlandi)
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -57,11 +57,15 @@ yetkinligi/guvenligi tamamlandi. Phase 17 ile PyInstaller `--onedir` release
 hardening tamamlandi: frozen mutable dosyalar bundle/repo yerine user-data
 kokune cozulur, startup shortcut target/working directory/args sozlesmesi
 testlidir, release smoke config/path/fallback/no-secret kontrollerini kapsar.
+Phase 18 ile internet'e gondermeyen local telemetry/product metrics katmani
+eklendi: bounded/masked JSONL store, P95 latency/crash/reconnect/confirmation
+summary, diagnostics export icinde masked telemetry summary ve kapatilabilir
+telemetry settingleri tamamlandi.
 
 ## Mevcut Mimari
 
 - `atlas/app`: config yukleme, logging, uygulama lifecycle'i, conversation
-  orchestration ve bootstrap.
+  orchestration, local telemetry ve bootstrap.
 - `atlas/audio`: wake word katmani, mikrofon, hoparlor ve Realtime audio
   pipeline adapter arayuzleri.
 - `atlas/realtime`: Realtime WebSocket/fake transport, client/session/event,
@@ -357,6 +361,22 @@ testlidir, release smoke config/path/fallback/no-secret kontrollerini kapsar.
   - Release smoke config load, safe defaults, path kararlarini, desktop
     fallback'i, optional wake/speech fallback'i, API key yokken startup'i ve
     no-secret persistence/export kontrollerini fake-first dogrular.
+- Phase 18 local telemetry/product metrics tamamlandi:
+  - `atlas/app/telemetry.py`, `atlas.telemetry.v1` JSONL event store'u ekler;
+    eventler bounded kalir, secret degerleri maskelenir ve metin/komut benzeri
+    alanlar preview + length formatina cevrilir.
+  - Config ve settings UI alanlari eklendi:
+    `ATLAS_TELEMETRY_ENABLED`, `ATLAS_TELEMETRY_PATH`,
+    `ATLAS_TELEMETRY_MAX_EVENTS`, `ATLAS_TELEMETRY_MAX_FILE_BYTES`.
+  - Runtime path resolution telemetry dosyasini da user-data kokune cozer.
+  - Conversation orchestration latency/reconnect/transport eventlerini,
+    confirmation manager pending/approved/cancelled/timed_out eventlerini ve
+    global crash reporter crash eventlerini local metrics store'a yazabilir.
+  - `DiagnosticExporter`, raw telemetry JSONL yerine masked summary ekler:
+    event count, event type counts, crash count, reconnect count,
+    confirmation count ve P95 latency metricleri.
+  - Telemetry disabled ise yeni event yazilmaz; release smoke telemetry path,
+    masking, disabled davranis ve diagnostics summary sinirlarini dogrular.
 
 ## Bilinen Eksikler
 
@@ -377,6 +397,8 @@ testlidir, release smoke config/path/fallback/no-secret kontrollerini kapsar.
   pywebview result/detail gorunumune baglandi.
 - Paketleme `--onedir` olarak build/smoke edilebilir durumdadir; son kullanici
   makinesinde real tray/audio QA halen manuel release adimidir.
+- Local telemetry Atlas'in calisma kalitesini olcmeye yarar; tek basina real
+  audio, API key, wake model veya desktop dependency eksiklerini gidermez.
 
 ## Dogrulama Komutlari
 
@@ -519,17 +541,17 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-06 tarihinde Phase 17 tamamlandiktan sonra:
+2026-05-07 tarihinde Phase 18 tamamlandiktan sonra:
 
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest -q` basarili oldu; 220 test gecti.
+- `python -m pytest -q` basarili oldu; 226 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili oldu; exit code 0.
 - `python scripts/build.py` basarili oldu; ruff format check, ruff lint,
   pytest, PyInstaller build ve build icindeki frozen smoke gecti.
 - `dist\atlas-assistant\atlas-assistant.exe --release-smoke` frozen bundle
-  uzerinde basarili oldu; exit code 0.
+  uzerinde build icinde basarili oldu; exit code 0.
 
 ## Kesin Sonraki Asama
 
-Phase 18 opsiyonel local telemetry/product metrics veya release adayinda real
-Windows makinede manuel tray/audio QA.
+Release adayinda real Windows makinede manuel tray/audio QA ve gercek kurulum
+kontrolleri.

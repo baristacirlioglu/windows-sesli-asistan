@@ -414,6 +414,9 @@ known issues ve handoff icin `docs/v1_release_checklist.md` eklendi.
   - Frozen exe no-key/mock wake/fake audio safe mode'da acildiginda artik
     console'da first-run setup hint'i yazar; bu modun neden sesli cevap
     vermedigini kullaniciya soyler.
+  - Windows Speech recognizer eksikse wake provider mock'a duser ve gercek
+    wake-word duyamaz. Canli Realtime voice QA icin wake-word bypass eden
+    `--live-realtime-now` CLI modu eklendi.
 
 ## Bilinen Eksikler
 
@@ -443,6 +446,9 @@ known issues ve handoff icin `docs/v1_release_checklist.md` eklendi.
 - Frozen exe `%LOCALAPPDATA%\Atlas\.env` yokken safe defaults ile calisir ve
   sesli cevap vermez; real voice icin rotated local API key, real Realtime,
   real audio ve real wake provider ayarlari gerekir.
+- Windows Speech recognizer hedef makinede kurulu olmayabilir; bu durumda
+  `windows_speech` provider mock fallback'e duser. Workaround:
+  `--live-realtime-now`, Vosk model path veya openWakeWord model path.
 
 ## Dogrulama Komutlari
 
@@ -614,7 +620,7 @@ Onceki Phase 3 ana dosyalari:
 2026-05-07 tarihinde Phase 20 tamamlandiktan sonra:
 
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest -q` basarili oldu; 235 test gecti.
+- `python -m pytest -q` basarili oldu; 237 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili oldu; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili oldu; exit code 0.
   Kaynak ortamda real Realtime/audio ayarlari secili gorundu, ancak readiness

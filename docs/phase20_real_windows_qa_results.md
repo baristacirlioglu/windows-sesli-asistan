@@ -232,7 +232,8 @@ Carry every unresolved row into `docs/v1_release_checklist.md`.
 
 | ID | Severity | Area | Status | Owner | Workaround | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| P20-KI-001 | Medium | First-run voice UX | Mitigated | Atlas | Create `%LOCALAPPDATA%\Atlas\.env` with a rotated `OPENAI_API_KEY`, `ATLAS_REALTIME_ENABLED=true`, `ATLAS_REALTIME_MOCK_MODE=false`, `ATLAS_AUDIO_FAKE_MODE=false` and a real wake provider. | Frozen exe launched in safe defaults with no AppData `.env`, mock wake word and fake/mock Realtime, so it printed logs but did not answer. Runtime now prints explicit startup mode hints. |
+| P20-KI-001 | Medium | First-run voice UX | Mitigated | Atlas | Create `%LOCALAPPDATA%\Atlas\.env` with a rotated `OPENAI_API_KEY`, `ATLAS_REALTIME_ENABLED=true`, `ATLAS_REALTIME_MOCK_MODE=false`, `ATLAS_AUDIO_FAKE_MODE=false` and a real wake provider; or run `--live-realtime-now` for wake-word-free voice QA. | Frozen exe launched in safe defaults with no AppData `.env`, mock wake word and fake/mock Realtime, so it printed logs but did not answer. Runtime now prints explicit startup mode hints. |
+| P20-KI-002 | Medium | Wake word | Open | Atlas | Install a Windows speech recognizer, configure Vosk/openWakeWord with a local model, or run `dist\atlas-assistant\atlas-assistant.exe --live-realtime-now --live-realtime-max-duration-seconds 180` to test live voice without wake word. | Windows speech provider failed with `No Windows speech recognizer is installed`, then fell back to mock. Realtime did connect, but mock wake word cannot hear the user, so no conversation started. |
 
 ## Release Decision
 

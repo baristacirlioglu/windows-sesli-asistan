@@ -825,11 +825,13 @@ Tamamlanan ciktilar:
 - `atlas/app/main.py`, no-key/mock wake/fake audio safe mode'da runtime startup
   hint'leri basacak sekilde guncellendi; exe'nin neden sesli cevap vermedigini
   first-run'da aciklar.
+- Windows Speech provider eksiginde wake-word beklemeden canli ses QA yapmak
+  icin `--live-realtime-now` CLI modu eklendi.
 
 Son sonuc:
 
 - `python -m ruff check .` basarili.
-- `python -m pytest -q` basarili: 235 passed.
+- `python -m pytest -q` basarili: 237 passed.
 - `python -m atlas.app.main --release-smoke` basarili.
 - `python -m atlas.app.main --release-readiness` basarili; kaynak ortamda real
   Realtime/audio ayarlari inspect edildi ama network/audio stream acilmadi.

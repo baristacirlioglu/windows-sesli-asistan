@@ -700,6 +700,8 @@ Tamamlanan ciktilar:
 - `atlas/app/main.py`, frozen/source runtime safe defaults ile acildiginda
   eksik API key, Realtime mock mode, mock wake word ve fake audio durumlarini
   kullaniciya console hint'i olarak yazar.
+- `--live-realtime-now`, real wake-word provider kurulu olmadiginda bounded live
+  Realtime voice conversation'i manual olarak baslatir.
 
 ## Surekli Handoff Kurali
 

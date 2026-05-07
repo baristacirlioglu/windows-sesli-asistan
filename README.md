@@ -23,6 +23,8 @@ Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
 denenir. Real desktop shell varsayilan degildir;
 `ATLAS_DESKTOP_SHELL_BACKEND=pystray_pywebview` veya
 `--shell-backend pystray_pywebview` ile opsiyonel olarak acilir.
+Wake-word provider eksikse canli ses testi wake-word beklemeden
+`--live-realtime-now` ile baslatilabilir.
 
 ## Proje Hafizasi
 
@@ -517,6 +519,9 @@ $env:ATLAS_REALTIME_MOCK_MODE = "false"
 $env:ATLAS_AUDIO_FAKE_MODE = "false"
 $env:ATLAS_DESKTOP_SHELL_BACKEND = "pystray_pywebview"
 python -m atlas.app.main --shell-backend pystray_pywebview
+
+# Wake-word provider yoksa dogrudan canli konusma testi:
+python -m atlas.app.main --live-realtime-now --live-realtime-max-duration-seconds 180
 ```
 
 HIGH risk tool istekleri hem confirmation UI'da hem de sesli sonuc metninde

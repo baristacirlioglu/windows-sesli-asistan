@@ -5,6 +5,7 @@ from pathlib import Path
 from atlas.app.config import AtlasConfig
 from atlas.app.lifecycle import AtlasLifecycle
 from atlas.app.main import (
+    _parse_args,
     main,
     pump_realtime_io_once,
     run_runtime_loop,
@@ -42,6 +43,27 @@ def test_runtime_startup_messages_explain_safe_first_run(tmp_path: Path) -> None
     assert any("Realtime is in safe/mock mode" in message for message in messages)
     assert any("does not listen to your microphone" in message for message in messages)
     assert any("Audio fake mode is on" in message for message in messages)
+
+
+def test_runtime_startup_messages_explain_wake_word_fallback() -> None:
+    config = make_config(
+        openai_api_key="test-key",
+        realtime_enabled=True,
+        realtime_mock_mode=False,
+        audio_fake_mode=False,
+        wake_word_provider="windows_speech",
+    )
+
+    messages = runtime_startup_messages(config, active_wake_provider="mock")
+
+    assert any("windows_speech fell back to mock" in message for message in messages)
+    assert any("--live-realtime-now" in message for message in messages)
+
+
+def test_live_realtime_now_cli_flag_is_accepted() -> None:
+    args = _parse_args(["--live-realtime-now"])
+
+    assert args.live_realtime_now is True
 
 
 def test_runtime_loop_pumps_active_realtime_until_shutdown() -> None:

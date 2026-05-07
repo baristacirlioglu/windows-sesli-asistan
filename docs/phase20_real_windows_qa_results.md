@@ -29,10 +29,10 @@ Use `[REDACTED]` when evidence might contain a secret or personal value.
 | Python version | Python 3.13.5 |
 | Source or frozen | Source and frozen automated gates run; manual real gates pending |
 | Bundle path | `dist\atlas-assistant` |
-| API key storage | Local ignored `.env`, `ATLAS_ENV_FILE` or process env only |
-| Audio devices | Pending, redact private device names if needed |
-| Wake provider/model | Pending, model path outside repo |
-| Desktop shell backend | Pending |
+| API key storage | Local ignored config detected by readiness; raw key not recorded |
+| Audio devices | System default input/output |
+| Wake provider/model | Vosk configured locally; model path outside tracked docs |
+| Desktop shell backend | `headless` for automated checks; real tray/window pending |
 
 ## Automated Gate Record
 
@@ -102,22 +102,22 @@ $env:ATLAS_AUDIO_FAKE_MODE = "false"
 python -m atlas.app.main --live-audio-check --live-audio-check-start-streams
 ```
 
-Result: Not run
+Result: Programmatic stream probe passed; human device/audibility confirmation pending
 
 Checklist:
 
 - [ ] Selected/default input and output devices are correct.
-- [ ] Microphone stream starts and stops once without hanging.
-- [ ] Speaker stream starts and stops once without hanging.
-- [ ] Sample format is expected: 24000 Hz, mono, 16-bit PCM unless changed.
-- [ ] Buffer frames and speaker jitter values are visible and reasonable.
+- [x] Microphone stream starts and stops once without hanging.
+- [x] Speaker stream starts and stops once without hanging.
+- [x] Sample format is expected: 24000 Hz, mono, 16-bit PCM unless changed.
+- [x] Buffer frames and speaker jitter values are visible and reasonable.
 - [ ] Invalid or unavailable devices show clear user-facing error and technical
       diagnostic detail.
 
 Evidence:
 
-- Device summary: Pending
-- Stream probe result: Pending
+- Device summary: System default input and output; 24000 Hz, mono, 16-bit PCM
+- Stream probe result: PASS; microphone started and speaker started
 - Known issue IDs: Pending
 
 ## Manual Wake-Word Result

@@ -1,6 +1,6 @@
 # AtlasPlanTracer
 
-Son guncelleme: 2026-05-07 (Phase 19 tamamlandi)
+Son guncelleme: 2026-05-07 (Phase 20 QA kayit/handoff tamamlandi)
 
 Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 `CurrentState.md` ve `FullAtlasImplementationPlan.md` ile durum dogrulanmalidir.
@@ -13,7 +13,10 @@ tamamlandi; frozen release mutable dosyalari bundle root yerine user-data
 kokune cozer ve local telemetry de bounded/masked user-data path kapsamindadir.
 2026-05-07 Phase 19 release candidate QA tamamlandi; fake-first
 `--release-readiness` komutu ve `docs/phase19_release_candidate_qa.md` manual
-real Windows QA runbook'u aktif release kapisidir.
+real Windows QA runbook'u aktif release kapisidir. 2026-05-07 Phase 20 ile
+`docs/phase20_real_windows_qa_results.md` QA sonuc artifact'i ve
+`docs/v1_release_checklist.md` v1.0 release checklist/known issues handoff'u
+eklendi.
 
 Phase 9 tamamlandi. Proje artik Phase 1-8'deki tum sinirlar ve Phase 9
 PyInstaller paketleme, Startup folder shortcut yonetimi, release smoke testi
@@ -259,24 +262,45 @@ mock/dev guvenli moddur.
   conversation summary tablolarina ayrildi; empty state metinleri eklendi.
 - Diagnostic result HTML'i basari/hata banner'i ve source-level status siniflari
   ile final okunabilirlik polish'i aldi.
+- Phase 20'de `docs/phase20_real_windows_qa_results.md`, Phase 19 runbook'una
+  gore source/frozen gate ve manual tray/audio/wake-word/Realtime/PTT/Startup/
+  diagnostics/telemetry sonuc kaydi icin eklendi.
+- Phase 20'de `docs/v1_release_checklist.md`, v1.0 release gate, known issues
+  ve handoff kararlarini tek dokumanda toplamak icin eklendi.
+- Phase 20'de `docs/phase19_release_candidate_qa.md`, sonuc artifact'i ve v1.0
+  checklist'e yonlendirecek sekilde guncellendi.
+- Phase 20'de `atlas/tests/test_phase20_release_docs.py`, release QA
+  dokumanlarinin required manual gate ve fake-first secret guvenligi notlarini
+  tasidigini dogrular.
 
 ## Aktif Durum
 
-Tarihsel Phase 9 tamamlandi. Guncel aktif durumda Phase 19 da tamamlandi:
-release adayinda source/frozen smoke'a ek olarak fake-first readiness komutu ve
-manual real Windows QA runbook'u hazirdir.
+Tarihsel Phase 9 tamamlandi. Guncel aktif durumda Phase 20 de tamamlandi:
+release adayinda source/frozen smoke'a ve fake-first readiness komutuna ek
+olarak manual real Windows QA sonuc artifact'i ve v1.0 release
+checklist/handoff'u hazirdir.
 
-- `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili.
-- `python -m pytest -q` basarili; 232 test gecti.
+- `python -m pytest -q` basarili; 234 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili; exit code 0.
+  Kaynak ortamda real Realtime/audio ayarlari inspect edildi ama network veya
+  audio stream acilmadi.
 - `python scripts/build.py` basarili; PyInstaller build ve frozen smoke gecti.
-- `dist/atlas-assistant/atlas-assistant.exe --release-smoke` basarili;
-  frozen bundle exit code 0.
 - `dist/atlas-assistant/atlas-assistant.exe --release-readiness` basarili;
   frozen bundle exit code 0.
-- Bundle boyutu: ~59 MB toplam, ~5.2 MB exe.
+
+Phase 20 kapsaminda degisen/eklenen dosyalar:
+
+- `docs/phase20_real_windows_qa_results.md` (yeni)
+- `docs/v1_release_checklist.md` (yeni)
+- `atlas/tests/test_phase20_release_docs.py` (yeni)
+- `docs/phase19_release_candidate_qa.md`
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
 
 Phase 19 kapsaminda degisen/eklenen dosyalar:
 
@@ -333,14 +357,18 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 19 runbook'una gore real Windows makinede manuel tray/audio/realtime/
-wake-word/startup QA.
+`docs/phase20_real_windows_qa_results.md` icindeki Pending manual QA
+alanlarini hedef Windows makinede doldurmak ve unresolved issue'lari
+`docs/v1_release_checklist.md` known issues tablosunda release kararina
+baglamak.
 
 Siradaki net adimlar:
 
 1. Gercek Windows makinede `docs/phase19_release_candidate_qa.md` runbook'unu
-   islet ve sonuc/known issue kaydi tut.
-2. Frozen bundle smoke/readiness sonucunu release oncesi tekrar calistirma.
+   islet ve sonucu `docs/phase20_real_windows_qa_results.md` icine kaydet.
+2. Kalan issue'lari `docs/v1_release_checklist.md` tablosunda owner,
+   severity, workaround ve release karariyla kapat.
+3. Frozen bundle smoke/readiness sonucunu release oncesi tekrar calistirma.
 
 ## Karar Kaydi
 
@@ -485,7 +513,8 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 10'a (QA/stabilizasyon) devam et.
+6. Aktif sonraki is olarak Phase 20 manual result alanlarini doldur veya v1.0
+   release checklist kararlarini tamamla.
 
 ## Acik Sorular
 

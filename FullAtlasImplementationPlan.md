@@ -1,6 +1,6 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-07 (Phase 19 release candidate QA notu)
+Son guncelleme: 2026-05-07 (Phase 20 real Windows QA kayit/handoff notu)
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
@@ -668,6 +668,35 @@ Tamamlanan ciktilar:
   uygulanacak manuel QA checklist'ini tanimlar.
 - `atlas/tests/test_phase19_release_candidate_qa.py`, fake-first readiness,
   real-mode fail, secret-output korumasi ve CLI flag davranisini dogrular.
+
+## Phase 20 - Real Windows QA Kaydi ve v1.0 Handoff
+
+Durum: Tamamlandi.
+
+Kapsam:
+
+- Phase 19 runbook'unu isletecek release sahibinin sonuc kaydedebilmesi icin
+  tracked, secret-safe QA artifact'i ekle.
+- v1.0 release checklist, known issues ve handoff kararlarini tek dokumanda
+  topla.
+- Gercek API key, real audio device, desktop dependency veya Startup shortcut
+  mutation gerektiren adimlari otomasyona alma; explicit manual checklist
+  olarak birak.
+- Readiness ve fake-first test sinirlarini bozmadan dokuman artifact'lerinin
+  kayit formatini test et.
+
+Tamamlanan ciktilar:
+
+- `docs/phase20_real_windows_qa_results.md`, automated source/frozen gate
+  sonucunu ve manual tray/window, audio, wake-word, Realtime/PTT, Startup,
+  diagnostics/telemetry sonucunu kaydetmek icin eklendi.
+- `docs/v1_release_checklist.md`, release gate tablosunu, known issues/handoff
+  kararlarini ve release decision rubric'ini tanimlar.
+- `docs/phase19_release_candidate_qa.md`, Phase 20 result artifact'i ve v1.0
+  checklist'e baglandi.
+- `atlas/tests/test_phase20_release_docs.py`, dokumanlarin required manual
+  gate'leri, readiness kayit alanlarini ve fake-first/secret guvenligi notunu
+  tasidigini dogrular.
 
 ## Surekli Handoff Kurali
 

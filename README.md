@@ -14,7 +14,10 @@ resolution, first-run guvenli varsayimlari ve genisletilmis release smoke testi
 sertlestirildi. Phase 18 ile internet'e gondermeyen bounded/masked local
 telemetry ve diagnostics icinde metric summary eklendi. Phase 19 ile release
 candidate icin fake-first readiness komutu ve real Windows manuel
-tray/audio/realtime/startup QA runbook'u eklendi.
+tray/audio/realtime/startup QA runbook'u eklendi. Phase 20 ile bu runbook'un
+sonuc kayit artifact'i ve v1.0 release checklist/known issues handoff
+dokumantasyonu eklendi; real API/audio/desktop/startup isleri yine explicit
+manual QA adimi olarak kalir.
 
 Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
 denenir. Real desktop shell varsayilan degildir;
@@ -919,7 +922,10 @@ gercek Windows uzerinde denenmesi gereken tray, audio, wake-word, Realtime,
 startup ve diagnostics adimlarini `MANUAL` olarak listeler. Hard failure yoksa
 exit code `0`, duzeltilmesi gereken release adayi problemi varsa `2` doner.
 
-Detayli manuel checklist: `docs/phase19_release_candidate_qa.md`.
+Detayli manuel checklist: `docs/phase19_release_candidate_qa.md`. Phase 20
+sonuc kaydi `docs/phase20_real_windows_qa_results.md` icinde tutulur; v1.0
+release gate ve known issues handoff'u `docs/v1_release_checklist.md`
+dosyasindadir.
 
 ### First Run Checklist
 
@@ -1018,6 +1024,22 @@ test-safe readiness kapisi ve dokumante edilmis manuel runbook ekler:
 - `test_phase19_release_candidate_qa.py`, readiness komutunun fake-first
   kaldigini, real Realtime key yoksa hard fail verdigini ve secret degerleri
   output'a yazmadigini dogrular.
+
+## Phase 20 Real Windows QA Kaydi ve v1.0 Handoff
+
+Phase 20, Phase 19 runbook'unu release kararina baglayan takip katmanidir:
+
+- `docs/phase20_real_windows_qa_results.md`, source/frozen smoke-readiness
+  sonucunu ve real Windows tray/window, audio, wake-word, Realtime voice,
+  push-to-talk, Startup, diagnostics ve telemetry manual QA sonucunu kaydetmek
+  icin tek artifact'tir.
+- `docs/v1_release_checklist.md`, v1.0 release gate'lerini, Phase 20'den
+  tasinacak known issue'lari ve release handoff kararlarini toplar.
+- Gercek `OPENAI_API_KEY`, real audio device, `desktop` extra veya Startup
+  shortcut mutation gerektiren adimlar otomasyona alinmadi; yalnizca acik
+  manual checklist olarak kaldilar.
+- `test_phase20_release_docs.py`, bu dokumanlarin manual QA kapilarini ve
+  fake-first guvenlik notlarini tasidigini dogrular.
 
 ## Historical Phase 9 Windows Paketleme ve Startup
 
@@ -1146,6 +1168,8 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Phase 19 runbook'una gore real Windows makinede manual tray/audio/realtime QA sonucunu kaydet.
-2. Frozen bundle smoke/readiness sonucunu yayin oncesi tekrar calistirma.
-3. Gercek kurulum notlarini ve kalan known issue'lari v1.0 release checklist'e tasima.
+1. `docs/phase20_real_windows_qa_results.md` icindeki Pending manual QA
+   alanlarini real Windows makine sonucuyla doldur.
+2. `docs/v1_release_checklist.md` icindeki gate status'lerini ve known issue
+   kararlarini release oncesi guncelle.
+3. Frozen bundle smoke/readiness sonucunu yayin oncesi tekrar calistirma.

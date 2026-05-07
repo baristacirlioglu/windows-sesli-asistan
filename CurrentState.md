@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-07 (Phase 19 tamamlandi)
+Son guncelleme: 2026-05-07 (Phase 20 QA kayit/handoff tamamlandi)
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -64,7 +64,9 @@ telemetry settingleri tamamlandi. Phase 19 ile release candidate QA kapisi
 eklendi: fake-first `--release-readiness` komutu config/path/secret/fallback/
 startup/diagnostics/telemetry durumunu raporlar, gercek Windows tray/audio/
 realtime/wake-word/startup kontrolleri `docs/phase19_release_candidate_qa.md`
-manual runbook'unda tutulur.
+manual runbook'unda tutulur. Phase 20 ile bu runbook'un sonuc kaydi icin
+`docs/phase20_real_windows_qa_results.md` artifact'i ve v1.0 release gate,
+known issues ve handoff icin `docs/v1_release_checklist.md` eklendi.
 
 ## Mevcut Mimari
 
@@ -399,6 +401,16 @@ manual runbook'unda tutulur.
   - Phase 19 testleri, readiness komutunun fake-first kaldigini, real Realtime
     key yokken fail verdigini, real audio probesuz manual gate oldugunu ve
     secret degerlerini output'a yazmadigini dogrular.
+- Phase 20 real Windows QA kayit/handoff tamamlandi:
+  - `docs/phase20_real_windows_qa_results.md`, Phase 19 runbook sonucunu
+    source/frozen automated gate ve manual tray/audio/wake-word/Realtime/PTT/
+    Startup/diagnostics/telemetry bolumleriyle kaydetmek icin eklendi.
+  - `docs/v1_release_checklist.md`, v1.0 release gate, known issues ve handoff
+    kararlarini tek checklist'te toplar.
+  - Gercek API key, real audio device, desktop dependency ve Startup mutation
+    otomasyona alinmadi; sadece explicit manual QA adimi olarak belgelendi.
+  - `atlas/tests/test_phase20_release_docs.py`, QA artifact'lerinin manual
+    gate'leri ve fake-first guvenlik notlarini tasidigini dogrular.
 
 ## Bilinen Eksikler
 
@@ -422,6 +434,9 @@ manual runbook'unda tutulur.
   manuel release adimidir.
 - Local telemetry Atlas'in calisma kalitesini olcmeye yarar; tek basina real
   audio, API key, wake model veya desktop dependency eksiklerini gidermez.
+- Phase 20 dokumanlari real QA sonucunu kaydetmek icin hazirdir; manual
+  bolumlerdeki `Pending` alanlari gercek hedef makine uzerinde doldurulmadan
+  v1.0 release karari verilmemelidir.
 
 ## Dogrulama Komutlari
 
@@ -435,6 +450,18 @@ python scripts/build.py
 dist\atlas-assistant\atlas-assistant.exe --release-smoke
 dist\atlas-assistant\atlas-assistant.exe --release-readiness
 ```
+
+Phase 20 kapsaminda degisen/eklenen ana dosyalar:
+
+- `docs/phase20_real_windows_qa_results.md` (yeni)
+- `docs/v1_release_checklist.md` (yeni)
+- `atlas/tests/test_phase20_release_docs.py` (yeni)
+- `docs/phase19_release_candidate_qa.md`
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
 
 Phase 19 kapsaminda degisen/eklenen ana dosyalar:
 
@@ -578,21 +605,23 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-07 tarihinde Phase 19 tamamlandiktan sonra:
+2026-05-07 tarihinde Phase 20 tamamlandiktan sonra:
 
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest -q` basarili oldu; 232 test gecti.
+- `python -m pytest -q` basarili oldu; 234 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili oldu; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili oldu; exit code 0.
+  Kaynak ortamda real Realtime/audio ayarlari secili gorundu, ancak readiness
+  sadece inspect/report yapti; network veya audio stream acilmadi.
 - `python scripts/build.py` basarili oldu; ruff format check, ruff lint,
   pytest, PyInstaller build ve build icindeki frozen smoke gecti.
-- `dist\atlas-assistant\atlas-assistant.exe --release-smoke` frozen bundle
-  uzerinde build icinde basarili oldu; exit code 0.
 - `dist\atlas-assistant\atlas-assistant.exe --release-readiness` frozen bundle
-  uzerinde basarili oldu; exit code 0.
+  uzerinde basarili oldu; mutable pathler `%LOCALAPPDATA%\Atlas` altina
+  cozuldu.
 
 ## Kesin Sonraki Asama
 
-Phase 19 runbook'una gore real Windows makinede manuel tray/audio/realtime/
-wake-word/startup QA sonucunu kaydetmek ve kalan known issue'lari v1.0 release
-checklist'e tasimak.
+`docs/phase20_real_windows_qa_results.md` icindeki Pending manual QA
+alanlarini gercek Windows makinede doldurmak, sonra unresolved issue'lari
+`docs/v1_release_checklist.md` icindeki v1.0 known issues tablosunda release
+kararina baglamak.

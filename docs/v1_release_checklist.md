@@ -1,0 +1,66 @@
+# v1.0 Release Checklist And Handoff
+
+Status: Automated gates passed; not ready for release until Phase 20 manual QA
+is recorded.
+
+This checklist is the v1.0 release handoff. It consumes the Phase 19 runbook and
+the Phase 20 result artifact:
+
+- Runbook: `docs/phase19_release_candidate_qa.md`
+- QA results: `docs/phase20_real_windows_qa_results.md`
+
+## Release Gate
+
+| Gate | Required evidence | Status | Notes |
+| --- | --- | --- | --- |
+| Source lint | `python -m ruff check .` | PASS | Fake-first |
+| Source tests | `python -m pytest -q` | PASS | 234 tests, no real API/audio/desktop |
+| Source smoke | `python -m atlas.app.main --release-smoke` | PASS | No real mutation |
+| Source readiness | `python -m atlas.app.main --release-readiness` | PASS | Manual gates expected |
+| Build | `python scripts/build.py` | PASS | PyInstaller build and frozen smoke passed |
+| Frozen smoke | `dist\atlas-assistant\atlas-assistant.exe --release-smoke` | PASS | Passed inside build script |
+| Frozen readiness | `dist\atlas-assistant\atlas-assistant.exe --release-readiness` | PASS | User-data paths under `%LOCALAPPDATA%\Atlas` |
+| Tray/window QA | Phase 20 tray section | Pending | Real desktop dependency only |
+| Audio QA | Phase 20 audio section | Pending | Real devices only |
+| Wake-word QA | Phase 20 wake-word section | Pending | Local model/provider only |
+| Realtime/PTT QA | Phase 20 Realtime section | Pending | Local ignored API key only |
+| Startup QA | Phase 20 Startup section | Pending | Explicit shortcut mutation only |
+| Diagnostics/telemetry QA | Phase 20 diagnostics section | Pending | Masked and bounded |
+| Secret review | Phase 20 evidence and diagnostics review | Pending | No tracked secrets |
+| Known issue triage | Table below | Pending | Owner/workaround required |
+
+## Known Issues And Handoff
+
+| ID | Severity | Area | Status | Owner | Release decision | Workaround |
+| --- | --- | --- | --- | --- | --- | --- |
+| V1-KI-001 | Medium | Wake word | Open | Release owner | Accept only if documented | No bundled `Hey Atlas` model; use `windows_speech`, `vosk` or local openWakeWord model path outside repo. |
+| V1-KI-002 | Medium | Realtime | Open | Release owner | Accept only if manual QA passes | Real Realtime requires explicit local `OPENAI_API_KEY`, `ATLAS_REALTIME_ENABLED=true` and `ATLAS_REALTIME_MOCK_MODE=false`. |
+| V1-KI-003 | Medium | Desktop shell | Open | Release owner | Accept if fallback behavior passes | `desktop` extra is optional; missing `pystray`/`pywebview` falls back to headless unless fallback is disabled. |
+| V1-KI-004 | Medium | Audio | Open | Release owner | Accept only with device QA evidence | Real microphone/speaker behavior depends on target hardware and remains manual. |
+| V1-KI-005 | Low | Startup | Open | Release owner | Accept only with manual install/remove evidence | Startup shortcut mutation is not automated and must be verified per user. |
+| V1-KI-006 | Medium | Tool capability | By design | Product owner | Accepted for v1.0 | WhatsApp send, PowerShell execution and screen control remain disabled even after confirmation. |
+| V1-KI-007 | Low | Telemetry | Open | Release owner | Accept if diagnostics review passes | Telemetry is local-only and diagnostics include summary, not raw JSONL. |
+| P20-KI-001 | TBD | Phase 20 manual QA | Pending | TBD | TBD | Replace this row with issues recorded in `docs/phase20_real_windows_qa_results.md`. |
+
+## Release Decision Rubric
+
+- Release can proceed only when all source and frozen automated gates pass.
+- Release can proceed only when Phase 20 manual tray, audio, wake-word,
+  Realtime/PTT, Startup and diagnostics/telemetry results are recorded.
+- `FAIL` or `BLOCKED` manual results require either a fix or an explicit owner,
+  severity, workaround and release decision in the known issues table.
+- Raw API keys, tokens, raw diagnostics bundles, raw telemetry JSONL and full
+  user transcripts must never be committed.
+- Known issues accepted for v1.0 must be visible in user-facing release notes or
+  first-run guidance when they affect setup or expected behavior.
+
+## Handoff Notes
+
+- Default release remains safe: headless shell, fake audio and Realtime mock mode
+  do not require API key, real devices or desktop dependencies.
+- Real Windows QA is opt-in and manual because it can touch local devices,
+  optional UI dependencies, OpenAI network and Startup shortcuts.
+- Diagnostics evidence should be referenced by local path or summary only; do
+  not commit generated diagnostic bundles.
+- After Phase 20 manual QA is completed, update the gate statuses above and
+  remove or replace placeholder `P20-KI-001`.

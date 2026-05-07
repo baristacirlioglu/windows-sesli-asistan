@@ -780,6 +780,60 @@ Son sonuc:
 - `dist\atlas-assistant\atlas-assistant.exe --release-smoke` basarili.
 - `dist\atlas-assistant\atlas-assistant.exe --release-readiness` basarili.
 
+## Phase 20 - Real Windows QA Kaydi ve v1.0 Handoff
+
+Durum: Tamamlandi.
+
+Amac:
+
+- Phase 19 manual runbook'unu sonuc kaydi, release checklist ve known issues
+  handoff'una baglamak.
+
+Kapsam:
+
+- Real Windows tray/audio/realtime/wake-word/startup/diagnostics/telemetry QA
+  sonuc kayit artifact'i.
+- v1.0 release checklist ve known issues/handoff dokumantasyonu.
+- Real API key, audio device, desktop dependency ve Startup mutation isteyen
+  isleri sadece explicit manual adim olarak birakmak.
+- Fake-first readiness ve test sinirlarini bozmadan dokuman artifact'lerini
+  test etmek.
+
+Kabul kriterleri:
+
+- Phase 20 QA artifact'i her manual gate icin result/evidence/known issue
+  alanlari tasir.
+- v1.0 checklist automated gate, frozen gate, manual gate ve known issue
+  kararlarini tek yerde toplar.
+- Takip dosyalari Phase 20'yi kesin sonraki adimla birlikte yansitir.
+- Tracked dosyalara API key/secret veya raw diagnostics/telemetry yazilmaz.
+
+Tamamlanan ciktilar:
+
+- `docs/phase20_real_windows_qa_results.md`, source/frozen smoke-readiness
+  sonucunu ve manual tray/window, audio, wake-word, Realtime voice, PTT,
+  Startup, diagnostics ve telemetry sonucunu kaydetmek icin eklendi.
+- `docs/v1_release_checklist.md`, v1.0 release gate'lerini, Phase 20'den
+  tasinacak known issue'lari ve handoff kararlarini toplar.
+- `docs/phase19_release_candidate_qa.md`, Phase 20 sonuc artifact'ine ve v1.0
+  checklist'e yonlendirecek sekilde guncellendi.
+- `atlas/tests/test_phase20_release_docs.py`, QA artifact'lerinin required
+  manual gate bolumlerini ve fake-first/secret guvenligi notlarini tasidigini
+  dogrular.
+- Real API key, real audio stream, real desktop shell launch ve Startup shortcut
+  mutation otomasyona alinmadi; hepsi manual checklist olarak kalir.
+
+Son sonuc:
+
+- `python -m ruff check .` basarili.
+- `python -m pytest -q` basarili: 234 passed.
+- `python -m atlas.app.main --release-smoke` basarili.
+- `python -m atlas.app.main --release-readiness` basarili; kaynak ortamda real
+  Realtime/audio ayarlari inspect edildi ama network/audio stream acilmadi.
+- `python scripts/build.py` basarili; ruff format check, ruff lint, pytest,
+  PyInstaller build ve frozen smoke gecti.
+- `dist\atlas-assistant\atlas-assistant.exe --release-readiness` basarili.
+
 ## Phase Takip Tablosu
 
 | Phase | Durum | Cikis Kriteri |
@@ -793,6 +847,7 @@ Son sonuc:
 | 17 - Release Hardening | Tamamlandi | dev + frozen smoke gecer |
 | 18 - Local Telemetry | Tamamlandi | masked local metrics calisir |
 | 19 - Release Candidate QA | Tamamlandi | fake-first readiness + manual runbook hazir |
+| 20 - Real Windows QA Kaydi | Tamamlandi | QA artifact + v1.0 checklist/handoff hazir |
 
 ## Calisma Kurallari
 
@@ -809,6 +864,6 @@ Son sonuc:
 
 ## Kesin Sonraki Adim
 
-Phase 19 runbook'una gore real Windows makinede manuel tray/audio/realtime/
-wake-word/startup QA sonucunu kaydet; kalan known issue'lari v1.0 release
-checklist'e tasi.
+`docs/phase20_real_windows_qa_results.md` icindeki Pending manual QA
+alanlarini hedef Windows makinede doldur; unresolved issue'lari
+`docs/v1_release_checklist.md` known issues tablosunda release kararina bagla.

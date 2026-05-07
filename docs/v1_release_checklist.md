@@ -42,7 +42,7 @@ the Phase 20 result artifact:
 | V1-KI-007 | Low | Telemetry | Open | Release owner | Accept if diagnostics review passes | Telemetry is local-only and diagnostics include summary, not raw JSONL. |
 | P20-KI-001 | Medium | First-run voice UX | Mitigated | Atlas | Accept with setup guidance | Frozen exe without `%LOCALAPPDATA%\Atlas\.env` starts in safe defaults and will not answer; runtime now prints setup hints, and user must add a rotated local key plus real audio/wake/realtime flags or use `--live-realtime-now`. |
 | P20-KI-002 | Medium | Wake word | Open | Atlas | Accept only with workaround documented | Windows speech recognizer may be missing on target Windows installs; configure Vosk/openWakeWord/Windows speech or use `--live-realtime-now` for wake-word-free live QA. |
-| P20-KI-003 | High | Realtime audio playback | Mitigated | Atlas | Retest before release | Assistant audio could be cut by echo-triggered server VAD; real audio echo guard and larger speaker queue are implemented, but target hardware should still be retested. |
+| P20-KI-003 | High | Realtime audio playback | Mitigated | Atlas | Retest before release | Assistant audio could be cut by echo-triggered server VAD; real audio echo guard, playback drain wait, client-controlled interrupt and larger speaker queue are implemented, but target hardware should still be retested. |
 
 ## Release Decision Rubric
 

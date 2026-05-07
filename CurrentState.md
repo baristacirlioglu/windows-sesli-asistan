@@ -419,8 +419,10 @@ known issues ve handoff icin `docs/v1_release_checklist.md` eklendi.
     `--live-realtime-now` CLI modu eklendi.
   - Real audio playback kesilmelerini azaltmak icin assistant cevap verirken
     mikrofon input'u gecici pause edilir, `speech_started` echo olarak ignore
-    edilir ve response bitince input resume olur. Speaker output queue kapasitesi
-    500 chunk'a cikarildi.
+    edilir ve `response.done` sonrasinda tahmini local playback drain bitince
+    input resume olur. Server VAD auto-interrupt kapatildi; gercek interrupt
+    karari echo-aware client orchestration'da verilir. Speaker output queue
+    kapasitesi 500 chunk'a cikarildi.
 
 ## Bilinen Eksikler
 
@@ -454,8 +456,9 @@ known issues ve handoff icin `docs/v1_release_checklist.md` eklendi.
   `windows_speech` provider mock fallback'e duser. Workaround:
   `--live-realtime-now`, Vosk model path veya openWakeWord model path.
 - Echo cancellation olmayan hoparlor/mikrofon duzenlerinde Atlas'in kendi sesi
-  server VAD tarafindan user speech gibi algilanabilir. Phase 20 echo guard bu
-  kesilmeyi azaltir; kulaklik veya echo-canceling mikrofon yine onerilir.
+  server VAD tarafindan user speech gibi algilanabilir. Phase 20 echo guard,
+  playback drain bekleme ve client-controlled interrupt bu kesilmeyi azaltir;
+  kulaklik veya echo-canceling mikrofon yine onerilir.
 
 ## Dogrulama Komutlari
 

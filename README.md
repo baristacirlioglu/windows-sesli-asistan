@@ -26,8 +26,9 @@ denenir. Real desktop shell varsayilan degildir;
 Wake-word provider eksikse canli ses testi wake-word beklemeden
 `--live-realtime-now` ile baslatilabilir.
 Real audio modunda Atlas konusurken kendi sesi mikrofona geri girerse echo
-guard mikrofona giden input'u gecici durdurur; bu, cevaplarin server VAD
-tarafindan yarida kesilmesini azaltir.
+guard mikrofona giden input'u gecici durdurur, local playback drain bekler ve
+server auto-interrupt yerine client-controlled interrupt kullanir; bu,
+cevaplarin server VAD tarafindan yarida kesilmesini azaltir.
 
 ## Proje Hafizasi
 
@@ -980,8 +981,10 @@ from atlas.packaging.startup import (
   Realtime mock, wake word mock ve fake audio. Bu mod test-safe'tir ama sesli
   cevap vermez; runtime setup hint'lerini takip et.
 - Hoparlor sesi mikrofona geri girerse barge-in gibi algilanabilir. Phase 20
-  echo guard bunu azaltir; en iyi sonuc icin kulaklik veya echo-canceling
-  mikrofon kullan.
+  echo guard mikrofonu assistant playback boyunca pause eder, `response.done`
+  sonrasinda local playback drain bekler ve server auto-interrupt yerine
+  client-controlled interrupt kullanir; en iyi sonuc icin kulaklik veya
+  echo-canceling mikrofon kullan.
 - `desktop` extra yoksa real tray/window yerine headless fallback kullanilir.
   Acik hata gormek icin `--no-shell-fallback` kullan.
 - Wake word real mode icin `openwakeword` veya `vosk` paketi ve lokal model

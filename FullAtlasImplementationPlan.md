@@ -704,7 +704,9 @@ Tamamlanan ciktilar:
   Realtime voice conversation'i manual olarak baslatir.
 - Real audio echo guard, assistant playback sirasinda mikrofon input'unu pause
   edip echo kaynakli `input_audio_buffer.speech_started` eventlerini ignore
-  eder; response tamamlaninca input resume olur.
+  eder; `response.done` sonrasinda local playback drain bekler ve sonra input
+  resume olur. Server VAD auto-interrupt kapali tutulur; interrupt karari
+  echo-aware client orchestration'da verilir.
 
 ## Surekli Handoff Kurali
 

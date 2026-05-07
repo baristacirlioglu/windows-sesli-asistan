@@ -829,7 +829,9 @@ Tamamlanan ciktilar:
   icin `--live-realtime-now` CLI modu eklendi.
 - Real audio assistant playback icin echo guard eklendi: playback sirasinda
   mikrofon input'u pause edilir, echo kaynakli `speech_started` ignore edilir,
-  response bitince input resume olur. Speaker queue kapasitesi de genisletildi.
+  `response.done` sonrasinda local playback drain beklenir ve sonra input resume
+  olur. Server VAD auto-interrupt kapatildi; interrupt karari echo-aware client
+  orchestration'da verilir. Speaker queue kapasitesi de genisletildi.
 
 Son sonuc:
 

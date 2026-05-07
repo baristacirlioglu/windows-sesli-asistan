@@ -280,7 +280,8 @@ mock/dev guvenli moddur.
   baslatmaz. `--live-realtime-now` wake-word bypass modu eklendi.
 - Phase 20 realtime audio QA bulgusu kayda gecti: assistant sesi mikrofona
   geri girerse server VAD `speech_started` uretip cevabi kesebiliyor. Real
-  audio echo guard ve daha genis speaker queue eklendi.
+  audio echo guard, `response.done` sonrasi playback drain bekleme,
+  client-controlled interrupt ve daha genis speaker queue eklendi.
 
 ## Aktif Durum
 

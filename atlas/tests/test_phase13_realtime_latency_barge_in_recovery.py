@@ -173,7 +173,11 @@ def test_speech_started_clears_playback_cancels_and_truncates_active_response() 
 
 def test_real_audio_echo_guard_ignores_speech_started_during_assistant_playback() -> None:
     config = replace(make_config(), audio_fake_mode=False)
-    orchestrator, provider, _, _, _, transport, pipeline, speaker = make_runtime(config=config)
+    clock = FakeClock()
+    orchestrator, provider, _, _, _, transport, pipeline, speaker = make_runtime(
+        config=config,
+        clock=clock,
+    )
     payload = b"\x01" * 480
 
     assert orchestrator.start()
@@ -205,6 +209,18 @@ def test_real_audio_echo_guard_ignores_speech_started_during_assistant_playback(
     assert ConversationRecordKind.ASSISTANT_INTERRUPTED not in _record_kinds(orchestrator)
 
     orchestrator.handle_realtime_event({"type": "response.done", "response": {"id": "resp_1"}})
+
+    assert pipeline.is_input_enabled is False
+
+    orchestrator.handle_realtime_event({"type": "input_audio_buffer.speech_started"})
+
+    sent_types = [event.get("type") for event in transport.sent_events]
+    assert "response.cancel" not in sent_types
+    assert "conversation.item.truncate" not in sent_types
+    assert speaker.written_frames
+
+    clock.advance(0.5)
+    orchestrator.pump_audio_once()
 
     assert pipeline.is_input_enabled is True
 

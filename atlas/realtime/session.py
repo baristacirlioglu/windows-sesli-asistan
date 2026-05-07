@@ -154,7 +154,7 @@ def _build_turn_detection(
             "type": "semantic_vad",
             "eagerness": _normalize_semantic_vad_eagerness(semantic_vad_eagerness),
             "create_response": True,
-            "interrupt_response": True,
+            "interrupt_response": False,
         }
 
     return {
@@ -163,7 +163,7 @@ def _build_turn_detection(
         "prefix_padding_ms": max(0, int(vad_prefix_padding_ms)),
         "silence_duration_ms": max(100, int(vad_silence_duration_ms)),
         "create_response": True,
-        "interrupt_response": True,
+        "interrupt_response": False,
     }
 
 

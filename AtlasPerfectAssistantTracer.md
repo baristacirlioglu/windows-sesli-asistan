@@ -827,11 +827,14 @@ Tamamlanan ciktilar:
   first-run'da aciklar.
 - Windows Speech provider eksiginde wake-word beklemeden canli ses QA yapmak
   icin `--live-realtime-now` CLI modu eklendi.
+- Real audio assistant playback icin echo guard eklendi: playback sirasinda
+  mikrofon input'u pause edilir, echo kaynakli `speech_started` ignore edilir,
+  response bitince input resume olur. Speaker queue kapasitesi de genisletildi.
 
 Son sonuc:
 
 - `python -m ruff check .` basarili.
-- `python -m pytest -q` basarili: 237 passed.
+- `python -m pytest -q` basarili: 238 passed.
 - `python -m atlas.app.main --release-smoke` basarili.
 - `python -m atlas.app.main --release-readiness` basarili; kaynak ortamda real
   Realtime/audio ayarlari inspect edildi ama network/audio stream acilmadi.

@@ -702,6 +702,9 @@ Tamamlanan ciktilar:
   kullaniciya console hint'i olarak yazar.
 - `--live-realtime-now`, real wake-word provider kurulu olmadiginda bounded live
   Realtime voice conversation'i manual olarak baslatir.
+- Real audio echo guard, assistant playback sirasinda mikrofon input'unu pause
+  edip echo kaynakli `input_audio_buffer.speech_started` eventlerini ignore
+  eder; response tamamlaninca input resume olur.
 
 ## Surekli Handoff Kurali
 

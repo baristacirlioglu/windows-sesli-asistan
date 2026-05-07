@@ -278,6 +278,9 @@ mock/dev guvenli moddur.
 - Phase 20 wake-word QA bulgusu kayda gecti: Windows Speech recognizer hedef
   makinede kurulu degilse provider mock fallback'e duser ve Atlas cevap
   baslatmaz. `--live-realtime-now` wake-word bypass modu eklendi.
+- Phase 20 realtime audio QA bulgusu kayda gecti: assistant sesi mikrofona
+  geri girerse server VAD `speech_started` uretip cevabi kesebiliyor. Real
+  audio echo guard ve daha genis speaker queue eklendi.
 
 ## Aktif Durum
 
@@ -287,7 +290,7 @@ olarak manual real Windows QA sonuc artifact'i ve v1.0 release
 checklist/handoff'u hazirdir.
 
 - `python -m ruff check .` basarili.
-- `python -m pytest -q` basarili; 237 test gecti.
+- `python -m pytest -q` basarili; 238 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili; exit code 0.
   Kaynak ortamda real Realtime/audio ayarlari inspect edildi ama network veya

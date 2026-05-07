@@ -100,6 +100,7 @@ class AtlasConversationOrchestrator:
         self._active_input_source: str | None = None
         self._push_to_talk_response_listeners: list[Callable[[RealtimeEvent], None]] = []
         self._active_assistant_playback = AssistantPlaybackState()
+        self._input_paused_for_assistant_playback = False
 
     @property
     def history(self) -> list[ConversationRecord]:
@@ -404,6 +405,7 @@ class AtlasConversationOrchestrator:
         )
 
     def close_active_session(self) -> None:
+        self._input_paused_for_assistant_playback = False
         did_close = False
         if self.audio_pipeline and self.audio_pipeline.is_running:
             self.audio_pipeline.stop()
@@ -585,14 +587,27 @@ class AtlasConversationOrchestrator:
 
         audio_handled = False
         if event.type == RealtimeEventType.INPUT_AUDIO_BUFFER_SPEECH_STARTED:
-            if self.audio_pipeline:
+            if self._should_ignore_speech_started_as_echo():
+                logger.info(
+                    "speech_started_ignored_during_assistant_playback",
+                    extra={
+                        "input_source": self._active_input_source,
+                        "audio_played_ms": self._active_assistant_playback.audio_played_ms,
+                    },
+                )
+                self._record(
+                    ConversationRecordKind.REALTIME_EVENT,
+                    event_type="input_audio_buffer.speech_started_ignored_echo",
+                )
+            elif self.audio_pipeline:
                 self.audio_pipeline.handle_realtime_event(event)
-            self.interrupt_active_assistant_response(reason="speech_started")
+                self.interrupt_active_assistant_response(reason="speech_started")
         elif self.audio_pipeline:
             audio_handled = self.audio_pipeline.handle_realtime_event(event)
 
         if audio_handled:
             self._track_assistant_audio_delta(event)
+            self._pause_input_for_assistant_playback()
             self._record(ConversationRecordKind.ASSISTANT_AUDIO, event_type=str(event.type))
 
         self._record_sent_events_since(sent_before)
@@ -626,6 +641,7 @@ class AtlasConversationOrchestrator:
 
         if event_type in {RealtimeEventType.RESPONSE_DONE, RealtimeEventType.RESPONSE_CANCELLED}:
             self._active_assistant_playback.reset()
+            self._resume_input_after_assistant_playback()
 
     def _track_assistant_audio_delta(self, event: RealtimeEvent) -> None:
         duration_ms = _audio_delta_duration_ms(
@@ -642,6 +658,54 @@ class AtlasConversationOrchestrator:
         self.latency_tracer.mark_first_assistant_audio()
         if before is None and self.latency_snapshot.first_assistant_audio_ms is not None:
             self._record_latency_snapshot("first_assistant_audio")
+
+    def _pause_input_for_assistant_playback(self) -> None:
+        if self.config.audio_fake_mode or self._input_paused_for_assistant_playback:
+            return
+        if self._active_input_source == "push_to_talk":
+            return
+        if not self.audio_pipeline or not self.audio_pipeline.is_input_enabled:
+            return
+        self.audio_pipeline.pause_input()
+        self._input_paused_for_assistant_playback = True
+        logger.info("audio_input_paused_for_assistant_playback_echo_guard")
+
+    def _resume_input_after_assistant_playback(self) -> None:
+        if not self._input_paused_for_assistant_playback:
+            return
+        self._input_paused_for_assistant_playback = False
+        if self._active_input_source == "push_to_talk":
+            return
+        if not self.audio_pipeline or not self.audio_pipeline.is_running:
+            return
+        if not self.realtime_client.connected or self.lifecycle.state is not AtlasState.ACTIVE:
+            return
+        try:
+            self.audio_pipeline.start()
+        except Exception as exc:
+            technical_error = technical_error_message(exc) or "Audio input resume failed."
+            self.last_error = technical_error
+            self.latency_tracer.mark_error(technical_error)
+            logger.exception(
+                "audio_input_resume_after_playback_failed",
+                extra={"user_error": user_facing_error_message(exc)},
+            )
+            self._record(
+                ConversationRecordKind.ERROR,
+                message=technical_error,
+                user_message=user_facing_error_message(exc),
+            )
+            self.close_active_session()
+
+    def _should_ignore_speech_started_as_echo(self) -> bool:
+        if self.config.audio_fake_mode:
+            return False
+        if not self._input_paused_for_assistant_playback:
+            return False
+        if self._active_input_source == "push_to_talk":
+            return False
+        playback = self._active_assistant_playback
+        return playback.in_progress or bool(playback.response_id or playback.item_id)
 
     def _resume_wake_word_listening(self) -> None:
         if self.lifecycle.state is AtlasState.SHUTTING_DOWN:

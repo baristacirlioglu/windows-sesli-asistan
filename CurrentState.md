@@ -417,6 +417,10 @@ known issues ve handoff icin `docs/v1_release_checklist.md` eklendi.
   - Windows Speech recognizer eksikse wake provider mock'a duser ve gercek
     wake-word duyamaz. Canli Realtime voice QA icin wake-word bypass eden
     `--live-realtime-now` CLI modu eklendi.
+  - Real audio playback kesilmelerini azaltmak icin assistant cevap verirken
+    mikrofon input'u gecici pause edilir, `speech_started` echo olarak ignore
+    edilir ve response bitince input resume olur. Speaker output queue kapasitesi
+    500 chunk'a cikarildi.
 
 ## Bilinen Eksikler
 
@@ -449,6 +453,9 @@ known issues ve handoff icin `docs/v1_release_checklist.md` eklendi.
 - Windows Speech recognizer hedef makinede kurulu olmayabilir; bu durumda
   `windows_speech` provider mock fallback'e duser. Workaround:
   `--live-realtime-now`, Vosk model path veya openWakeWord model path.
+- Echo cancellation olmayan hoparlor/mikrofon duzenlerinde Atlas'in kendi sesi
+  server VAD tarafindan user speech gibi algilanabilir. Phase 20 echo guard bu
+  kesilmeyi azaltir; kulaklik veya echo-canceling mikrofon yine onerilir.
 
 ## Dogrulama Komutlari
 
@@ -620,7 +627,7 @@ Onceki Phase 3 ana dosyalari:
 2026-05-07 tarihinde Phase 20 tamamlandiktan sonra:
 
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest -q` basarili oldu; 237 test gecti.
+- `python -m pytest -q` basarili oldu; 238 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili oldu; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili oldu; exit code 0.
   Kaynak ortamda real Realtime/audio ayarlari secili gorundu, ancak readiness

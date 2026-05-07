@@ -25,6 +25,9 @@ denenir. Real desktop shell varsayilan degildir;
 `--shell-backend pystray_pywebview` ile opsiyonel olarak acilir.
 Wake-word provider eksikse canli ses testi wake-word beklemeden
 `--live-realtime-now` ile baslatilabilir.
+Real audio modunda Atlas konusurken kendi sesi mikrofona geri girerse echo
+guard mikrofona giden input'u gecici durdurur; bu, cevaplarin server VAD
+tarafindan yarida kesilmesini azaltir.
 
 ## Proje Hafizasi
 
@@ -976,6 +979,9 @@ from atlas.packaging.startup import (
 - `%LOCALAPPDATA%\Atlas\.env` yoksa frozen exe safe defaults ile acilir:
   Realtime mock, wake word mock ve fake audio. Bu mod test-safe'tir ama sesli
   cevap vermez; runtime setup hint'lerini takip et.
+- Hoparlor sesi mikrofona geri girerse barge-in gibi algilanabilir. Phase 20
+  echo guard bunu azaltir; en iyi sonuc icin kulaklik veya echo-canceling
+  mikrofon kullan.
 - `desktop` extra yoksa real tray/window yerine headless fallback kullanilir.
   Acik hata gormek icin `--no-shell-fallback` kullan.
 - Wake word real mode icin `openwakeword` veya `vosk` paketi ve lokal model

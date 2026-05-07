@@ -82,7 +82,7 @@ class SoundDeviceSpeakerOutput:
         self.sample_width = sample_width
         self.device = device or None
         self.jitter_buffer_ms = max(0, int(jitter_buffer_ms))
-        self._queue: Queue[bytes] = Queue(maxsize=100)
+        self._queue: Queue[bytes] = Queue(maxsize=500)
         self._pending = bytearray()
         self._pending_lock = Lock()
         self._playback_ready = False

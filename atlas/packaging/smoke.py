@@ -21,6 +21,10 @@ _SMOKE_ENV_KEYS = (
     "ATLAS_AUDIT_LOG_PATH",
     "ATLAS_MEMORY_PATH",
     "ATLAS_DIAGNOSTIC_EXPORT_PATH",
+    "ATLAS_TELEMETRY_ENABLED",
+    "ATLAS_TELEMETRY_PATH",
+    "ATLAS_TELEMETRY_MAX_EVENTS",
+    "ATLAS_TELEMETRY_MAX_FILE_BYTES",
     "ATLAS_MODEL",
     "ATLAS_MODEL_PRESET",
     "ATLAS_VOICE_INPUT_MODE",
@@ -79,6 +83,12 @@ def run_release_smoke() -> int:
                 errors,
                 "diagnostics_path",
                 lambda: _check_diagnostics_path(context, temp_root),
+            )
+            _run_check(
+                checks,
+                errors,
+                "telemetry_path",
+                lambda: _check_telemetry_path(context, temp_root),
             )
             _run_check(
                 checks,
@@ -160,6 +170,7 @@ def _check_safe_defaults(context: dict[str, object]) -> str:
     assert config.audio_input_device is None
     assert config.audio_output_device is None
     assert config.desktop_shell_backend == "headless"
+    assert config.telemetry_enabled is True
     return "headless, fake audio, realtime mock mode"
 
 
@@ -171,6 +182,7 @@ def _check_user_data_paths(context: dict[str, object], temp_root: Path) -> str:
         Path(config.settings_path),
         Path(config.memory_path),
         Path(config.diagnostic_export_path),
+        Path(config.telemetry_path),
         Path(config.log_path or temp_root / "atlas.log"),
     )
     for path in paths:
@@ -203,6 +215,30 @@ def _check_diagnostics_path(context: dict[str, object], temp_root: Path) -> str:
     _assert_inside(export_path, temp_root)
     assert export_path.parent == Path(config.diagnostic_export_path)
     return plan.package_location
+
+
+def _check_telemetry_path(context: dict[str, object], temp_root: Path) -> str:
+    from atlas.app.telemetry import build_telemetry_store
+
+    config = _config(context)
+    store = build_telemetry_store(config)
+    event = store.record(
+        "release_smoke.metric",
+        {"latency_ms": 12, "text": "secret token=abc123 should be previewed"},
+    )
+    assert event is not None
+    telemetry_path = Path(config.telemetry_path)
+    _assert_inside(telemetry_path, temp_root)
+    telemetry_text = telemetry_path.read_text(encoding="utf-8")
+    assert "abc123" not in telemetry_text
+    summary = store.summary().to_dict()
+    assert summary["event_count"] == 1
+    assert summary["latency_p95_ms"]["latency_ms"] == 12
+
+    disabled = replace(config, telemetry_enabled=False)
+    disabled_store = build_telemetry_store(disabled)
+    assert disabled_store.record("release_smoke.disabled", {"latency_ms": 99}) is None
+    return str(telemetry_path)
 
 
 def _check_desktop_shell_fallback(context: dict[str, object]) -> str:

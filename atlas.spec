@@ -8,8 +8,8 @@ Build command::
 This produces ``dist/atlas-assistant/`` with ``atlas-assistant.exe`` and the
 ``_internal/`` runtime folder. User-mutable files are not baked into the bundle
 and are not written next to the .exe by default; frozen releases resolve .env,
-settings, memory, logs and diagnostics through ``atlas.packaging.paths`` to the
-current user's Atlas data directory.
+settings, memory, logs, telemetry and diagnostics through ``atlas.packaging.paths``
+to the current user's Atlas data directory.
 """
 
 import importlib.util
@@ -45,6 +45,7 @@ a = Analysis(
         "atlas.app.orchestration",
         "atlas.app.push_to_talk",
         "atlas.app.settings",
+        "atlas.app.telemetry",
         "atlas.audio",
         "atlas.audio.devices",
         "atlas.audio.health",

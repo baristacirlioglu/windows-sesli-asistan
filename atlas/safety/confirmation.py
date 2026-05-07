@@ -63,12 +63,14 @@ class ConfirmationManager:
         audit_logger: AuditLogger | None = None,
         default_timeout_seconds: float = 30.0,
         clock: Callable[[], datetime] | None = None,
+        telemetry: Any | None = None,
     ) -> None:
         self._pending: dict[str, PendingAction] = {}
         self.ui = ui or HeadlessConfirmationUI()
         self.audit_logger = audit_logger or AuditLogger()
         self.default_timeout_seconds = default_timeout_seconds
         self.clock = clock or (lambda: datetime.now(UTC))
+        self.telemetry = telemetry
 
     def create_pending_action(
         self,
@@ -125,6 +127,14 @@ class ConfirmationManager:
             "high_risk_tool_pending_confirmation",
             extra={"tool_name": tool_name, "pending_action_id": pending.action_id},
         )
+        self._record_telemetry(
+            "confirmation.pending",
+            {
+                "tool_name": tool_name,
+                "risk_level": risk_level.value,
+                "timeout_seconds": active_timeout,
+            },
+        )
         return pending
 
     def get(self, action_id: str) -> PendingAction | None:
@@ -157,6 +167,10 @@ class ConfirmationManager:
         logger.warning(
             "high_risk_tool_confirmed",
             extra={"tool_name": pending.tool_name, "pending_action_id": action_id},
+        )
+        self._record_telemetry(
+            "confirmation.approved",
+            {"tool_name": pending.tool_name, "risk_level": pending.risk_level.value},
         )
         return ConfirmationDecision(
             status=ConfirmationStatus.APPROVED,
@@ -197,6 +211,10 @@ class ConfirmationManager:
         logger.warning(
             "high_risk_tool_cancelled",
             extra={"tool_name": pending.tool_name, "pending_action_id": action_id},
+        )
+        self._record_telemetry(
+            "confirmation.cancelled",
+            {"tool_name": pending.tool_name, "risk_level": pending.risk_level.value},
         )
         return ConfirmationDecision(
             status=ConfirmationStatus.CANCELLED,
@@ -248,6 +266,10 @@ class ConfirmationManager:
             "high_risk_tool_confirmation_timed_out",
             extra={"tool_name": pending.tool_name, "pending_action_id": pending.action_id},
         )
+        self._record_telemetry(
+            "confirmation.timed_out",
+            {"tool_name": pending.tool_name, "risk_level": pending.risk_level.value},
+        )
         return ConfirmationDecision(
             status=ConfirmationStatus.TIMED_OUT,
             action_id=pending.action_id,
@@ -259,6 +281,15 @@ class ConfirmationManager:
         if pending.expires_at is None:
             return False
         return _ensure_utc(self.clock()) >= pending.expires_at
+
+    def _record_telemetry(self, event_type: str, data: Mapping[str, Any]) -> None:
+        record = getattr(self.telemetry, "record", None)
+        if not callable(record):
+            return
+        try:
+            record(event_type, data)
+        except Exception:
+            logger.exception("confirmation_telemetry_record_failed")
 
 
 def _build_view_model(pending: PendingAction) -> ConfirmationViewModel:

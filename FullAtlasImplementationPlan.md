@@ -1,14 +1,15 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-06 (Phase 17 release hardening notu)
+Son guncelleme: 2026-05-07 (Phase 18 local telemetry notu)
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
 
 Phase 17 notu: Phase 9 altindaki bundle-root user file karari tarihsel
 kalmistir. Guncel release karari frozen modda `.env`, settings, memory, log,
-audit ve diagnostics pathlerinin bundle/repo yerine `%LOCALAPPDATA%\Atlas`
-user-data kokune cozulmesidir. Dev/source modda `Path.cwd()` davranisi korunur.
+audit, telemetry ve diagnostics pathlerinin bundle/repo yerine
+`%LOCALAPPDATA%\Atlas` user-data kokune cozulmesidir. Dev/source modda
+`Path.cwd()` davranisi korunur.
 
 ## Urun Hedefi
 
@@ -609,6 +610,33 @@ Kabul kriteri:
 - Kritik akislarda test coverage vardir.
 - Kullaniciya zarar verebilecek tool davranislari default guvenli kalir.
 - README ve plan/tracer dosyalari guncel tutulur.
+
+## Phase 18 - Local Telemetry ve Product Metrics
+
+Durum: Tamamlandi.
+
+Kapsam:
+
+- Local metrics store veya bounded JSONL.
+- P95 latency, crash count, reconnect count, confirmation count.
+- Diagnostics export icine masked metric summary.
+- Kullanici tarafindan kapatilabilir telemetry setting.
+
+Tamamlanan ciktilar:
+
+- `atlas/app/telemetry.py`, `atlas.telemetry.v1` JSONL event store ve summary
+  katmanini ekledi; event count/file size bounded kalir.
+- Metric payload'lari secret masking ve user text/command preview stratejisini
+  kullanir; raw tam metin veya API key yazilmaz.
+- Config/settings/env alanlari: `ATLAS_TELEMETRY_ENABLED`,
+  `ATLAS_TELEMETRY_PATH`, `ATLAS_TELEMETRY_MAX_EVENTS`,
+  `ATLAS_TELEMETRY_MAX_FILE_BYTES`.
+- Orchestration latency/reconnect/transport error, confirmation lifecycle ve
+  global crash reporter eventleri local telemetry store'a baglanabilir.
+- Diagnostic bundle raw telemetry dosyasini degil masked summary payload'ini
+  icerir.
+- Release smoke telemetry path, masking, P95 summary ve disabled davranisini
+  fake-first dogrular.
 
 ## Surekli Handoff Kurali
 

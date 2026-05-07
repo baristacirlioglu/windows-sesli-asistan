@@ -66,6 +66,10 @@ class SettingsViewModel:
     diagnostic_max_files: int
     diagnostic_max_file_bytes: int
     diagnostic_max_total_bytes: int
+    telemetry_enabled: bool
+    telemetry_path: str
+    telemetry_max_events: int
+    telemetry_max_file_bytes: int
     desktop_shell_backend: str
     desktop_shell_fallback_to_headless: bool
     settings_path: str
@@ -221,6 +225,10 @@ def settings_view_from_config(
         diagnostic_max_files=config.diagnostic_max_files,
         diagnostic_max_file_bytes=config.diagnostic_max_file_bytes,
         diagnostic_max_total_bytes=config.diagnostic_max_total_bytes,
+        telemetry_enabled=config.telemetry_enabled,
+        telemetry_path=config.telemetry_path,
+        telemetry_max_events=config.telemetry_max_events,
+        telemetry_max_file_bytes=config.telemetry_max_file_bytes,
         desktop_shell_backend=config.desktop_shell_backend,
         desktop_shell_fallback_to_headless=config.desktop_shell_fallback_to_headless,
         settings_path=settings_path or config.settings_path,
@@ -267,6 +275,10 @@ def settings_view_from_values(
         "diagnostic_max_files": view.diagnostic_max_files,
         "diagnostic_max_file_bytes": view.diagnostic_max_file_bytes,
         "diagnostic_max_total_bytes": view.diagnostic_max_total_bytes,
+        "telemetry_enabled": view.telemetry_enabled,
+        "telemetry_path": view.telemetry_path,
+        "telemetry_max_events": view.telemetry_max_events,
+        "telemetry_max_file_bytes": view.telemetry_max_file_bytes,
         "desktop_shell_backend": view.desktop_shell_backend,
         "desktop_shell_fallback_to_headless": view.desktop_shell_fallback_to_headless,
         "settings_path": view.settings_path,
@@ -528,6 +540,32 @@ def build_settings_shell_layout(view: SettingsViewModel) -> SettingsShellLayout:
                         view.diagnostic_max_total_bytes,
                         help_text="1024 to 10485760 bytes.",
                     ),
+                    SettingsShellControl(
+                        "telemetry_enabled",
+                        "Local metrics enabled",
+                        "checkbox",
+                        view.telemetry_enabled,
+                    ),
+                    SettingsShellControl(
+                        "telemetry_path",
+                        "Metrics file",
+                        "text",
+                        view.telemetry_path,
+                    ),
+                    SettingsShellControl(
+                        "telemetry_max_events",
+                        "Max metric events",
+                        "number",
+                        view.telemetry_max_events,
+                        help_text="1 to 100000 local events.",
+                    ),
+                    SettingsShellControl(
+                        "telemetry_max_file_bytes",
+                        "Metrics byte limit",
+                        "number",
+                        view.telemetry_max_file_bytes,
+                        help_text="1024 to 10485760 bytes.",
+                    ),
                 ),
             ),
         )
@@ -784,6 +822,10 @@ def _number_input_attributes(control_id: str) -> str:
         return ' min="1" max="100" step="1"'
     if control_id in {"diagnostic_max_file_bytes", "diagnostic_max_total_bytes"}:
         return ' min="1024" max="10485760" step="1024"'
+    if control_id == "telemetry_max_events":
+        return ' min="1" max="100000" step="1"'
+    if control_id == "telemetry_max_file_bytes":
+        return ' min="1024" max="10485760" step="1024"'
     if control_id == "wake_word_confidence_threshold":
         return ' min="0" max="1" step="0.01"'
     if control_id == "wake_word_cooldown_seconds":
@@ -886,6 +928,7 @@ def _validate_field(field_name: str, value: Any) -> Any:
         "memory_record_command_history",
         "memory_record_conversation_summaries",
         "confirm_high_risk",
+        "telemetry_enabled",
         "desktop_shell_fallback_to_headless",
     }:
         return _bool_value(field_name, value)
@@ -912,9 +955,15 @@ def _validate_field(field_name: str, value: Any) -> Any:
         return _bounded_float(field_name, value)
     if field_name == "diagnostic_export_path":
         return _required_text(field_name, value, max_length=260)
+    if field_name == "telemetry_path":
+        return _required_text(field_name, value, max_length=260)
     if field_name == "diagnostic_max_files":
         return _bounded_int(field_name, value, minimum=1, maximum=100)
     if field_name in {"diagnostic_max_file_bytes", "diagnostic_max_total_bytes"}:
+        return _bounded_int(field_name, value, minimum=1024, maximum=10 * 1024 * 1024)
+    if field_name == "telemetry_max_events":
+        return _bounded_int(field_name, value, minimum=1, maximum=100000)
+    if field_name == "telemetry_max_file_bytes":
         return _bounded_int(field_name, value, minimum=1024, maximum=10 * 1024 * 1024)
     raise SettingsValidationError(f"{field_name}: setting is not supported")
 

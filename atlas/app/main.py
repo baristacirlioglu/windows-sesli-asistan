@@ -420,6 +420,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         load_config(env_file=env_path),
         base_dir=env_path.parent if env_path else None,
     )
+
+    if args.release_readiness:
+        from atlas.packaging.readiness import run_release_readiness
+
+        return run_release_readiness(config)
+
     telemetry = build_telemetry_store(config)
     setup_logging(config.log_level, log_path=config.log_path, telemetry=telemetry)
 
@@ -792,6 +798,11 @@ def _parse_args(argv: Sequence[str] | None) -> Namespace:
         "--release-smoke",
         action="store_true",
         help="Run headless release smoke test and exit with code 0 (pass) or 2 (fail).",
+    )
+    parser.add_argument(
+        "--release-readiness",
+        action="store_true",
+        help="Run fake-first release candidate readiness checks and print manual QA gates.",
     )
     return parser.parse_args(argv)
 

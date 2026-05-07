@@ -1,6 +1,6 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-07 (Phase 18 local telemetry notu)
+Son guncelleme: 2026-05-07 (Phase 19 release candidate QA notu)
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
@@ -637,6 +637,37 @@ Tamamlanan ciktilar:
   icerir.
 - Release smoke telemetry path, masking, P95 summary ve disabled davranisini
   fake-first dogrular.
+
+## Phase 19 - Release Candidate QA ve Real Windows Setup Hardening
+
+Durum: Tamamlandi.
+
+Kapsam:
+
+- Release adayinda real Windows makinede yapilacak tray/audio/realtime/
+  wake-word/startup/diagnostics/telemetry kontrollerini manual runbook olarak
+  netlestir.
+- Full bootstrap, real network, audio stream, desktop shell launch veya Startup
+  shortcut mutasyonu yapmayan fake-first readiness komutu ekle.
+- API key/secret degerlerinin settings, diagnostics ve readiness output'una
+  yazilmamasini koru.
+
+Tamamlanan ciktilar:
+
+- `atlas.packaging.readiness`, release adayini `PASS`, `WARN`, `FAIL` ve
+  `MANUAL` durumlariyla raporlar.
+- `python -m atlas.app.main --release-readiness`, config/path/secret boundary,
+  realtime mode, live audio checklist, wake-word setup, desktop shell fallback,
+  Startup shortcut spec, diagnostics plan ve telemetry durumunu kontrol eder.
+- Readiness default config ile API key, real audio device, desktop dependency
+  veya real OpenAI network gerektirmez.
+- Real Realtime mode API key olmadan secilirse hard fail verir; settings JSON
+  icinde API-key benzeri deger veya unsupported secret field gorurse fail eder
+  ve secret'i output'a yazmaz.
+- `docs/phase19_release_candidate_qa.md`, gercek Windows release adayinda
+  uygulanacak manuel QA checklist'ini tanimlar.
+- `atlas/tests/test_phase19_release_candidate_qa.py`, fake-first readiness,
+  real-mode fail, secret-output korumasi ve CLI flag davranisini dogrular.
 
 ## Surekli Handoff Kurali
 

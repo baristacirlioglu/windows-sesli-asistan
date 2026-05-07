@@ -232,7 +232,7 @@ Carry every unresolved row into `docs/v1_release_checklist.md`.
 
 | ID | Severity | Area | Status | Owner | Workaround | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| P20-KI-001 | TBD | TBD | Pending | TBD | TBD | Add after manual QA |
+| P20-KI-001 | Medium | First-run voice UX | Mitigated | Atlas | Create `%LOCALAPPDATA%\Atlas\.env` with a rotated `OPENAI_API_KEY`, `ATLAS_REALTIME_ENABLED=true`, `ATLAS_REALTIME_MOCK_MODE=false`, `ATLAS_AUDIO_FAKE_MODE=false` and a real wake provider. | Frozen exe launched in safe defaults with no AppData `.env`, mock wake word and fake/mock Realtime, so it printed logs but did not answer. Runtime now prints explicit startup mode hints. |
 
 ## Release Decision
 

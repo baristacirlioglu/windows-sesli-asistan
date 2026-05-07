@@ -822,11 +822,14 @@ Tamamlanan ciktilar:
   dogrular.
 - Real API key, real audio stream, real desktop shell launch ve Startup shortcut
   mutation otomasyona alinmadi; hepsi manual checklist olarak kalir.
+- `atlas/app/main.py`, no-key/mock wake/fake audio safe mode'da runtime startup
+  hint'leri basacak sekilde guncellendi; exe'nin neden sesli cevap vermedigini
+  first-run'da aciklar.
 
 Son sonuc:
 
 - `python -m ruff check .` basarili.
-- `python -m pytest -q` basarili: 234 passed.
+- `python -m pytest -q` basarili: 235 passed.
 - `python -m atlas.app.main --release-smoke` basarili.
 - `python -m atlas.app.main --release-readiness` basarili; kaynak ortamda real
   Realtime/audio ayarlari inspect edildi ama network/audio stream acilmadi.

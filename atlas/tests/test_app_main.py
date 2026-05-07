@@ -1,13 +1,47 @@
 from __future__ import annotations
 
+from pathlib import Path
+
+from atlas.app.config import AtlasConfig
 from atlas.app.lifecycle import AtlasLifecycle
-from atlas.app.main import main, pump_realtime_io_once, run_runtime_loop
+from atlas.app.main import (
+    main,
+    pump_realtime_io_once,
+    run_runtime_loop,
+    runtime_startup_messages,
+)
+
+
+def make_config(**overrides: object) -> AtlasConfig:
+    values = {
+        "openai_api_key": None,
+        "model": "gpt-realtime-mini",
+        "wake_word": "hey atlas",
+        "wake_word_provider": "mock",
+        "wake_word_cooldown_seconds": 2.0,
+        "wake_word_confidence_threshold": 0.5,
+        "log_level": "INFO",
+        "confirm_high_risk": True,
+    }
+    values.update(overrides)
+    return AtlasConfig(**values)
 
 
 def test_mock_trigger_entrypoint_regression(tmp_path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
 
     assert main(["--mock-trigger"]) == 0
+
+
+def test_runtime_startup_messages_explain_safe_first_run(tmp_path: Path) -> None:
+    config = make_config()
+
+    messages = runtime_startup_messages(config, env_file=tmp_path / ".env")
+
+    assert any("No OPENAI_API_KEY" in message for message in messages)
+    assert any("Realtime is in safe/mock mode" in message for message in messages)
+    assert any("does not listen to your microphone" in message for message in messages)
+    assert any("Audio fake mode is on" in message for message in messages)
 
 
 def test_runtime_loop_pumps_active_realtime_until_shutdown() -> None:

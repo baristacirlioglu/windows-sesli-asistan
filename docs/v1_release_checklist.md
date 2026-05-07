@@ -40,7 +40,7 @@ the Phase 20 result artifact:
 | V1-KI-005 | Low | Startup | Open | Release owner | Accept only with manual install/remove evidence | Startup shortcut mutation is not automated and must be verified per user. |
 | V1-KI-006 | Medium | Tool capability | By design | Product owner | Accepted for v1.0 | WhatsApp send, PowerShell execution and screen control remain disabled even after confirmation. |
 | V1-KI-007 | Low | Telemetry | Open | Release owner | Accept if diagnostics review passes | Telemetry is local-only and diagnostics include summary, not raw JSONL. |
-| P20-KI-001 | TBD | Phase 20 manual QA | Pending | TBD | TBD | Replace this row with issues recorded in `docs/phase20_real_windows_qa_results.md`. |
+| P20-KI-001 | Medium | First-run voice UX | Mitigated | Atlas | Accept with setup guidance | Frozen exe without `%LOCALAPPDATA%\Atlas\.env` starts in safe defaults and will not answer; runtime now prints setup hints, and user must add a rotated local key plus real audio/wake/realtime flags. |
 
 ## Release Decision Rubric
 

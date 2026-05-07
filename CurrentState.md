@@ -411,6 +411,9 @@ known issues ve handoff icin `docs/v1_release_checklist.md` eklendi.
     otomasyona alinmadi; sadece explicit manual QA adimi olarak belgelendi.
   - `atlas/tests/test_phase20_release_docs.py`, QA artifact'lerinin manual
     gate'leri ve fake-first guvenlik notlarini tasidigini dogrular.
+  - Frozen exe no-key/mock wake/fake audio safe mode'da acildiginda artik
+    console'da first-run setup hint'i yazar; bu modun neden sesli cevap
+    vermedigini kullaniciya soyler.
 
 ## Bilinen Eksikler
 
@@ -437,6 +440,9 @@ known issues ve handoff icin `docs/v1_release_checklist.md` eklendi.
 - Phase 20 dokumanlari real QA sonucunu kaydetmek icin hazirdir; manual
   bolumlerdeki `Pending` alanlari gercek hedef makine uzerinde doldurulmadan
   v1.0 release karari verilmemelidir.
+- Frozen exe `%LOCALAPPDATA%\Atlas\.env` yokken safe defaults ile calisir ve
+  sesli cevap vermez; real voice icin rotated local API key, real Realtime,
+  real audio ve real wake provider ayarlari gerekir.
 
 ## Dogrulama Komutlari
 
@@ -608,7 +614,7 @@ Onceki Phase 3 ana dosyalari:
 2026-05-07 tarihinde Phase 20 tamamlandiktan sonra:
 
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest -q` basarili oldu; 234 test gecti.
+- `python -m pytest -q` basarili oldu; 235 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili oldu; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili oldu; exit code 0.
   Kaynak ortamda real Realtime/audio ayarlari secili gorundu, ancak readiness

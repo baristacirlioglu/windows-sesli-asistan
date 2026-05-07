@@ -697,6 +697,9 @@ Tamamlanan ciktilar:
 - `atlas/tests/test_phase20_release_docs.py`, dokumanlarin required manual
   gate'leri, readiness kayit alanlarini ve fake-first/secret guvenligi notunu
   tasidigini dogrular.
+- `atlas/app/main.py`, frozen/source runtime safe defaults ile acildiginda
+  eksik API key, Realtime mock mode, mock wake word ve fake audio durumlarini
+  kullaniciya console hint'i olarak yazar.
 
 ## Surekli Handoff Kurali
 

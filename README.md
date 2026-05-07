@@ -931,7 +931,8 @@ dosyasindadir.
 
 1. Bundle'i ac: `dist\atlas-assistant\atlas-assistant.exe`.
 2. Ilk calistirmadan once API key zorunlu degil; Atlas Realtime'i kapali/mock
-   modda tutar ve crash etmez.
+   modda tutar ve crash etmez. Bu safe mode cevap vermez; runtime artik
+   eksik API key, mock wake word ve fake audio durumunu console'da aciklar.
 3. Gercek Realtime istenirse `%LOCALAPPDATA%\Atlas\.env` olustur veya
    `ATLAS_ENV_FILE` ile baska bir ignored/local dosya goster; `OPENAI_API_KEY`
    degerini tracked dosyalara yazma.
@@ -967,6 +968,9 @@ from atlas.packaging.startup import (
 ### Known Issues / Recovery
 
 - API key yoksa gercek Realtime kapali kalir; bu beklenen first-run durumudur.
+- `%LOCALAPPDATA%\Atlas\.env` yoksa frozen exe safe defaults ile acilir:
+  Realtime mock, wake word mock ve fake audio. Bu mod test-safe'tir ama sesli
+  cevap vermez; runtime setup hint'lerini takip et.
 - `desktop` extra yoksa real tray/window yerine headless fallback kullanilir.
   Acik hata gormek icin `--no-shell-fallback` kullan.
 - Wake word real mode icin `openwakeword` veya `vosk` paketi ve lokal model

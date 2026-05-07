@@ -5,6 +5,7 @@ import threading
 import time
 from argparse import ArgumentParser, Namespace
 from collections.abc import Sequence
+from pathlib import Path
 
 from atlas.app.config import AtlasConfig, load_config, resolve_user_data_config_paths
 from atlas.app.lifecycle import AtlasLifecycle, AtlasState
@@ -553,6 +554,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     flush=True,
                 )
                 return 1
+            print_runtime_startup_messages(config, env_file=env_path or Path.cwd() / ".env")
             print("Atlas is running. Press Ctrl+C to stop.", flush=True)
             run_runtime_loop(
                 orchestrator,
@@ -571,6 +573,47 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _should_run_until_shutdown(args: Namespace) -> bool:
     return not (args.mock_trigger or args.connect_realtime or args.live_wake_word)
+
+
+def runtime_startup_messages(
+    config: AtlasConfig,
+    *,
+    env_file: str | Path | None = None,
+) -> tuple[str, ...]:
+    env_hint = str(env_file) if env_file else ".env"
+    messages: list[str] = []
+
+    if not config.openai_api_key:
+        messages.append(f"No OPENAI_API_KEY found. Add it to {env_hint} or set ATLAS_ENV_FILE.")
+    if not config.realtime_enabled or config.realtime_mock_mode:
+        messages.append(
+            "Realtime is in safe/mock mode. Set ATLAS_REALTIME_ENABLED=true and "
+            "ATLAS_REALTIME_MOCK_MODE=false for live voice."
+        )
+    if config.wake_word_provider.strip().casefold() == "mock":
+        messages.append(
+            "Wake word provider is mock, so it does not listen to your microphone. "
+            "Use windows_speech, vosk or openwakeword for real wake-word QA."
+        )
+    if config.audio_fake_mode:
+        messages.append(
+            "Audio fake mode is on. Set ATLAS_AUDIO_FAKE_MODE=false for real "
+            "microphone and speaker use."
+        )
+    return tuple(messages)
+
+
+def print_runtime_startup_messages(
+    config: AtlasConfig,
+    *,
+    env_file: str | Path | None = None,
+) -> None:
+    messages = runtime_startup_messages(config, env_file=env_file)
+    if not messages:
+        return
+    print("Atlas startup mode:", flush=True)
+    for message in messages:
+        print(f"  - {message}", flush=True)
 
 
 def _should_preconnect_realtime(args: Namespace, config: AtlasConfig) -> bool:

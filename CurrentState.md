@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-07 (Phase 18 tamamlandi)
+Son guncelleme: 2026-05-07 (Phase 19 tamamlandi)
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -60,7 +60,11 @@ testlidir, release smoke config/path/fallback/no-secret kontrollerini kapsar.
 Phase 18 ile internet'e gondermeyen local telemetry/product metrics katmani
 eklendi: bounded/masked JSONL store, P95 latency/crash/reconnect/confirmation
 summary, diagnostics export icinde masked telemetry summary ve kapatilabilir
-telemetry settingleri tamamlandi.
+telemetry settingleri tamamlandi. Phase 19 ile release candidate QA kapisi
+eklendi: fake-first `--release-readiness` komutu config/path/secret/fallback/
+startup/diagnostics/telemetry durumunu raporlar, gercek Windows tray/audio/
+realtime/wake-word/startup kontrolleri `docs/phase19_release_candidate_qa.md`
+manual runbook'unda tutulur.
 
 ## Mevcut Mimari
 
@@ -77,6 +81,8 @@ telemetry settingleri tamamlandi.
   conversation summary ve personalization servisleri.
 - `atlas/ui`: tray, status, settings, diagnostics, confirmation ve memory
   placeholder modulleri.
+- `atlas/packaging`: PyInstaller/release pathleri, Startup shortcut,
+  release smoke ve release readiness kontrolleri.
 - `atlas/tests`: pytest testleri.
 
 ## Tamamlanan Isler
@@ -377,6 +383,22 @@ telemetry settingleri tamamlandi.
     confirmation count ve P95 latency metricleri.
   - Telemetry disabled ise yeni event yazilmaz; release smoke telemetry path,
     masking, disabled davranis ve diagnostics summary sinirlarini dogrular.
+- Phase 19 release candidate QA/readiness tamamlandi:
+  - `atlas/packaging/readiness.py`, release adayini fake-first kontrol eden
+    rapor katmani ekler. Durumlar `PASS`, `WARN`, `FAIL` ve `MANUAL` olarak
+    ayrilir.
+  - `python -m atlas.app.main --release-readiness`, gercek Realtime network'u
+    acmadan, audio stream baslatmadan, desktop shell launch etmeden ve Startup
+    shortcut mutate etmeden config/path/secret/realtime/audio/wake-word/
+    desktop/startup/diagnostics/telemetry durumunu raporlar.
+  - Settings JSON icinde API-key benzeri veya unsupported secret field varsa
+    readiness hard fail verir; output API key degerini yazmaz.
+  - `docs/phase19_release_candidate_qa.md`, real Windows tray/window, audio,
+    wake-word, Realtime voice, push-to-talk, Startup shortcut, diagnostics ve
+    telemetry manuel QA checklist'ini toplar.
+  - Phase 19 testleri, readiness komutunun fake-first kaldigini, real Realtime
+    key yokken fail verdigini, real audio probesuz manual gate oldugunu ve
+    secret degerlerini output'a yazmadigini dogrular.
 
 ## Bilinen Eksikler
 
@@ -395,8 +417,9 @@ telemetry settingleri tamamlandi.
   WhatsApp send, PowerShell execution ve screen control gercek calismaz.
 - Memory store uygulama akisina, settings/memory privacy callback sinirina ve
   pywebview result/detail gorunumune baglandi.
-- Paketleme `--onedir` olarak build/smoke edilebilir durumdadir; son kullanici
-  makinesinde real tray/audio QA halen manuel release adimidir.
+- Paketleme `--onedir` olarak build/smoke/readiness edilebilir durumdadir; son
+  kullanici makinesinde real tray/audio/realtime/wake-word/startup QA halen
+  manuel release adimidir.
 - Local telemetry Atlas'in calisma kalitesini olcmeye yarar; tek basina real
   audio, API key, wake model veya desktop dependency eksiklerini gidermez.
 
@@ -407,9 +430,23 @@ python -m ruff format .
 python -m ruff check .
 python -m pytest -q
 python -m atlas.app.main --release-smoke
+python -m atlas.app.main --release-readiness
 python scripts/build.py
 dist\atlas-assistant\atlas-assistant.exe --release-smoke
+dist\atlas-assistant\atlas-assistant.exe --release-readiness
 ```
+
+Phase 19 kapsaminda degisen/eklenen ana dosyalar:
+
+- `atlas/packaging/readiness.py` (yeni)
+- `atlas/app/main.py`
+- `atlas/tests/test_phase19_release_candidate_qa.py` (yeni)
+- `docs/phase19_release_candidate_qa.md` (yeni)
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
 
 Phase 9 kapsaminda degisen/eklenen ana dosyalar:
 
@@ -541,17 +578,21 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-07 tarihinde Phase 18 tamamlandiktan sonra:
+2026-05-07 tarihinde Phase 19 tamamlandiktan sonra:
 
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest -q` basarili oldu; 226 test gecti.
+- `python -m pytest -q` basarili oldu; 232 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili oldu; exit code 0.
+- `python -m atlas.app.main --release-readiness` basarili oldu; exit code 0.
 - `python scripts/build.py` basarili oldu; ruff format check, ruff lint,
   pytest, PyInstaller build ve build icindeki frozen smoke gecti.
 - `dist\atlas-assistant\atlas-assistant.exe --release-smoke` frozen bundle
   uzerinde build icinde basarili oldu; exit code 0.
+- `dist\atlas-assistant\atlas-assistant.exe --release-readiness` frozen bundle
+  uzerinde basarili oldu; exit code 0.
 
 ## Kesin Sonraki Asama
 
-Release adayinda real Windows makinede manuel tray/audio QA ve gercek kurulum
-kontrolleri.
+Phase 19 runbook'una gore real Windows makinede manuel tray/audio/realtime/
+wake-word/startup QA sonucunu kaydetmek ve kalan known issue'lari v1.0 release
+checklist'e tasimak.

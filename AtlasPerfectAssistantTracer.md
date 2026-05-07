@@ -726,6 +726,60 @@ Son sonuc:
 - `python scripts/build.py` basarili; PyInstaller build ve build icindeki
   frozen release smoke gecti.
 
+## Phase 19 - Release Candidate QA ve Real Windows Setup Hardening
+
+Durum: Tamamlandi.
+
+Amac:
+
+- Release adayini gercek Windows makineye tasimadan once fake-first readiness
+  kapisi ve net manuel QA runbook'u olusturmak.
+
+Kapsam:
+
+- Manual tray/audio/realtime/wake-word/startup/diagnostics/telemetry QA
+  checklist.
+- Gercek API key, real audio device veya desktop dependency gerektirmeyen
+  readiness/check komutu.
+- Real QA gereken yerleri manual adim olarak belgelemek.
+
+Kabul kriterleri:
+
+- Readiness komutu default config ile real network/audio/desktop baslatmadan
+  exit code 0 verir.
+- Real Realtime mode secilip API key yoksa hard fail verir.
+- Settings JSON icinde API-key benzeri deger veya unsupported secret field
+  varsa fail eder ve secret degerini output'a yazmaz.
+- Manual QA runbook'u tray/window, audio, wake-word, Realtime voice, PTT,
+  Startup, diagnostics ve telemetry adimlarini kapsar.
+
+Tamamlanan ciktilar:
+
+- `atlas/packaging/readiness.py`, release adayini `PASS`, `WARN`, `FAIL` ve
+  `MANUAL` durumlariyla raporlayan fake-first readiness katmanini ekledi.
+- `python -m atlas.app.main --release-readiness`, full bootstrap oncesi config,
+  mutable path, secret boundary, realtime mode, audio checklist, wake-word
+  setup, desktop shell dependency/fallback, Startup shortcut spec, diagnostics
+  plan ve local telemetry durumunu raporlar.
+- Readiness gercek Realtime network'u acmaz, audio stream baslatmaz, desktop
+  shell launch etmez ve Startup shortcut olusturup silmez.
+- `docs/phase19_release_candidate_qa.md`, real Windows release adayinda
+  manuel dogrulanacak tray/window, audio stream, wake-word, Realtime voice,
+  push-to-talk, Startup shortcut, diagnostics ve telemetry adimlarini toplar.
+- Yeni test dosyasi:
+  `atlas/tests/test_phase19_release_candidate_qa.py`.
+
+Son sonuc:
+
+- `python -m ruff check .` basarili.
+- `python -m pytest -q` basarili: 232 passed.
+- `python -m atlas.app.main --release-smoke` basarili.
+- `python -m atlas.app.main --release-readiness` basarili.
+- `python scripts/build.py` basarili; PyInstaller build ve build icindeki
+  frozen release smoke gecti.
+- `dist\atlas-assistant\atlas-assistant.exe --release-smoke` basarili.
+- `dist\atlas-assistant\atlas-assistant.exe --release-readiness` basarili.
+
 ## Phase Takip Tablosu
 
 | Phase | Durum | Cikis Kriteri |
@@ -738,6 +792,7 @@ Son sonuc:
 | 16 - Tool Yetkinligi ve Guvenlik | Tamamlandi | guvenli tool kapsam genisledi, HIGH policy bozulmadi |
 | 17 - Release Hardening | Tamamlandi | dev + frozen smoke gecer |
 | 18 - Local Telemetry | Tamamlandi | masked local metrics calisir |
+| 19 - Release Candidate QA | Tamamlandi | fake-first readiness + manual runbook hazir |
 
 ## Calisma Kurallari
 
@@ -754,5 +809,6 @@ Son sonuc:
 
 ## Kesin Sonraki Adim
 
-Release adayinda real Windows makinede manuel tray/audio QA ve gercek kurulum
-kontrolleri ile devam et.
+Phase 19 runbook'una gore real Windows makinede manuel tray/audio/realtime/
+wake-word/startup QA sonucunu kaydet; kalan known issue'lari v1.0 release
+checklist'e tasi.

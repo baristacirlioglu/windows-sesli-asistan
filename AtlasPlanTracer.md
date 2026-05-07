@@ -1,6 +1,6 @@
 # AtlasPlanTracer
 
-Son guncelleme: 2026-05-05 (Phase 9 tamamlandi)
+Son guncelleme: 2026-05-07 (Phase 19 tamamlandi)
 
 Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 `CurrentState.md` ve `FullAtlasImplementationPlan.md` ile durum dogrulanmalidir.
@@ -11,6 +11,9 @@ Tarihsel not: Bu dosya Phase 9 kaydini korur. Aktif phase takibi
 `AtlasPerfectAssistantTracer.md` icindedir. 2026-05-07 Phase 18 local telemetry
 tamamlandi; frozen release mutable dosyalari bundle root yerine user-data
 kokune cozer ve local telemetry de bounded/masked user-data path kapsamindadir.
+2026-05-07 Phase 19 release candidate QA tamamlandi; fake-first
+`--release-readiness` komutu ve `docs/phase19_release_candidate_qa.md` manual
+real Windows QA runbook'u aktif release kapisidir.
 
 Phase 9 tamamlandi. Proje artik Phase 1-8'deki tum sinirlar ve Phase 9
 PyInstaller paketleme, Startup folder shortcut yonetimi, release smoke testi
@@ -259,16 +262,33 @@ mock/dev guvenli moddur.
 
 ## Aktif Durum
 
-Phase 9 tamamlandi; PyInstaller build, frozen smoke testi ve README
-dokumantasyonu basariyla eklendi.
+Tarihsel Phase 9 tamamlandi. Guncel aktif durumda Phase 19 da tamamlandi:
+release adayinda source/frozen smoke'a ek olarak fake-first readiness komutu ve
+manual real Windows QA runbook'u hazirdir.
 
 - `python -m ruff format .` calisti.
 - `python -m ruff check .` basarili.
-- `python -m pytest` basarili; 124 test gecti (108 mevcut + 16 yeni).
+- `python -m pytest -q` basarili; 232 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili; exit code 0.
+- `python -m atlas.app.main --release-readiness` basarili; exit code 0.
+- `python scripts/build.py` basarili; PyInstaller build ve frozen smoke gecti.
 - `dist/atlas-assistant/atlas-assistant.exe --release-smoke` basarili;
   frozen bundle exit code 0.
+- `dist/atlas-assistant/atlas-assistant.exe --release-readiness` basarili;
+  frozen bundle exit code 0.
 - Bundle boyutu: ~59 MB toplam, ~5.2 MB exe.
+
+Phase 19 kapsaminda degisen/eklenen dosyalar:
+
+- `atlas/packaging/readiness.py` (yeni)
+- `atlas/app/main.py` (`--release-readiness` flag)
+- `atlas/tests/test_phase19_release_candidate_qa.py` (yeni)
+- `docs/phase19_release_candidate_qa.md` (yeni)
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
 
 Phase 9 kapsaminda degisen/eklenen dosyalar:
 
@@ -313,12 +333,14 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Release adayinda real Windows makinede manuel tray/audio QA.
+Phase 19 runbook'una gore real Windows makinede manuel tray/audio/realtime/
+wake-word/startup QA.
 
 Siradaki net adimlar:
 
-1. Gercek Windows makinede tray/audio/realtime kurulum QA.
-2. Frozen bundle smoke sonucunu release oncesi tekrar calistirma.
+1. Gercek Windows makinede `docs/phase19_release_candidate_qa.md` runbook'unu
+   islet ve sonuc/known issue kaydi tut.
+2. Frozen bundle smoke/readiness sonucunu release oncesi tekrar calistirma.
 
 ## Karar Kaydi
 

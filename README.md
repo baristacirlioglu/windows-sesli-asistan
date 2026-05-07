@@ -12,7 +12,9 @@ adapter sinirlari eklendi. Phase 17 itibariyla PyInstaller `--onedir`
 paketleme, Windows Startup folder shortcut yonetimi, AppData/user-data path
 resolution, first-run guvenli varsayimlari ve genisletilmis release smoke testi
 sertlestirildi. Phase 18 ile internet'e gondermeyen bounded/masked local
-telemetry ve diagnostics icinde metric summary eklendi.
+telemetry ve diagnostics icinde metric summary eklendi. Phase 19 ile release
+candidate icin fake-first readiness komutu ve real Windows manuel
+tray/audio/realtime/startup QA runbook'u eklendi.
 
 Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
 denenir. Real desktop shell varsayilan degildir;
@@ -43,7 +45,7 @@ Yeni bir calismaya baslamadan once su dosyalari oku:
 - `atlas/ui`: tray/status, settings, diagnostics, confirmation ve memory UI
   placeholder modulleri.
 - `atlas/packaging`: PyInstaller bundle path resolution, Windows Startup
-  shortcut yonetimi ve release smoke testi.
+  shortcut yonetimi, release smoke testi ve release readiness kontrolleri.
 - `atlas/tests`: pytest testleri.
 
 ## Tool Sistemi
@@ -239,6 +241,7 @@ python -m ruff format .
 python -m ruff check .
 python -m pytest
 python -m atlas.app.main --release-smoke
+python -m atlas.app.main --release-readiness
 ```
 
 ## Phase 1 Realtime WebSocket Mimarisi
@@ -279,7 +282,7 @@ ATLAS_REALTIME_MOCK_MODE=true
 Gercek baglantiyi denemek icin:
 
 ```powershell
-$env:OPENAI_API_KEY = "..."
+$env:OPENAI_API_KEY = "<local key>"
 python -m atlas.app.main --connect-realtime
 ```
 
@@ -505,7 +508,7 @@ kurulum hatasi gosterir ve teknik ayrinti loglarda kalir.
 Gercek ses + Realtime manuel smoke:
 
 ```powershell
-$env:OPENAI_API_KEY = "sk-..."
+$env:OPENAI_API_KEY = "<local key>"
 $env:ATLAS_REALTIME_ENABLED = "true"
 $env:ATLAS_REALTIME_MOCK_MODE = "false"
 $env:ATLAS_AUDIO_FAKE_MODE = "false"
@@ -902,6 +905,22 @@ Smoke testi temp user-data kokunde ve fake-first calisir. Dogrulanan kapsam:
 Basarili smoke `Atlas release smoke OK.` yazar ve exit code `0` doner. Hata
 durumunda hangi check'in bozuldugunu listeler ve exit code `2` doner.
 
+### Release Readiness
+
+```powershell
+python -m atlas.app.main --release-readiness
+.\dist\atlas-assistant\atlas-assistant.exe --release-readiness
+```
+
+Readiness komutu fake-first calisir: gercek Realtime network'u acmaz, audio
+stream baslatmaz, desktop shell launch etmez ve Startup shortcut mutate etmez.
+Config/path/secret/fallback/startup/diagnostics/telemetry durumunu raporlar;
+gercek Windows uzerinde denenmesi gereken tray, audio, wake-word, Realtime,
+startup ve diagnostics adimlarini `MANUAL` olarak listeler. Hard failure yoksa
+exit code `0`, duzeltilmesi gereken release adayi problemi varsa `2` doner.
+
+Detayli manuel checklist: `docs/phase19_release_candidate_qa.md`.
+
 ### First Run Checklist
 
 1. Bundle'i ac: `dist\atlas-assistant\atlas-assistant.exe`.
@@ -982,6 +1001,23 @@ local product metrics katmani ekler:
 - `test_phase18_local_telemetry.py`, masked bounded write, disabled telemetry,
   config/settings path, confirmation metrics, crash metrics ve diagnostics
   summary davranislarini fake-first dogrular.
+
+## Phase 19 Release Candidate QA
+
+Phase 19, release adayini gercek Windows makinede dogrulamak icin kod tarafinda
+test-safe readiness kapisi ve dokumante edilmis manuel runbook ekler:
+
+- `atlas.packaging.readiness`, release adayinin config/path/secret/realtime/
+  audio/wake-word/desktop/startup/diagnostics/telemetry durumunu `PASS`, `WARN`,
+  `FAIL` ve `MANUAL` olarak raporlar.
+- `--release-readiness`, fake-first calisir ve real API key, real audio device,
+  real desktop shell veya Startup shortcut mutasyonu gerektirmez.
+- `docs/phase19_release_candidate_qa.md`, real tray/window, audio stream,
+  wake-word, Realtime voice, push-to-talk, Startup shortcut, diagnostics ve
+  telemetry kontrollerini manuel QA checklist olarak toplar.
+- `test_phase19_release_candidate_qa.py`, readiness komutunun fake-first
+  kaldigini, real Realtime key yoksa hard fail verdigini ve secret degerleri
+  output'a yazmadigini dogrular.
 
 ## Historical Phase 9 Windows Paketleme ve Startup
 
@@ -1110,6 +1146,6 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Release adayinda real Windows makinede manual audio/tray QA.
-2. Frozen bundle smoke sonucunu yayin oncesi tekrar calistirma.
+1. Phase 19 runbook'una gore real Windows makinede manual tray/audio/realtime QA sonucunu kaydet.
+2. Frozen bundle smoke/readiness sonucunu yayin oncesi tekrar calistirma.
 3. Gercek kurulum notlarini ve kalan known issue'lari v1.0 release checklist'e tasima.

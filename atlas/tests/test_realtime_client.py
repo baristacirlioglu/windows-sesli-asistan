@@ -98,7 +98,7 @@ def test_client_sends_session_update_with_instructions_and_tool_schemas() -> Non
         "prefix_padding_ms": 150,
         "silence_duration_ms": 300,
         "create_response": True,
-        "interrupt_response": True,
+        "interrupt_response": False,
     }
     assert session_update["session"]["audio"]["input"]["transcription"]["language"] == "tr"
     assert session_update["session"]["audio"]["output"]["voice"] == "marin"

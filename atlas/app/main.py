@@ -5,6 +5,7 @@ import threading
 import time
 from argparse import ArgumentParser, Namespace
 from collections.abc import Sequence
+from pathlib import Path
 
 from atlas.app.config import AtlasConfig, load_config, resolve_user_data_config_paths
 from atlas.app.lifecycle import AtlasLifecycle, AtlasState
@@ -518,9 +519,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
 
         logger.info("atlas_started", extra={"tool_count": len(registry.list_tools())})
+        active_wake_provider = _active_wake_provider_name(orchestrator)
         logger.info(
             "wake_word_listening",
-            extra={"wake_word": config.wake_word, "provider": config.wake_word_provider},
+            extra={
+                "wake_word": config.wake_word,
+                "provider": active_wake_provider,
+                "configured_provider": config.wake_word_provider,
+            },
         )
 
         if _should_preconnect_realtime(args, config):
@@ -531,6 +537,25 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if args.connect_realtime:
             orchestrator.start_active_conversation(force_real_transport=True)
+            orchestrator.close_active_session()
+
+        if args.live_realtime_now:
+            started_conversation = orchestrator.start_active_conversation(
+                force_real_transport=True,
+                input_source="manual",
+            )
+            if not started_conversation:
+                print(
+                    "Atlas live realtime conversation could not start. "
+                    "Check API, audio and atlas.log.",
+                    flush=True,
+                )
+                return 1
+            run_live_realtime_conversation(
+                orchestrator,
+                idle_sleep_seconds=args.live_realtime_idle_sleep_seconds,
+                max_duration_seconds=args.live_realtime_max_duration_seconds,
+            )
             orchestrator.close_active_session()
 
         if args.live_wake_word:
@@ -553,6 +578,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                     flush=True,
                 )
                 return 1
+            print_runtime_startup_messages(
+                config,
+                env_file=env_path or Path.cwd() / ".env",
+                active_wake_provider=active_wake_provider,
+            )
             print("Atlas is running. Press Ctrl+C to stop.", flush=True)
             run_runtime_loop(
                 orchestrator,
@@ -570,7 +600,71 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _should_run_until_shutdown(args: Namespace) -> bool:
-    return not (args.mock_trigger or args.connect_realtime or args.live_wake_word)
+    return not (
+        args.mock_trigger or args.connect_realtime or args.live_wake_word or args.live_realtime_now
+    )
+
+
+def _active_wake_provider_name(orchestrator: AtlasConversationOrchestrator) -> str:
+    provider_name = getattr(orchestrator.wake_word_listener.provider, "provider_name", None)
+    return str(provider_name or orchestrator.config.wake_word_provider)
+
+
+def runtime_startup_messages(
+    config: AtlasConfig,
+    *,
+    env_file: str | Path | None = None,
+    active_wake_provider: str | None = None,
+) -> tuple[str, ...]:
+    env_hint = str(env_file) if env_file else ".env"
+    messages: list[str] = []
+    configured_wake_provider = config.wake_word_provider.strip().casefold()
+    active_wake_provider_name = (
+        (active_wake_provider or configured_wake_provider).strip().casefold()
+    )
+
+    if not config.openai_api_key:
+        messages.append(f"No OPENAI_API_KEY found. Add it to {env_hint} or set ATLAS_ENV_FILE.")
+    if not config.realtime_enabled or config.realtime_mock_mode:
+        messages.append(
+            "Realtime is in safe/mock mode. Set ATLAS_REALTIME_ENABLED=true and "
+            "ATLAS_REALTIME_MOCK_MODE=false for live voice."
+        )
+    if configured_wake_provider != "mock" and active_wake_provider_name == "mock":
+        messages.append(
+            f"Wake word provider {config.wake_word_provider} fell back to mock, so "
+            "Atlas will not hear real wake words. Install that provider, use Vosk/"
+            "openWakeWord, or run --live-realtime-now to test voice without wake word."
+        )
+    elif configured_wake_provider == "mock":
+        messages.append(
+            "Wake word provider is mock, so it does not listen to your microphone. "
+            "Use windows_speech, vosk or openwakeword for real wake-word QA."
+        )
+    if config.audio_fake_mode:
+        messages.append(
+            "Audio fake mode is on. Set ATLAS_AUDIO_FAKE_MODE=false for real "
+            "microphone and speaker use."
+        )
+    return tuple(messages)
+
+
+def print_runtime_startup_messages(
+    config: AtlasConfig,
+    *,
+    env_file: str | Path | None = None,
+    active_wake_provider: str | None = None,
+) -> None:
+    messages = runtime_startup_messages(
+        config,
+        env_file=env_file,
+        active_wake_provider=active_wake_provider,
+    )
+    if not messages:
+        return
+    print("Atlas startup mode:", flush=True)
+    for message in messages:
+        print(f"  - {message}", flush=True)
 
 
 def _should_preconnect_realtime(args: Namespace, config: AtlasConfig) -> bool:
@@ -748,6 +842,11 @@ def _parse_args(argv: Sequence[str] | None) -> Namespace:
         "--live-wake-word",
         action="store_true",
         help="Listen on the real microphone for one wake word event before exiting.",
+    )
+    parser.add_argument(
+        "--live-realtime-now",
+        action="store_true",
+        help="Start a bounded live Realtime voice conversation immediately, without wake word.",
     )
     parser.add_argument(
         "--live-audio-check",

@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any, ClassVar
 
 from atlas.app.config import AtlasConfig
@@ -168,6 +169,60 @@ def test_speech_started_clears_playback_cancels_and_truncates_active_response() 
     }
     assert orchestrator.latency_snapshot.interruption_cutoff_ms == 10
     assert ConversationRecordKind.ASSISTANT_INTERRUPTED in _record_kinds(orchestrator)
+
+
+def test_real_audio_echo_guard_ignores_speech_started_during_assistant_playback() -> None:
+    config = replace(make_config(), audio_fake_mode=False)
+    clock = FakeClock()
+    orchestrator, provider, _, _, _, transport, pipeline, speaker = make_runtime(
+        config=config,
+        clock=clock,
+    )
+    payload = b"\x01" * 480
+
+    assert orchestrator.start()
+    provider.trigger()
+    orchestrator.handle_realtime_event({"type": "response.created", "response": {"id": "resp_1"}})
+    orchestrator.handle_realtime_event(
+        {
+            "type": "response.output_item.added",
+            "item": {"id": "item_1", "role": "assistant"},
+        }
+    )
+    orchestrator.handle_realtime_event(
+        {
+            "type": "response.output_audio.delta",
+            "delta": base64.b64encode(payload).decode("ascii"),
+        }
+    )
+
+    assert speaker.written_frames
+    assert pipeline.is_running is True
+    assert pipeline.is_input_enabled is False
+
+    orchestrator.handle_realtime_event({"type": "input_audio_buffer.speech_started"})
+
+    sent_types = [event.get("type") for event in transport.sent_events]
+    assert "response.cancel" not in sent_types
+    assert "conversation.item.truncate" not in sent_types
+    assert speaker.written_frames
+    assert ConversationRecordKind.ASSISTANT_INTERRUPTED not in _record_kinds(orchestrator)
+
+    orchestrator.handle_realtime_event({"type": "response.done", "response": {"id": "resp_1"}})
+
+    assert pipeline.is_input_enabled is False
+
+    orchestrator.handle_realtime_event({"type": "input_audio_buffer.speech_started"})
+
+    sent_types = [event.get("type") for event in transport.sent_events]
+    assert "response.cancel" not in sent_types
+    assert "conversation.item.truncate" not in sent_types
+    assert speaker.written_frames
+
+    clock.advance(0.5)
+    orchestrator.pump_audio_once()
+
+    assert pipeline.is_input_enabled is True
 
 
 def test_latency_snapshot_tracks_connect_first_audio_and_first_assistant_audio() -> None:

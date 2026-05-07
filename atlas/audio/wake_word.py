@@ -857,7 +857,12 @@ class WakeWordListener:
                 "wake_word_listener_started",
                 extra={
                     "wake_word": self.config.wake_word,
-                    "provider": self.config.wake_word_provider,
+                    "provider": getattr(
+                        self.provider,
+                        "provider_name",
+                        self.config.wake_word_provider,
+                    ),
+                    "configured_provider": self.config.wake_word_provider,
                     "cooldown_seconds": self.config.wake_word_cooldown_seconds,
                     "confidence_threshold": self.config.wake_word_confidence_threshold,
                 },

@@ -189,3 +189,6 @@ Release candidate can move forward only when:
 - Manual tray/audio/wake-word/Realtime/startup checks have recorded results.
 - Diagnostics bundle from the manual run is masked and useful.
 - Known failures are documented with owner, severity and workaround.
+
+Record Phase 20 results in `docs/phase20_real_windows_qa_results.md`, then carry
+unresolved known issues into `docs/v1_release_checklist.md`.

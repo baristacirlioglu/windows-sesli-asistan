@@ -86,12 +86,12 @@ Atlas'in v1 urun hedefi:
    gerekiyor.
 10. Dokumantasyon/tracer uyumu dagilmaya baslamis. Yeni phase sonunda bu dosya
     ve gerekiyorsa eski handoff dosyalari guncellenmeli.
-11. Browser/app icinde spesifik islem yetenegi henuz acma/arama seviyesinde.
-    Phase 21 planinda controlled browser session ve app-specific semantic
-    adapters fake-first olarak ele alinacak.
+11. Browser/app icinde spesifik islem yeteneginin ilk guvenli dilimi 21E ile
+    typed controlled action tool'larina baglandi; daha derin app-specific
+    adapterler ve raw automation hala future gated kapsamdir.
 12. Wake-word-first runtime Phase 21B ile, modern gunluk ana UI Phase 21C ile
-    ve product PTT UX Phase 21D ile sertlestirildi; controlled app/browser
-    action dilimi siradadir.
+    product PTT UX Phase 21D ile ve controlled app/browser action ilk dilimi
+    Phase 21E ile sertlestirildi.
 
 ## Urun Modlari
 
@@ -861,7 +861,8 @@ Son sonuc:
 ## Phase 21 - Wake-Word-First UI ve Kontrollu App/Browser Aksiyonlari
 
 Durum: Devam ediyor; 21A plan reconciliation, 21B wake-word-first runtime
-hardening, 21C modern ana asistan UI ve 21D push-to-talk product UX tamamlandi.
+hardening, 21C modern ana asistan UI, 21D push-to-talk product UX ve 21E ilk
+controlled browser/app action dilimi tamamlandi.
 
 Yeni kullanici hedefi:
 
@@ -884,9 +885,11 @@ Plan:
   controls.
 - 21D: Tamamlandi. Bas-konus product UX; UI button state, hold/toggle/off/
   manual persistence, cancel/reset ve wake-word ile cakismayan lifecycle.
-- 21E: Siradaki adim. Kontrollu browser/app aksiyonlari; existing safe tools polish,
-  Atlas-owned controlled browser session, app-specific adapters ve HIGH risk
-  confirmation sinirindaki future screen/keyboard actions.
+- 21E: Ilk guvenli dilim tamamlandi. Kontrollu browser/app aksiyonlari;
+  `browser.controlled_action` typed URL/web search/YouTube search, default veya
+  whitelisted browser target; `app.controlled_action` whitelist-only app launch
+  ve VS Code workspace/home proje acma. Future raw screen/keyboard actions HIGH
+  risk confirmation sinirinda kalir.
 
 Plan artifact'i:
 
@@ -1005,7 +1008,7 @@ Son sonuc:
 | 18 - Local Telemetry | Tamamlandi | masked local metrics calisir |
 | 19 - Release Candidate QA | Tamamlandi | fake-first readiness + manual runbook hazir |
 | 20 - Real Windows QA Kaydi | Tamamlandi | QA artifact + v1.0 checklist/handoff hazir |
-| 21 - Wake-Word UI ve Kontrollu Aksiyonlar | Devam ediyor | 21D PTT product UX tamamlandi; sirada 21E controlled browser/app actions |
+| 21 - Wake-Word UI ve Kontrollu Aksiyonlar | Devam ediyor | 21E ilk controlled browser/app action dilimi tamamlandi; real Windows manual QA sirada |
 
 ## Calisma Kurallari
 
@@ -1022,7 +1025,7 @@ Son sonuc:
 
 ## Kesin Sonraki Adim
 
-Phase 21E typed/whitelisted browser-app action adapterlerine gec: existing
-safe launch/open/search tool'larini controlled browser/app action planina bagla,
-fake adapters ve HIGH risk confirmation sinirlarini koru. Phase 20 manual QA
-artifact'leri release kaniti olarak korunur.
+Phase 21E controlled action dilimini real Windows manual QA ile dogrula:
+default URL/web search, Chrome'da YouTube arama, whitelisted app launch ve VS
+Code'da bu projeyi ac akislarini kaydet. Phase 20 manual QA artifact'leri
+release kaniti olarak korunur.

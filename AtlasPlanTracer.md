@@ -1,6 +1,6 @@
 # AtlasPlanTracer
 
-Son guncelleme: 2026-05-10 (Phase 21D push-to-talk product UX tamamlandi)
+Son guncelleme: 2026-05-10 (Phase 21E controlled browser/app actions tamamlandi)
 
 Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 `CurrentState.md` ve `FullAtlasImplementationPlan.md` ile durum dogrulanmalidir.
@@ -31,6 +31,11 @@ hold / PTT toggle / manual secimi ana yuzeyde netlesti, hold pointer
 capture ve toggle click davranisi ayrildi, PTT cancel/reset callback'i eklendi,
 state degisimleri headless/fake shell assistant view ile senkronlandi ve voice
 mode tercihi secret yazmadan persisted settings'e ve runtime config'e yansidi.
+2026-05-10 Phase 21E ile controlled browser/app actions'in ilk guvenli dilimi
+tamamlandi: `browser.controlled_action` typed URL/web search/YouTube search
+akislarini default veya whitelisted browser hedefleriyle calistirir;
+`app.controlled_action` whitelisted app launch ve VS Code workspace/home proje
+acma davranisini fake-first launcher sinirinda sunar.
 
 Phase 9 tamamlandi. Proje artik Phase 1-8'deki tum sinirlar ve Phase 9
 PyInstaller paketleme, Startup folder shortcut yonetimi, release smoke testi
@@ -342,13 +347,14 @@ mock/dev guvenli moddur.
 
 Tarihsel Phase 9 tamamlandi. Guncel aktif durumda Phase 20 tamamlandi, Phase 21
 planlandi, Phase 21B wake-word-first runtime hardening, Phase 21C modern ana
-UI ve Phase 21D push-to-talk product UX tamamlandi. Release
+UI, Phase 21D push-to-talk product UX ve Phase 21E ilk controlled browser/app
+action dilimi tamamlandi. Release
 adayinda source/frozen smoke'a ve fake-first readiness komutuna ek olarak manual
-real Windows QA sonuc artifact'i hazirdir; aktif feature roadmap artik Phase
-21E controlled app/browser aksiyonlaridir.
+real Windows QA sonuc artifact'i hazirdir; aktif sonraki is Phase 21E
+controlled action manual QA ve release gate kanitidir.
 
 - `python -m ruff check .` basarili.
-- `python -m pytest -q` basarili; 250 test gecti.
+- `python -m pytest -q` basarili; 257 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili; exit code 0.
   Kaynak ortamda real Realtime/audio ayarlari inspect edildi ama network veya
@@ -488,15 +494,16 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 21E'yi uygulamak: controlled browser/desktop app actions icin typed
-schema, whitelist, fake adapter ve HIGH risk confirmation sinirlarini kur.
-Phase 20 manual QA artifact'leri release kaniti olarak korunur; real
-API/audio/desktop mutation adimlari explicit manual QA disinda calistirilmaz.
+Phase 21E controlled action dilimini target Windows uzerinde manual QA ile
+dogrula: default URL/web search, Chrome'da YouTube arama, whitelisted app
+launch ve VS Code'da bu projeyi ac akislarini kaydet. Phase 20 manual QA
+artifact'leri release kaniti olarak korunur; real API/audio/desktop mutation
+adimlari explicit manual QA disinda calistirilmaz.
 
 Siradaki net adimlar:
 
-1. Browser/app action genisletmesini typed schema, whitelist, fake adapter ve
-   HIGH risk confirmation siniriyla parcalara ayir.
+1. 21E controlled action manual QA sonucunu `docs/v1_release_checklist.md`
+   gate notlariyla birlikte kaydet.
 
 ## Karar Kaydi
 
@@ -656,9 +663,10 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 21E controlled browser/app actions'i uygula;
-   21B wake-word-first runtime hardening, 21C modern ana UI ve 21D
-   push-to-talk product UX tamamlanmis durumdadir.
+6. Aktif sonraki is olarak Phase 21E controlled action manual QA kanitlarini
+   kaydet; 21B wake-word-first runtime hardening, 21C modern ana UI, 21D
+   push-to-talk product UX ve 21E ilk controlled action implementasyonu
+   tamamlanmis durumdadir.
 
 ## Acik Sorular
 

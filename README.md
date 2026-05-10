@@ -30,9 +30,12 @@ push-to-talk product UX sertlestirildi: wake word / PTT hold / PTT toggle /
 manual secimi ana yuzeyde netlesir, hold/toggle button davranisi ayrisir, PTT
 cancel/reset callback siniri fake-first calisir, state degisimleri headless
 assistant view ile senkron kalir ve tercih non-secret settings'e yazilir.
-Sonraki adim Phase 21E controlled browser/app actions'tir; browser/desktop
-uygulama islemleri typed, whitelisted ve fake-first adapterlerle
-genisletilecektir.
+Phase 21E ile controlled browser/app actions'in ilk guvenli dilimi tamamlandi:
+typed browser URL/web search/YouTube search akisleri default veya whitelisted
+browser hedeflerine gider; typed app actions whitelisted app launch ve VS Code
+proje klasoru acma davranisini fake-first adapter sinirinda sunar. Raw
+screen/keyboard/mouse automation hala kapali ve future HIGH risk confirmation
+sinirinda kalir.
 
 Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
 denenir. Real desktop shell varsayilan degildir;
@@ -1088,7 +1091,7 @@ Phase 20, Phase 19 runbook'unu release kararina baglayan takip katmanidir:
 
 ## Phase 21 Wake-Word UI ve Kontrollu Aksiyon Plani
 
-Phase 21 aktif sonraki urun yonudur. Ayrintili plan:
+Phase 21 aktif urun yonudur. Ayrintili plan:
 `docs/phase21_wake_word_ui_control_plan.md`.
 
 Hedefler:
@@ -1155,6 +1158,19 @@ Guvenlik sinirlari:
 - Runtime settings save listener'i, voice mode/model degisikliklerini calisan
   orchestrator ve PTT controller config'ine yansitir; wake-word-first idle
   preconnect davranisi korunur.
+
+21E sonucu:
+
+- `browser.controlled_action`, typed `open_url`, `search_web` ve
+  `search_youtube` aksiyonlarini default browser veya Chrome/Edge/Firefox/
+  Brave hedefleriyle calistirir; URL'ler `http`/`https` policy'sinden gecer.
+- `app.controlled_action`, whitelist-only `open_app` ve workspace/home altinda
+  mevcut klasor gerektiren `open_vscode_project` akislarini sunar.
+- Fake-first testler real browser/app acmadan Chrome'da YouTube arama, default
+  URL validation, whitelisted app launch ve VS Code proje path policy
+  davranisini dogrular.
+- Raw screen/keyboard/mouse automation hala kapali ve future HIGH risk
+  confirmation/allowlist/audit sinirinda kalir.
 
 ## Historical Phase 9 Windows Paketleme ve Startup
 
@@ -1272,6 +1288,12 @@ Fake-first/test stratejisi:
 
 - `app.launch`: Whitelist + Windows/PATH discovery ile sinirli app acma.
 - `browser.open_url`: Validated `http`/`https` URL'yi default browser'da acma.
+- `browser.controlled_action`: Typed `open_url`, `search_web` ve
+  `search_youtube` aksiyonlari; default browser veya whitelisted Chrome/Edge/
+  Firefox/Brave hedefleri, fake-first launcher siniri.
+- `app.controlled_action`: Typed `open_app` ve `open_vscode_project`
+  aksiyonlari; whitelisted app alias'lari ve workspace/home altindaki mevcut
+  VS Code proje klasorleri.
 - `youtube.search`: YouTube search veya canonical video watch URL akisi.
 - `filesystem.open_folder`: User-home altindaki mevcut klasoru acma; dosya
   silme/tasima/yazma yok.
@@ -1283,7 +1305,8 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Phase 21E controlled browser/app actions: typed schema, whitelist, fake adapters ve
-   HIGH risk confirmation siniriyla parcali implementasyon.
+1. Phase 21E controlled browser/app action manual QA: default URL/web search,
+   Chrome'da YouTube arama, whitelisted app launch ve VS Code'da bu projeyi ac
+   akislarini target Windows ortaminda kaydet.
 2. Phase 20 manual QA artifact'lerini release kaniti olarak koru ve real
    API/audio/desktop/startup adimlarini explicit manual QA disinda calistirma.

@@ -91,6 +91,7 @@ def test_load_config_falls_back_for_invalid_voice_input_mode(
 def test_load_config_reads_realtime_latency_settings(tmp_path, monkeypatch) -> None:
     for key in (
         "ATLAS_REALTIME_PRECONNECT",
+        "ATLAS_REALTIME_WAKE_SESSION_IDLE_TIMEOUT_SECONDS",
         "ATLAS_REALTIME_RECEIVE_TIMEOUT_SECONDS",
         "ATLAS_REALTIME_TURN_DETECTION",
         "ATLAS_REALTIME_VAD_THRESHOLD",
@@ -104,6 +105,7 @@ def test_load_config_reads_realtime_latency_settings(tmp_path, monkeypatch) -> N
         "\n".join(
             (
                 "ATLAS_REALTIME_PRECONNECT=false",
+                "ATLAS_REALTIME_WAKE_SESSION_IDLE_TIMEOUT_SECONDS=4.5",
                 "ATLAS_REALTIME_RECEIVE_TIMEOUT_SECONDS=0.004",
                 "ATLAS_REALTIME_TURN_DETECTION=semantic_vad",
                 "ATLAS_REALTIME_VAD_THRESHOLD=0.7",
@@ -118,6 +120,7 @@ def test_load_config_reads_realtime_latency_settings(tmp_path, monkeypatch) -> N
     config = load_config(env_file)
 
     assert config.realtime_preconnect is False
+    assert config.realtime_wake_session_idle_timeout_seconds == 4.5
     assert config.realtime_receive_timeout_seconds == 0.004
     assert config.realtime_turn_detection == "semantic_vad"
     assert config.realtime_vad_threshold == 0.7

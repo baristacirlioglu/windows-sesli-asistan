@@ -1,6 +1,6 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-07 (Phase 21 wake-word/UI/control plan notu)
+Son guncelleme: 2026-05-10 (Phase 21B wake-word-first runtime hardening)
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
@@ -710,13 +710,23 @@ Tamamlanan ciktilar:
 
 ## Phase 21 - Wake-Word-First UI ve Kontrollu App/Browser Aksiyonlari
 
-Durum: Planlandi.
+Durum: Devam ediyor; 21A plan reconciliation ve 21B wake-word-first runtime
+hardening tamamlandi.
 
 Kapsam:
 
 - Atlas idle durumdayken full Realtime API session acik kalmayacak; local
   wake-word listener `hey atlas` duyunca bounded Realtime conversation
   baslatacak ve session bitince tekrar wake-word listening'e donecek.
+- 21B ile normal runtime preconnect default'u kapatildi:
+  `ATLAS_REALTIME_PRECONNECT=false`. Wake-word ve PTT urun modlari idle
+  durumda Realtime connect/network acmaz; preconnect ancak manual/debug
+  sinirinda kullanilabilir.
+- 21B ile `ATLAS_REALTIME_WAKE_SESSION_IDLE_TIMEOUT_SECONDS` eklendi; wake
+  session idle timeout ile kapanir, sleep ve recoverable transport error
+  sonrasinda wake listening'e donulur.
+- PTT response tamamlandiginda veya PTT cancel edildiginde audio ve Realtime
+  session kapanir; idle PTT tam Realtime session birakmaz.
 - `--live-realtime-now` yalnizca manual QA/debug bypass olarak kalacak.
 - Modern ana asistan penceresi gunluk kullanim yuzeyi olacak: connection ve
   wake-word state, model preset, voice mode, bas-konus button'u, activity feed,
@@ -749,6 +759,21 @@ Kabul sinirlari:
   cakismadigini dogrular.
 - Tool/action genisletmeleri typed schema, safety policy ve fake adapter tests
   olmadan real desktop/browser mutation'a gecmez.
+
+21B tamamlanan ciktilar:
+
+- `atlas/app/main.py`, normal runtime otomatik preconnect kararini
+  `manual` voice mode disinda false yapar ve runtime loop icinde wake session
+  idle timeout kontrolunu calistirir.
+- `atlas/app/orchestration.py`, wake session activity/timeout takibi,
+  `SESSION_TIMEOUT` history kaydi, PTT response/cancel session close ve
+  recoverable error sonrasi idle reconnect yapmadan wake listening'e donus
+  davranisini tasir.
+- `atlas/tests/test_phase21b_wake_word_runtime.py`, idle preconnect guard,
+  wake -> active -> timeout -> listening, active wake duplicate guard ve
+  recoverable error akisini fake-first dogrular.
+- `test_phase12_push_to_talk.py` ve Phase 13 recovery testi, Phase 21B
+  bounded-session kararina gore guncellendi.
 
 ## Surekli Handoff Kurali
 

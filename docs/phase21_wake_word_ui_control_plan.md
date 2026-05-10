@@ -1,8 +1,9 @@
 # Phase 21 Wake Word UI and Controlled App Actions Plan
 
-Status: Planned
+Status: In progress; 21B wake-word-first runtime hardening completed
 Owner: Atlas
 Created: 2026-05-07
+Updated: 2026-05-10
 
 ## Product Intent
 
@@ -44,7 +45,9 @@ Default product mode is `wake_word`:
 `--live-realtime-now` remains a manual QA/debug bypass only.
 
 Preconnect may stay available as an advanced option, but the normal product
-setting must not behave like full realtime while idle.
+setting must not behave like full realtime while idle. As of 21B,
+`ATLAS_REALTIME_PRECONNECT=false` is the default and automatic runtime
+preconnect is not used for `wake_word` or push-to-talk product modes.
 
 ### Push-To-Talk Runtime
 
@@ -56,7 +59,9 @@ Push-to-talk is a first-class alternate input mode:
 - PTT mode must be visible in status and persisted as non-secret settings.
 
 PTT must not create a second session while a wake-word session is already
-active. Wake-word and PTT must share one lifecycle/state model.
+active. Wake-word and PTT must share one lifecycle/state model. As of 21B,
+PTT response completion or cancel closes the Realtime/audio session instead of
+leaving a preconnected idle session behind.
 
 ## Modern UI Scope
 
@@ -141,6 +146,8 @@ Acceptance:
 
 ### 21B - Wake-Word-First Runtime Hardening
 
+Status: Completed on 2026-05-10.
+
 - Ensure `wake_word` mode starts no Realtime network while idle.
 - Add/adjust tests for wake -> active Realtime -> close -> wake listening.
 - Make missing real wake provider visible in UI/status.
@@ -148,11 +155,22 @@ Acceptance:
 
 Acceptance:
 
-- Fake-first tests prove no Realtime connect before wake or PTT.
-- Manual QA proves `hey atlas` starts a bounded real conversation and returns
-  to listening after the turn/session.
+- Fake-first tests prove no Realtime connect before wake or PTT. Completed in
+  `atlas/tests/test_phase21b_wake_word_runtime.py`.
+- Wake-word session timeout returns Atlas to `listening`; sleep and recoverable
+  transport error also close the session and return to wake listening.
+- Active wake session ignores a second wake event and does not open another
+  session.
+- PTT response/cancel closes the Realtime session so PTT idle does not hold a
+  full session open.
+- Missing real wake provider/fallback status remains visible through
+  `describe_wake_word_setup`, `StatusModel` and assistant wake setup label/hint.
+- Manual QA still must prove `hey atlas` starts a bounded real conversation and
+  returns to listening after the turn/session on the target Windows machine.
 
 ### 21C - Modern Main Assistant Window
+
+Status: Next.
 
 - Build the daily-use assistant window around current status and callbacks.
 - Add PTT button state, voice mode switch, model preset selector and activity

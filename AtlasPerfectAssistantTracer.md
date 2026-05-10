@@ -1,6 +1,6 @@
 # AtlasPerfectAssistantTracer
 
-Son guncelleme: 2026-05-07 (Phase 21 wake-word/UI/control plan hazirlandi)
+Son guncelleme: 2026-05-10 (Phase 21B wake-word-first runtime hardening tamamlandi)
 
 Bu dosya Atlas'i hizli, az hatali, realtime calisan ve gercek bir sesli
 asistan hissi veren urun haline getirmek icin yeni aktif plan/tracer dosyasidir.
@@ -20,7 +20,8 @@ Atlas'in v1 urun hedefi:
 - UI icinde model secimi sunar:
   - `GPT 1.5` etiketi -> `gpt-realtime-1.5`
   - `GPT Mini` etiketi -> `gpt-realtime-mini`
-- Realtime oturumu hizli acilir, mumkun oldugunda preconnect kullanir.
+- Realtime oturumu wake word veya PTT ile hizli acilir; normal idle urun
+  modunda full Realtime preconnect kullanmaz.
 - Mikrofon, hoparlor, VAD, interruption/barge-in ve reconnect akislari
   kullaniciyi bekletmeden calisir.
 - Hata oldugunda sessizce bozulmaz; UI, log ve diagnostic export ayni gercegi
@@ -87,6 +88,8 @@ Atlas'in v1 urun hedefi:
 11. Browser/app icinde spesifik islem yetenegi henuz acma/arama seviyesinde.
     Phase 21 planinda controlled browser session ve app-specific semantic
     adapters fake-first olarak ele alinacak.
+12. Wake-word-first runtime Phase 21B ile sertlestirildi; modern gunluk ana UI
+    ve UI icinden product PTT secimi henuz Phase 21C/21D kapsaminda siradadir.
 
 ## Urun Modlari
 
@@ -855,7 +858,8 @@ Son sonuc:
 
 ## Phase 21 - Wake-Word-First UI ve Kontrollu App/Browser Aksiyonlari
 
-Durum: Planlandi.
+Durum: Devam ediyor; 21A plan reconciliation ve 21B wake-word-first runtime
+hardening tamamlandi.
 
 Yeni kullanici hedefi:
 
@@ -870,8 +874,9 @@ Yeni kullanici hedefi:
 Plan:
 
 - 21A: Dokuman/tracer reconciliation ve Phase 21'i aktif sonraki is yapma.
-- 21B: Wake-word-first runtime hardening; idle durumda Realtime network yok,
-  wake/PTT ile bounded session, session bitince wake listening'e donus.
+- 21B: Tamamlandi. Wake-word-first runtime hardening; idle durumda Realtime
+  network yok, wake/PTT ile bounded session, session bitince wake listening/
+  idle moda donus.
 - 21C: Modern ana asistan penceresi; status, transcript/activity, model,
   voice mode, PTT, retry/recovery ve diagnostics controls.
 - 21D: Bas-konus product UX; UI button state, hold/toggle/off persistence ve
@@ -896,6 +901,46 @@ Kabul sinirlari:
 - `--live-realtime-now` manual QA/debug bypass olarak kalir; product default
   wake-word-first olur.
 
+21B tamamlanan ciktilar:
+
+- `ATLAS_REALTIME_PRECONNECT` default'u false yapildi; normal runtime otomatik
+  preconnect'i `wake_word` veya PTT urun modlarinda calistirmaz. Manual/debug
+  bypass olarak `--live-realtime-now` korunur.
+- `ATLAS_REALTIME_WAKE_SESSION_IDLE_TIMEOUT_SECONDS` eklendi. Wake-word ile
+  acilan Realtime session idle timeout'a ulasinca audio/session kapanir,
+  lifecycle `listening` olur ve wake listener yeniden baslar.
+- Aktif wake session sirasinda tekrar gelen wake event'i ikinci session
+  baslatmaz.
+- PTT response tamamlaninca veya cancel olunca Realtime session kapanir; PTT
+  idle durumda preconnected/full Realtime session birakmaz.
+- Recoverable Realtime transport error artik otomatik idle reconnect yapmaz;
+  session kapanir, wake listening'e donulur ve son hata UI/status/log tarafinda
+  gorunur kalir.
+- Missing real wake provider/fallback status modeli korunur:
+  `describe_wake_word_setup`, `StatusModel` ve assistant wake setup label/hint
+  fake-first testlerle gorunur kalmaya devam eder.
+- Yeni test dosyasi:
+  `atlas/tests/test_phase21b_wake_word_runtime.py`.
+
+Dogrulama:
+
+```powershell
+python -m ruff check .
+python -m pytest -q
+python -m atlas.app.main --release-smoke
+python -m atlas.app.main --release-readiness
+python scripts/build.py
+```
+
+Son sonuc:
+
+- `python -m ruff check .` basarili.
+- `python -m pytest -q` basarili: 243 passed.
+- Source release smoke ve readiness basarili; readiness real Realtime/audio
+  ayarlarini sadece raporladi, network/audio stream acmadi.
+- `python scripts/build.py` basarili; ruff format check, ruff lint, pytest,
+  PyInstaller build ve frozen smoke gecti.
+
 ## Phase Takip Tablosu
 
 | Phase | Durum | Cikis Kriteri |
@@ -910,7 +955,7 @@ Kabul sinirlari:
 | 18 - Local Telemetry | Tamamlandi | masked local metrics calisir |
 | 19 - Release Candidate QA | Tamamlandi | fake-first readiness + manual runbook hazir |
 | 20 - Real Windows QA Kaydi | Tamamlandi | QA artifact + v1.0 checklist/handoff hazir |
-| 21 - Wake-Word UI ve Kontrollu Aksiyonlar | Planlandi | Wake-word-first runtime, modern UI, optional PTT ve safe app/browser action plan hazir |
+| 21 - Wake-Word UI ve Kontrollu Aksiyonlar | Devam ediyor | 21B wake-word-first runtime tamamlandi; sirada 21C modern UI |
 
 ## Calisma Kurallari
 
@@ -927,7 +972,8 @@ Kabul sinirlari:
 
 ## Kesin Sonraki Adim
 
-Phase 21'i uygulamaya basla: once wake-word-first runtime hardening ve modern
-ana asistan UI state'ini fake-first testlerle kur; ardindan UI bas-konus
-kontrolleri ve typed/whitelisted browser-app action adapterlerini ekle. Phase
-20 manual QA artifact'leri release kaniti olarak korunur.
+Phase 21C modern ana asistan UI'i uygula: daily-use assistant window state'ini
+status, model preset, voice mode, PTT, activity feed, error/retry ve diagnostics
+kontrolleriyle fake-first testle. Sonra 21D UI PTT product UX ve 21E
+typed/whitelisted browser-app action adapterlerine gec. Phase 20 manual QA
+artifact'leri release kaniti olarak korunur.

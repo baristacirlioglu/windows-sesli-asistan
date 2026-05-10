@@ -18,10 +18,12 @@ tray/audio/realtime/startup QA runbook'u eklendi. Phase 20 ile bu runbook'un
 sonuc kayit artifact'i ve v1.0 release checklist/known issues handoff
 dokumantasyonu eklendi; real API/audio/desktop/startup isleri yine explicit
 manual QA adimi olarak kalir. Phase 21 planlamasi ile aktif urun yonu
-netlestirildi: Atlas idle durumda full Realtime olmayacak, local `hey atlas`
-wake word ile bounded Realtime session baslatacak, modern ana UI ve istege
-bagli bas-konus sunacak, browser/desktop uygulama islemleri typed,
-whitelisted ve fake-first adapterlerle genisletilecek.
+netlestirildi; Phase 21B ile wake-word-first runtime sertlestirildi: Atlas
+idle durumda full Realtime acmaz, local `hey atlas` veya PTT ile bounded
+Realtime session baslatir, session sleep/timeout/recoverable error veya PTT
+response sonrasinda kapanip wake listening/idle moda doner. Sonraki adim
+modern ana UI'dir; browser/desktop uygulama islemleri typed, whitelisted ve
+fake-first adapterlerle genisletilecektir.
 
 Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
 denenir. Real desktop shell varsayilan degildir;
@@ -29,8 +31,9 @@ denenir. Real desktop shell varsayilan degildir;
 `--shell-backend pystray_pywebview` ile opsiyonel olarak acilir.
 Wake-word provider eksikse canli ses testi wake-word beklemeden
 `--live-realtime-now` ile baslatilabilir.
-Bu flag product default degildir; Phase 21 hedefinde normal kullanim wake-word
-first kalir ve Realtime session yalnizca wake word veya PTT ile baslar.
+Bu flag product default degildir; normal kullanim wake-word-first kalir,
+otomatik idle preconnect yapmaz ve Realtime session yalnizca wake word veya
+PTT ile baslar.
 Real audio modunda Atlas konusurken kendi sesi mikrofona geri girerse echo
 guard mikrofona giden input'u gecici durdurur, local playback drain bekler ve
 server auto-interrupt yerine client-controlled interrupt kullanir; bu,
@@ -288,11 +291,20 @@ Realtime config degerleri:
 
 ```dotenv
 ATLAS_REALTIME_ENABLED=false
+ATLAS_REALTIME_PRECONNECT=false
+ATLAS_REALTIME_WAKE_SESSION_IDLE_TIMEOUT_SECONDS=15
 ATLAS_REALTIME_URL=wss://api.openai.com/v1/realtime
 ATLAS_REALTIME_CONNECT_TIMEOUT_SECONDS=10
+ATLAS_REALTIME_RECEIVE_TIMEOUT_SECONDS=0.001
 ATLAS_REALTIME_CLOSE_TIMEOUT_SECONDS=5
 ATLAS_REALTIME_MOCK_MODE=true
 ```
+
+`wake_word` ve PTT urun modlarinda Atlas normal runtime baslangicinda
+Realtime preconnect yapmaz. `ATLAS_REALTIME_PRECONNECT=true` yalnizca manual
+gelistirici/debug akisi icin anlamlidir; wake-word-first default'u degistirmez.
+Wake-word ile acilan Realtime session varsayilan olarak 15 saniye idle kalirsa
+kapanir ve Atlas tekrar wake-word listening'e doner.
 
 Gercek baglantiyi denemek icin:
 
@@ -1090,6 +1102,18 @@ Guvenlik sinirlari:
 - Raw click/type/hotkey veya genel ekran kontrolu HIGH risk confirmation,
   allowlist ve audit siniri olmadan eklenmez.
 
+21B sonucu:
+
+- Normal runtime `wake_word` veya PTT modunda idle Realtime preconnect acmaz.
+- Wake word aktif session baslatir; aktif session sirasinda yeni wake event'i
+  ikinci session acmaz.
+- Wake session idle timeout ile kapanir ve listener tekrar `listening` olur.
+- PTT response tamamlaninca Realtime session kapatilir; PTT idle durumda full
+  session birakmaz.
+- Recoverable transport error session'i kapatir, wake listening'e doner ve
+  hatayi status/log tarafinda gorunur birakir.
+- Yeni fake-first test: `atlas/tests/test_phase21b_wake_word_runtime.py`.
+
 ## Historical Phase 9 Windows Paketleme ve Startup
 
 Bu bolum tarihsel Phase 9 karar kaydidir. Phase 17 path karari yukaridadir:
@@ -1217,12 +1241,11 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Phase 21 wake-word-first runtime hardening: idle durumda Realtime network
-   yok, `hey atlas` veya PTT ile bounded session var, session bitince wake
-   listening'e donus var.
-2. Modern ana asistan UI: status, model preset, voice mode, bas-konus,
+1. Phase 21C modern ana asistan UI: status, model preset, voice mode, bas-konus,
    activity feed, retry/recovery ve diagnostics controls.
-3. Controlled browser/app actions: typed schema, whitelist, fake adapters ve
+2. Phase 21D bas-konus product UX: UI off/hold/toggle kontrolleri wake-word
+   lifecycle'iyle cakismadan calisir.
+3. Phase 21E controlled browser/app actions: typed schema, whitelist, fake adapters ve
    HIGH risk confirmation siniriyla parcali implementasyon.
 4. Phase 20 manual QA artifact'lerini release kaniti olarak koru ve real
    API/audio/desktop/startup adimlarini explicit manual QA disinda calistirma.

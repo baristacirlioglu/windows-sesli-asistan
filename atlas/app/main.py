@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from atlas.app.config import AtlasConfig, load_config, resolve_user_data_config_paths
+from atlas.app.control_plane import normalize_voice_input_mode
 from atlas.app.lifecycle import AtlasLifecycle, AtlasState
 from atlas.app.logging_config import setup_logging
 from atlas.app.orchestration import AtlasConversationOrchestrator
@@ -671,6 +672,7 @@ def _should_preconnect_realtime(args: Namespace, config: AtlasConfig) -> bool:
     return (
         _should_run_until_shutdown(args)
         and config.realtime_preconnect
+        and normalize_voice_input_mode(config.voice_input_mode) == "manual"
         and config.realtime_enabled
         and not config.realtime_mock_mode
         and bool(config.openai_api_key)
@@ -711,6 +713,9 @@ def run_runtime_loop(
             did_work = False
             if orchestrator.realtime_client.connected:
                 did_work = pump_realtime_io_once(orchestrator)
+            expire_idle_session = getattr(orchestrator, "expire_idle_active_session", None)
+            if callable(expire_idle_session):
+                did_work = bool(expire_idle_session()) or did_work
             if not did_work:
                 time.sleep(max(0.001, idle_sleep_seconds))
     except KeyboardInterrupt:

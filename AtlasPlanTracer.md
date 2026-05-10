@@ -1,6 +1,6 @@
 # AtlasPlanTracer
 
-Son guncelleme: 2026-05-07 (Phase 21 wake-word/UI/control plan hazirlandi)
+Son guncelleme: 2026-05-10 (Phase 21B wake-word-first runtime hardening tamamlandi)
 
 Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 `CurrentState.md` ve `FullAtlasImplementationPlan.md` ile durum dogrulanmalidir.
@@ -18,7 +18,11 @@ real Windows QA runbook'u aktif release kapisidir. 2026-05-07 Phase 20 ile
 `docs/v1_release_checklist.md` v1.0 release checklist/known issues handoff'u
 eklendi. 2026-05-07 Phase 21 plan hazirligi ile aktif sonraki is
 wake-word-first runtime, modern ana UI, UI bas-konus ve controlled
-browser/desktop app actions olarak guncellendi.
+browser/desktop app actions olarak guncellendi. 2026-05-10 Phase 21B ile
+wake-word-first runtime hardening tamamlandi: normal wake/PTT urun modlari
+idle Realtime preconnect acmaz, wake session idle timeout/sleep/recoverable
+error sonrasi listening'e doner ve PTT response/cancel Realtime session'i
+kapatir.
 
 Phase 9 tamamlandi. Proje artik Phase 1-8'deki tum sinirlar ve Phase 9
 PyInstaller paketleme, Startup folder shortcut yonetimi, release smoke testi
@@ -291,24 +295,39 @@ mock/dev guvenli moddur.
 - `atlas/tests/test_phase21_plan_docs.py`, Phase 21 plan artifact'inin ana
   memory/handoff dosyalarindan linkli kaldigini ve kullanici kapsam maddelerini
   tasidigini dogrular.
+- Phase 21B wake-word-first runtime hardening tamamlandi:
+  `ATLAS_REALTIME_PRECONNECT=false` default oldu; normal runtime
+  `wake_word`/PTT modlarinda idle preconnect/network acmaz.
+- `ATLAS_REALTIME_WAKE_SESSION_IDLE_TIMEOUT_SECONDS` eklendi; wake-word ile
+  acilan Realtime session idle timeout'a ulasinca kapanir, cooldown resetlenir
+  ve listener tekrar `listening` state'inde baslar.
+- Aktif wake session sirasinda gelen ikinci wake event'i yeni session baslatmaz.
+- PTT response tamamlaninca veya cancel olunca Realtime session kapanir; PTT
+  idle/preconnected full session birakmaz.
+- Recoverable transport error artik otomatik idle reconnect yapmaz; session
+  kapanir, wake listening'e donulur ve `last_error` status/log yuzeyinde
+  gorunur kalir.
+- `atlas/tests/test_phase21b_wake_word_runtime.py`, no-idle-preconnect,
+  wake-timeout-listening'e donus, active wake guard ve recoverable error
+  akislarini fake-first dogrular.
 
 ## Aktif Durum
 
-Tarihsel Phase 9 tamamlandi. Guncel aktif durumda Phase 20 tamamlandi ve Phase
-21 planlandi: release adayinda source/frozen smoke'a ve fake-first readiness
-komutuna ek olarak manual real Windows QA sonuc artifact'i hazirdir; aktif
-feature roadmap artik wake-word-first product UX, modern UI, optional
-bas-konus ve controlled app/browser aksiyonlaridir.
+Tarihsel Phase 9 tamamlandi. Guncel aktif durumda Phase 20 tamamlandi, Phase 21
+planlandi ve Phase 21B wake-word-first runtime hardening tamamlandi. Release
+adayinda source/frozen smoke'a ve fake-first readiness komutuna ek olarak manual
+real Windows QA sonuc artifact'i hazirdir; aktif feature roadmap artik Phase
+21C modern ana UI, ardindan UI PTT product UX ve controlled app/browser
+aksiyonlaridir.
 
 - `python -m ruff check .` basarili.
-- `python -m pytest -q` basarili; 238 test gecti.
+- `python -m pytest -q` basarili; 243 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili; exit code 0.
   Kaynak ortamda real Realtime/audio ayarlari inspect edildi ama network veya
   audio stream acilmadi.
-- `python scripts/build.py` basarili; PyInstaller build ve frozen smoke gecti.
-- `dist/atlas-assistant/atlas-assistant.exe --release-readiness` basarili;
-  frozen bundle exit code 0.
+- `python scripts/build.py` basarili; ruff format check, ruff lint, pytest,
+  PyInstaller build ve frozen smoke gecti.
 
 Phase 21 plan hazirligi kapsaminda degisen/eklenen dosyalar:
 
@@ -319,6 +338,24 @@ Phase 21 plan hazirligi kapsaminda degisen/eklenen dosyalar:
 - `AtlasPerfectAssistantTracer.md`
 - `FullAtlasImplementationPlan.md`
 - `AtlasPlanTracer.md`
+- `docs/v1_release_checklist.md`
+
+Phase 21B kapsaminda degisen/eklenen dosyalar:
+
+- `atlas/app/config.py`
+- `atlas/app/main.py`
+- `atlas/app/orchestration.py`
+- `atlas/tests/test_phase21b_wake_word_runtime.py` (yeni)
+- `atlas/tests/test_phase12_push_to_talk.py`
+- `atlas/tests/test_phase13_realtime_latency_barge_in_recovery.py`
+- `atlas/tests/test_config_model.py`
+- `.env.example`
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+- `docs/phase21_wake_word_ui_control_plan.md`
 - `docs/v1_release_checklist.md`
 
 Phase 20 kapsaminda degisen/eklenen dosyalar:
@@ -388,17 +425,17 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 21'i uygulamaya baslamak: wake-word-first runtime hardening, modern ana
-asistan UI'i, UI icinde optional bas-konus ve controlled browser/desktop app
-actions. Phase 20 manual QA artifact'leri release kaniti olarak korunur.
+Phase 21C'yi uygulamak: modern ana asistan UI'i, status/model/voice mode/PTT/
+activity feed/error-retry/diagnostics yuzeyleriyle gunluk kullanim penceresi.
+Phase 20 manual QA artifact'leri release kaniti olarak korunur; real API/audio/
+desktop mutation adimlari explicit manual QA disinda calistirilmaz.
 
 Siradaki net adimlar:
 
-1. `wake_word` product mode icin idle durumda Realtime network acilmadigini,
-   `hey atlas` veya PTT ile bounded session basladigini ve session bitince
-   wake listening'e donuldugunu fake-first testlerle sabitle.
-2. Modern ana asistan window state modelini status, model preset, voice mode,
+1. Modern ana asistan window state modelini status, model preset, voice mode,
    PTT, activity feed, error/retry ve diagnostics kontrolleriyle tasarla.
+2. UI PTT off/hold/toggle product UX'i wake-word lifecycle'iyle cakismadan
+   persist edilecek sekilde tamamla.
 3. Browser/app action genisletmesini typed schema, whitelist, fake adapter ve
    HIGH risk confirmation siniriyla parcalara ayir.
 
@@ -416,6 +453,17 @@ Siradaki net adimlar:
   icermez.
 - Realtime transport: sync WebSocket adapter icin `websocket-client`.
 - Realtime test transport: `FakeRealtimeTransport`, gercek network kullanmaz.
+- Realtime preconnect karari: `ATLAS_REALTIME_PRECONNECT=false` product
+  defaulttur. Normal `wake_word` ve PTT modlari idle durumda Realtime
+  connect/network acmaz; preconnect sadece manual/debug sinirinda kalir.
+- Wake session timeout karari:
+  `ATLAS_REALTIME_WAKE_SESSION_IDLE_TIMEOUT_SECONDS=15` defaulttur; timeout
+  sonrasinda session kapanir ve wake listener tekrar baslar.
+- Recoverable Realtime error karari: runtime error sonrasi idle reconnect
+  yapilip full session acik birakilmaz; session kapanir, wake listening'e
+  donulur ve hata status/log tarafinda gorunur kalir.
+- PTT bounded-session karari: PTT response tamamlaninca/cancel olunca Realtime
+  session kapanir; PTT idle durumda preconnected session tutmaz.
 - Windows audio adapter: `sounddevice`, lazy import ile fake adapterlerin
   arkasinda opsiyonel gercek cihaz entegrasyonu olarak tutulur.
 - Wake word provider: `openWakeWord`, lazy import ve optional dependency olarak
@@ -545,8 +593,8 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 21 wake-word-first runtime, modern UI,
-   optional bas-konus ve controlled app/browser action planini uygula.
+6. Aktif sonraki is olarak Phase 21C modern ana asistan UI'ini uygula; 21B
+   wake-word-first runtime hardening tamamlanmis durumdadir.
 
 ## Acik Sorular
 

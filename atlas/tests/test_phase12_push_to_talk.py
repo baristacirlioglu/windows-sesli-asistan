@@ -165,7 +165,7 @@ def test_hold_mode_down_up_commits_audio_turn_and_returns_idle_after_response() 
     assert controller.state is PushToTalkState.IDLE
     assert lifecycle.state is AtlasState.IDLE
     assert not pipeline.is_running
-    assert orchestrator.realtime_client.connected
+    assert not orchestrator.realtime_client.connected
     assert ConversationRecordKind.PUSH_TO_TALK_STARTED in _record_kinds(orchestrator)
     assert ConversationRecordKind.PUSH_TO_TALK_FINISHED in _record_kinds(orchestrator)
     assert ConversationRecordKind.PUSH_TO_TALK_RESPONSE_COMPLETED in _record_kinds(orchestrator)

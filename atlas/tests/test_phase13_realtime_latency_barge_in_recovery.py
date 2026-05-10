@@ -290,7 +290,7 @@ def test_push_to_talk_down_while_awaiting_response_barges_in_cleanly() -> None:
     ]
 
 
-def test_transport_error_closes_and_uses_bounded_reconnect_before_wake_mode_resume() -> None:
+def test_transport_error_closes_session_before_wake_mode_resume() -> None:
     clock = FakeClock()
     transport = RecoveringFakeTransport()
     config = make_config(reconnect_max_attempts=1)
@@ -307,14 +307,14 @@ def test_transport_error_closes_and_uses_bounded_reconnect_before_wake_mode_resu
     event = orchestrator.handle_next_realtime_event()
 
     assert event is None
-    assert client.connected
-    assert transport.connect_count == 2
+    assert not client.connected
+    assert transport.connect_count == 1
     assert transport.close_count == 1
     assert listener.is_running
     assert lifecycle.state is AtlasState.LISTENING
-    assert orchestrator.last_error is None
-    assert orchestrator.latency_snapshot.reconnect_attempts == 1
-    assert orchestrator.latency_snapshot.reconnect_ms is not None
+    assert orchestrator.last_error == "Connection lost"
+    assert orchestrator.latency_snapshot.reconnect_attempts == 0
+    assert orchestrator.latency_snapshot.reconnect_ms is None
 
 
 def test_status_and_diagnostic_payload_include_latency_snapshot(tmp_path) -> None:

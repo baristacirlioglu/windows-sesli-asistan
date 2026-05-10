@@ -35,6 +35,7 @@ class ConversationRecordKind(StrEnum):
     WAKE_WORD = "wake_word"
     SESSION_STARTED = "session_started"
     SESSION_CLOSED = "session_closed"
+    SESSION_TIMEOUT = "session_timeout"
     USER_TEXT = "user_text"
     USER_AUDIO = "user_audio"
     ASSISTANT_TEXT = "assistant_text"
@@ -101,6 +102,7 @@ class AtlasConversationOrchestrator:
         self._wake_callback_registered = False
         self._active_session_start_index: int | None = None
         self._active_input_source: str | None = None
+        self._active_session_last_activity_at: float | None = None
         self._push_to_talk_response_listeners: list[Callable[[RealtimeEvent], None]] = []
         self._active_assistant_playback = AssistantPlaybackState()
         self._input_paused_for_assistant_playback = False
@@ -260,6 +262,7 @@ class AtlasConversationOrchestrator:
             return False
 
         self._active_input_source = requested_source
+        self._mark_active_session_activity()
         self.latency_tracer.mark_turn_started()
         self._record(
             ConversationRecordKind.SESSION_STARTED,
@@ -387,9 +390,7 @@ class AtlasConversationOrchestrator:
     def complete_push_to_talk_response(self) -> None:
         if self._active_input_source != "push_to_talk":
             return
-        if self.audio_pipeline and self.audio_pipeline.is_running:
-            self.audio_pipeline.stop()
-        self._active_input_source = None
+        self.close_active_session()
         self.lifecycle.finish_active_session(next_state=AtlasState.IDLE)
         self._record(
             ConversationRecordKind.PUSH_TO_TALK_RESPONSE_COMPLETED,
@@ -399,9 +400,7 @@ class AtlasConversationOrchestrator:
     def cancel_push_to_talk(self) -> None:
         if self._active_input_source != "push_to_talk":
             return
-        if self.audio_pipeline and self.audio_pipeline.is_running:
-            self.audio_pipeline.stop()
-        self._active_input_source = None
+        self.close_active_session()
         self.lifecycle.finish_active_session(next_state=AtlasState.IDLE)
         self._record(
             ConversationRecordKind.PUSH_TO_TALK_CANCELLED,
@@ -411,6 +410,7 @@ class AtlasConversationOrchestrator:
     def close_active_session(self) -> None:
         self._input_paused_for_assistant_playback = False
         self._assistant_playback_echo_guard_until = 0.0
+        self._active_session_last_activity_at = None
         did_close = False
         if self.audio_pipeline and self.audio_pipeline.is_running:
             self.audio_pipeline.stop()
@@ -450,6 +450,7 @@ class AtlasConversationOrchestrator:
             sent_before = len(self.realtime_client.sent_events)
             self.realtime_client.send_user_text(clean_text)
             self._record_sent_events_since(sent_before)
+            self._mark_active_session_activity()
         return self.lifecycle.state
 
     def interrupt_active_assistant_response(self, *, reason: str) -> bool:
@@ -508,6 +509,7 @@ class AtlasConversationOrchestrator:
 
         if did_send:
             self._record_sent_events_since(sent_before)
+            self._mark_active_session_activity()
         return did_send
 
     def handle_next_realtime_event(self) -> RealtimeEvent | None:
@@ -573,6 +575,7 @@ class AtlasConversationOrchestrator:
         sent_before: int,
     ) -> None:
         self._record(ConversationRecordKind.REALTIME_EVENT, event_type=str(event.type))
+        self._mark_active_session_activity()
         self._track_realtime_response_lifecycle(event)
 
         user_text = _extract_user_text(event)
@@ -655,6 +658,43 @@ class AtlasConversationOrchestrator:
             )
             self._active_assistant_playback.reset()
             self._resume_input_after_assistant_playback()
+
+    def expire_idle_active_session(self) -> bool:
+        if self.lifecycle.state is not AtlasState.ACTIVE:
+            return False
+        if self._active_input_source != "wake_word":
+            return False
+        if not self.realtime_client.connected:
+            return False
+
+        timeout_seconds = max(
+            0.0,
+            float(self.config.realtime_wake_session_idle_timeout_seconds),
+        )
+        if timeout_seconds <= 0:
+            return False
+
+        last_activity = self._active_session_last_activity_at
+        if last_activity is None:
+            self._mark_active_session_activity()
+            return False
+        idle_seconds = self._clock() - last_activity
+        if idle_seconds < timeout_seconds:
+            return False
+
+        logger.info(
+            "wake_word_realtime_session_idle_timeout",
+            extra={"idle_seconds": idle_seconds, "timeout_seconds": timeout_seconds},
+        )
+        self._record(
+            ConversationRecordKind.SESSION_TIMEOUT,
+            idle_seconds=idle_seconds,
+            timeout_seconds=timeout_seconds,
+            input_source=self._active_input_source,
+        )
+        self.close_active_session()
+        self._resume_wake_word_listening()
+        return True
 
     def _track_assistant_audio_delta(self, event: RealtimeEvent) -> None:
         duration_ms = _audio_delta_duration_ms(
@@ -750,7 +790,10 @@ class AtlasConversationOrchestrator:
 
         self._ensure_wake_word_callback_registered()
         self.wake_word_listener.reset_cooldown()
-        if self.wake_word_listener.start() and self.lifecycle.state is not AtlasState.LISTENING:
+        started = self.wake_word_listener.start()
+        if not started and self.lifecycle.state is AtlasState.ACTIVE:
+            self.lifecycle.finish_active_session(next_state=AtlasState.IDLE)
+        if started and self.lifecycle.state is not AtlasState.LISTENING:
             self.lifecycle.start_wake_word_listening()
 
     def _recover_from_transport_error(
@@ -775,8 +818,11 @@ class AtlasConversationOrchestrator:
             {"operation": operation, "message": error},
         )
         self.close_active_session()
-        self._attempt_bounded_reconnect()
         self._resume_wake_word_listening()
+
+    def _mark_active_session_activity(self) -> None:
+        if self.lifecycle.state is AtlasState.ACTIVE and self._active_input_source:
+            self._active_session_last_activity_at = self._clock()
 
     def _attempt_bounded_reconnect(self) -> bool:
         max_attempts = max(0, int(self.config.realtime_reconnect_max_attempts))

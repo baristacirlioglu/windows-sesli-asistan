@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-10 (Phase 21E controlled browser/app actions tamamlandi)
+Son guncelleme: 2026-05-10 (Phase 22 controlled computer/app actions baslatildi)
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -86,8 +86,15 @@ dilimi eklendi: `browser.controlled_action` typed URL/web search/YouTube search
 akisini default veya whitelisted browser hedefleriyle calistirir;
 `app.controlled_action` whitelisted app launch ve VS Code'da mevcut workspace/
 home altindaki proje klasoru acma akislarini fake-first launcher sinirinda
-sunar. Raw screen/keyboard/mouse automation hala kapali ve ileride HIGH risk
-confirmation/allowlist/audit olmadan acilmayacak.
+sunar. Phase 22 ile daha kapsamli bilgisayar/app kontrol katmani baslatildi:
+`system.control` ses arttir/azalt/set/mute, Bluetooth ayarlari/status ve
+confirmed Bluetooth on/off denemelerini typed allowlist ile sunar;
+`desktop.automation` aktif pencere icin click/type/hotkey/close tab/window
+aksiyonlarini HIGH risk confirmation arkasina alir; `app.desktop_action`
+Chrome, WhatsApp ve Spotify gibi sik kullanilan uygulamalar icin semantic
+hotkey/text/media aksiyonlari saglar. Daha derin Chrome DOM tiklama, tab
+listeleme ve WhatsApp/Spotify element-level kontrol future extension/UI
+Automation adapter kapsamina birakildi.
 
 ## Mevcut Mimari
 
@@ -801,10 +808,10 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-10 tarihinde Phase 21E tamamlandiktan sonra:
+2026-05-10 tarihinde Phase 22 ilk source slice tamamlandiktan sonra:
 
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest -q` basarili oldu; 257 test gecti.
+- `python -m pytest -q` basarili oldu; 265 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili oldu; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili oldu; exit code 0.
   Kaynak ortamda real Realtime/audio ayarlari secili gorundu, ancak readiness
@@ -815,8 +822,10 @@ Onceki Phase 3 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 21E controlled action dilimini target Windows uzerinde manual QA ile
-dogrula: default browser URL/web search, Chrome'da YouTube arama, whitelisted
-app launch ve VS Code'da bu projeyi ac akislarini kaydet. Phase 20 manual QA
-artifact'leri release kaniti olarak korunur; real API/audio/desktop mutation
-adimlari yine explicit manual QA kapsaminda kalir.
+Phase 22 controlled computer/app action dilimini target Windows uzerinde manual
+QA ile dogrula: ses arttir/azalt/set/mute, Bluetooth settings/status/on/off,
+Chrome tab/search, WhatsApp chat search, Spotify media ve active-window
+click/type/hotkey akislarini kaydet. Sonraki teknik derinlesme Chrome
+extension/DevTools ve Windows UI Automation adapterleriyle element-level app
+kontroludur. Phase 20 manual QA artifact'leri release kaniti olarak korunur;
+real API/audio/desktop mutation adimlari explicit manual QA kapsaminda kalir.

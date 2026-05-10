@@ -1,6 +1,6 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-10 (Phase 21E controlled browser/app actions)
+Son guncelleme: 2026-05-10 (Phase 22 controlled computer/app actions)
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
@@ -712,7 +712,8 @@ Tamamlanan ciktilar:
 
 Durum: Devam ediyor; 21A plan reconciliation, 21B wake-word-first runtime
 hardening, 21C modern ana asistan UI, 21D push-to-talk product UX ve 21E ilk
-controlled browser/app action dilimi tamamlandi.
+controlled browser/app action dilimi tamamlandi. Phase 22 controlled
+computer/app action dilimi baslatildi.
 
 Kapsam:
 
@@ -758,6 +759,11 @@ Plan artifact'i:
 - `atlas/tests/test_phase21e_controlled_actions.py`, 21E typed schema,
   whitelist, fake browser/app launcher ve VS Code path policy sozlesmesini
   dogrular.
+- `docs/phase22_controlled_computer_app_actions_plan.md`, sistem kontrolu,
+  confirmed desktop automation ve app semantic action yol haritasini tanimlar.
+- `atlas/tests/test_phase22_computer_app_control.py`, ses/Bluetooth, confirmed
+  desktop automation ve Chrome/WhatsApp/Spotify semantic action sozlesmesini
+  fake-first dogrular.
 
 Kabul sinirlari:
 
@@ -837,6 +843,21 @@ Kabul sinirlari:
 - `atlas/tests/test_phase21e_controlled_actions.py`, real browser/app acmadan
   schema, Chrome YouTube search, default URL validation, app whitelist, VS Code
   workspace open ve outside-root rejection davranisini dogrular.
+
+22 ilk source slice ciktilari:
+
+- `atlas/tools/system_control.py`, `system.control` tool'unu ekler: volume
+  up/down/set/mute, Bluetooth settings/status ve HIGH risk confirmation
+  arkasinda allowlisted Bluetooth on/off.
+- `atlas/tools/desktop_automation.py`, `desktop.automation` tool'unu ekler:
+  aktif pencere click/type/key/hotkey/close tab/window/media key aksiyonlari
+  HIGH risk confirmation arkasindadir.
+- `atlas/tools/desktop_automation.py`, `app.desktop_action` tool'unu da
+  tasir: Chrome tab/search/navigation, WhatsApp chat search/new chat ve Spotify
+  media aksiyonlarini semantic hotkey/text/media adimlarina cevirir.
+- Daha derin Chrome DOM/sekme state'i ve WhatsApp/Spotify element-level
+  kontrolu future Chrome extension/DevTools ve Windows UI Automation
+  adapterlerine birakildi.
 
 ## Surekli Handoff Kurali
 

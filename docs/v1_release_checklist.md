@@ -1,8 +1,8 @@
 # v1.0 Release Checklist And Handoff
 
-Status: Automated gates passed through Phase 21E source scope; not ready for
-release until Phase 20 manual QA and Phase 21 real wake/UI/PTT/controlled
-action usage are manually verified.
+Status: Automated gates passed through Phase 21E source scope; Phase 22
+computer/app control source scope is in progress. Not ready for release until
+real wake/UI/PTT/controlled action usage is manually verified.
 
 This checklist is the v1.0 release handoff. It consumes the Phase 19 runbook and
 the Phase 20 result artifact:
@@ -10,6 +10,7 @@ the Phase 20 result artifact:
 - Runbook: `docs/phase19_release_candidate_qa.md`
 - QA results: `docs/phase20_real_windows_qa_results.md`
 - Phase 21 scope: `docs/phase21_wake_word_ui_control_plan.md`
+- Phase 22 scope: `docs/phase22_controlled_computer_app_actions_plan.md`
 
 ## Release Gate
 
@@ -34,6 +35,7 @@ the Phase 20 result artifact:
 | Modern assistant UI | Phase 21 21C acceptance | PASS (source) | Daily-use main window; real desktop QA still pending |
 | UI push-to-talk | Phase 21 21D acceptance | PASS (source) | Off/hold/toggle/manual preference and fake-first callbacks |
 | Controlled browser/app actions | Phase 21 21E acceptance | PASS (source) | Typed, whitelisted, fake-first; real browser/app QA pending |
+| Controlled computer/app actions | Phase 22 acceptance | PASS (source slice) | System controls and confirmed active-window/app actions; real desktop QA pending |
 
 ## Known Issues And Handoff
 

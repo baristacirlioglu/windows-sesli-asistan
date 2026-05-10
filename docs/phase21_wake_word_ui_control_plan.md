@@ -1,6 +1,6 @@
 # Phase 21 Wake Word UI and Controlled App Actions Plan
 
-Status: In progress; 21B wake-word-first runtime hardening completed
+Status: In progress; 21C modern main assistant window completed
 Owner: Atlas
 Created: 2026-05-07
 Updated: 2026-05-10
@@ -170,7 +170,7 @@ Acceptance:
 
 ### 21C - Modern Main Assistant Window
 
-Status: Next.
+Status: Completed on 2026-05-10.
 
 - Build the daily-use assistant window around current status and callbacks.
 - Add PTT button state, voice mode switch, model preset selector and activity
@@ -179,11 +179,25 @@ Status: Next.
 
 Acceptance:
 
-- Headless and optional desktop-shell tests cover UI state.
+- Headless and optional desktop-shell tests cover UI state. Completed in
+  `atlas/tests/test_phase14_assistant_window.py`.
+- Main assistant view now exposes current state including error/speaking
+  derivation, connection state, wake-word setup/fallback, model preset selector,
+  voice mode selector, PTT button state, recent activity, last tool/action
+  result, recovery action, diagnostics shortcut and settings/memory shortcuts.
+- Model and voice mode selectors save through the existing non-secret settings
+  controller; unsupported settings and `OPENAI_API_KEY` remain rejected.
+- Optional pywebview callbacks are covered with fake modules only; real desktop
+  automation remains opt-in/manual.
+- UI retry/recovery does not preconnect Realtime in `wake_word` or PTT product
+  modes. It only restarts local wake/PTT readiness there; preconnect remains
+  limited to explicit manual/debug settings.
 - Real desktop optional dependency remains opt-in.
 - UI never stores API keys.
 
 ### 21D - Push-To-Talk Product UX
+
+Status: Next.
 
 - Connect hold/toggle PTT to the main window controls.
 - Persist PTT preference safely.

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from atlas.app.config import AtlasConfig
+from atlas.app.control_plane import normalize_voice_input_mode
 from atlas.app.lifecycle import AtlasLifecycle, AtlasState
 from atlas.audio.health import build_live_audio_checklist
 from atlas.audio.wake_word import describe_wake_word_setup
@@ -197,6 +198,15 @@ class TrayApp:
 
     def select_assistant_model_preset(self, preset: str) -> SettingsSaveResult:
         return self.save_settings({"model_preset": preset})
+
+    def select_assistant_voice_mode(self, mode: str) -> SettingsSaveResult:
+        normalized_mode = normalize_voice_input_mode(mode, default="")
+        return self.save_settings(
+            {
+                "voice_input_mode": normalized_mode,
+                "push_to_talk_toggle": normalized_mode == "push_to_talk_toggle",
+            }
+        )
 
     def bind_memory_action_handler(
         self,
@@ -551,6 +561,9 @@ def _apply_settings_view_to_status(
         status.voice_input_mode_label = view.voice_input_mode_label
     if "push_to_talk_hotkey" in saved_fields:
         status.push_to_talk_hotkey = view.push_to_talk_hotkey
+    if "push_to_talk_toggle" in saved_fields and view.voice_input_mode != "push_to_talk_toggle":
+        status.push_to_talk_state = "idle"
+        status.push_to_talk_active = False
     if "memory_enabled" in saved_fields:
         status.memory_enabled = view.memory_enabled
 

@@ -1,6 +1,6 @@
 # AtlasPlanTracer
 
-Son guncelleme: 2026-05-10 (Phase 21C modern ana asistan UI tamamlandi)
+Son guncelleme: 2026-05-10 (Phase 21D push-to-talk product UX tamamlandi)
 
 Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 `CurrentState.md` ve `FullAtlasImplementationPlan.md` ile durum dogrulanmalidir.
@@ -26,6 +26,11 @@ kapatir. 2026-05-10 Phase 21C ile modern ana asistan UI tamamlandi:
 current state, connection/wake setup, model ve voice mode secimleri, PTT
 button state, activity feed, son tool/action sonucu, error/retry, diagnostics
 export ve settings/memory/diagnostics shortcut'lari daily-use yuzeye baglandi.
+2026-05-10 Phase 21D ile push-to-talk product UX tamamlandi: wake word / PTT
+hold / PTT toggle / manual secimi ana yuzeyde netlesti, hold pointer
+capture ve toggle click davranisi ayrildi, PTT cancel/reset callback'i eklendi,
+state degisimleri headless/fake shell assistant view ile senkronlandi ve voice
+mode tercihi secret yazmadan persisted settings'e ve runtime config'e yansidi.
 
 Phase 9 tamamlandi. Proje artik Phase 1-8'deki tum sinirlar ve Phase 9
 PyInstaller paketleme, Startup folder shortcut yonetimi, release smoke testi
@@ -322,26 +327,34 @@ mock/dev guvenli moddur.
 - `atlas/tests/test_phase14_assistant_window.py`, headless/fake pywebview UI
   state, settings save, model/voice mode secimi, last action result ve no-idle
   preconnect retry davranisini dogrular.
+- Phase 21D push-to-talk product UX tamamlandi:
+  ana view voice mode label'lari `Wake word`, `PTT hold`, `PTT toggle` ve
+  `Manual` olarak netlesti; hold mode pointer down/up, toggle mode click
+  sozlesmesi ayrildi; PTT cancel/reset fake shell callback'i eklendi; response
+  error PTT error state'i, `last_error` ve activity feed error kaydi olarak
+  gorunur kalir.
+- Runtime settings save listener'i, model/voice mode secimlerini calisan
+  orchestrator, Realtime client, wake listener ve PTT controller config'ine
+  uygular; mode degisiminde wake listener/PTT session cakismasi temizlenir ve
+  21B no-idle-preconnect davranisi korunur.
 
 ## Aktif Durum
 
 Tarihsel Phase 9 tamamlandi. Guncel aktif durumda Phase 20 tamamlandi, Phase 21
-planlandi, Phase 21B wake-word-first runtime hardening ve Phase 21C modern ana
-UI tamamlandi. Release
+planlandi, Phase 21B wake-word-first runtime hardening, Phase 21C modern ana
+UI ve Phase 21D push-to-talk product UX tamamlandi. Release
 adayinda source/frozen smoke'a ve fake-first readiness komutuna ek olarak manual
 real Windows QA sonuc artifact'i hazirdir; aktif feature roadmap artik Phase
-21D UI PTT product UX ve ardindan controlled app/browser aksiyonlaridir.
+21E controlled app/browser aksiyonlaridir.
 
 - `python -m ruff check .` basarili.
-- `python -m pytest -q` basarili; 246 test gecti.
+- `python -m pytest -q` basarili; 250 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili; exit code 0.
   Kaynak ortamda real Realtime/audio ayarlari inspect edildi ama network veya
   audio stream acilmadi.
 - `python scripts/build.py` basarili; ruff format check, ruff lint, pytest,
   PyInstaller build ve frozen smoke gecti.
-- `dist\atlas-assistant\atlas-assistant.exe --release-readiness` basarili;
-  user-data pathleri `%LOCALAPPDATA%\Atlas` altinda raporlandi.
 
 Phase 21 plan hazirligi kapsaminda degisen/eklenen dosyalar:
 
@@ -378,6 +391,27 @@ Phase 21C kapsaminda degisen/eklenen dosyalar:
 - `atlas/ui/shell.py`
 - `atlas/ui/tray.py`
 - `atlas/app/main.py`
+- `atlas/tests/test_phase14_assistant_window.py`
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+- `docs/phase21_wake_word_ui_control_plan.md`
+- `docs/v1_release_checklist.md`
+
+Phase 21D kapsaminda degisen/eklenen dosyalar:
+
+- `atlas/app/control_plane.py`
+- `atlas/app/lifecycle.py`
+- `atlas/app/main.py`
+- `atlas/app/orchestration.py`
+- `atlas/app/push_to_talk.py`
+- `atlas/ui/assistant.py`
+- `atlas/ui/shell.py`
+- `atlas/ui/status.py`
+- `atlas/ui/tray.py`
+- `atlas/tests/test_phase12_push_to_talk.py`
 - `atlas/tests/test_phase14_assistant_window.py`
 - `README.md`
 - `CurrentState.md`
@@ -454,18 +488,14 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 21D'yi uygulamak: push-to-talk product UX'i, UI off/hold/toggle
-davranislari, persisted tercihler, capture/responding/error durumlari ve
-wake-word lifecycle'iyle cakismayan akisi gunluk kullanim penceresinde
-sertlestir. Phase 20 manual QA artifact'leri release kaniti olarak korunur;
-real API/audio/desktop mutation adimlari explicit manual QA disinda
-calistirilmaz.
+Phase 21E'yi uygulamak: controlled browser/desktop app actions icin typed
+schema, whitelist, fake adapter ve HIGH risk confirmation sinirlarini kur.
+Phase 20 manual QA artifact'leri release kaniti olarak korunur; real
+API/audio/desktop mutation adimlari explicit manual QA disinda calistirilmaz.
 
 Siradaki net adimlar:
 
-1. UI PTT off/hold/toggle product UX'i wake-word lifecycle'iyle cakismadan
-   persist edilecek sekilde tamamla.
-2. Browser/app action genisletmesini typed schema, whitelist, fake adapter ve
+1. Browser/app action genisletmesini typed schema, whitelist, fake adapter ve
    HIGH risk confirmation siniriyla parcalara ayir.
 
 ## Karar Kaydi
@@ -493,6 +523,10 @@ Siradaki net adimlar:
   donulur ve hata status/log tarafinda gorunur kalir.
 - PTT bounded-session karari: PTT response tamamlaninca/cancel olunca Realtime
   session kapanir; PTT idle durumda preconnected session tutmaz.
+- PTT product UX karari: ana UI voice mode secimi `Wake word`, `PTT hold`,
+  `PTT toggle`, `Manual` olarak gorunur; hold pointer down/up, toggle click
+  akisidir; cancel/reset fake shell callback'i vardir ve voice mode preference
+  non-secret settings'e yazilip runtime config'e yansir.
 - Windows audio adapter: `sounddevice`, lazy import ile fake adapterlerin
   arkasinda opsiyonel gercek cihaz entegrasyonu olarak tutulur.
 - Wake word provider: `openWakeWord`, lazy import ve optional dependency olarak
@@ -622,9 +656,9 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 21D push-to-talk product UX'i uygula; 21B
-   wake-word-first runtime hardening ve 21C modern ana UI tamamlanmis
-   durumdadir.
+6. Aktif sonraki is olarak Phase 21E controlled browser/app actions'i uygula;
+   21B wake-word-first runtime hardening, 21C modern ana UI ve 21D
+   push-to-talk product UX tamamlanmis durumdadir.
 
 ## Acik Sorular
 

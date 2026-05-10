@@ -188,6 +188,8 @@ def _message_for_indicator(
             return "Push to talk listening"
         if push_to_talk_state == "awaiting_response":
             return "Push to talk responding"
+        if push_to_talk_state == "error":
+            return "Push to talk needs attention"
     if indicator is TrayIndicator.LISTENING:
         return f"Listening for '{wake_word}'"
     if indicator is TrayIndicator.ACTIVE:

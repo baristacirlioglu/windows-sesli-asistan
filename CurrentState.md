@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-10 (Phase 21C modern ana asistan UI tamamlandi)
+Son guncelleme: 2026-05-10 (Phase 21D push-to-talk product UX tamamlandi)
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -76,9 +76,14 @@ kapatilir. Phase 21C ile modern ana asistan penceresi gunluk kullanim yuzeyine
 tasindi: current state, connection/wake setup, model ve voice mode secimleri,
 PTT button state, recent activity feed, son tool/action sonucu, last
 error/retry, diagnostics export ve settings/memory/diagnostics shortcut'lari
-tek yuzeyde gorunur. Siradaki urun adimi Phase 21D push-to-talk product UX'tir;
-browser/desktop uygulama islemleri ise whitelisted, typed ve fake-first
-adapterlerle genisletilecektir.
+tek yuzeyde gorunur. Phase 21D ile push-to-talk product UX tamamlandi: wake
+word / PTT hold / PTT toggle / manual secimi ana yuzeyde netlesti, hold ve
+toggle button davranislari ayrildi, PTT cancel/reset callback siniri eklendi,
+PTT error/active/responding state'leri status/activity yuzeyinde gorunur kaldi
+ve voice mode tercihi secret yazmadan persisted settings'e kaydedilip runtime
+config'e yansir. Siradaki urun adimi Phase 21E controlled browser/app
+actions'tir; browser/desktop uygulama islemleri whitelisted, typed ve
+fake-first adapterlerle genisletilecektir.
 
 ## Mevcut Mimari
 
@@ -483,6 +488,27 @@ adapterlerle genisletilecektir.
     real desktop automation unit testlere girmez.
   - UI retry/recovery, `wake_word` veya PTT urun modlarinda idle Realtime
     preconnect acmaz; sadece manual/debug preconnect siniri korunur.
+- Phase 21D push-to-talk product UX tamamlandi:
+  - Ana assistant view voice mode secimini `Wake word`, `PTT hold`,
+    `PTT toggle` ve `Manual` olarak net gosterir; secimler
+    `SettingsController` uzerinden non-secret persisted settings'e yazilir.
+  - Hold modunda pointer down capture baslatir, pointer up input turn'u commit
+    edip response akisina gecer; pointer capture ile kayip release daha
+    deterministik yakalanir.
+  - Toggle modunda click callback'i ilk basista capture, ikinci basista
+    commit/response akisini tetikler; gereksiz release callback'i
+    gonderilmez.
+  - Wake-word ve manual modlarda PTT button disabled/off state gosterir;
+    manual mod debug/manual sinirinda kalir ve product idle preconnect'e
+    donusmez.
+  - PTT cancel/reset fake-first UI callback'i eklendi; listening/responding/
+    error durumlarinda session bounded sekilde kapanip idle state'e doner.
+  - PTT state listener ana assistant view'i headless/fake shell icinde
+    senkron tutar; response error PTT error status'una ve activity feed error
+    kaydina yansir.
+  - Runtime settings save listener'i, voice mode/model degisikliklerini calisan
+    orchestrator, Realtime client, wake listener ve PTT controller config'ine
+    uygular; 21B no-idle-preconnect davranisi korunur.
 
 ## Bilinen Eksikler
 
@@ -524,8 +550,8 @@ adapterlerle genisletilecektir.
   modern ana UI ve tercih edilebilir bas-konus sunmali, browser ve bilgisayar
   uygulamalari icinde spesifik ama whitelisted/typed islemler yapabilmelidir.
   Wake-word-first runtime kismi Phase 21B ile, modern ana UI kismi Phase 21C
-  ile tamamlandi; product PTT UX ve controlled browser/app action dilimleri
-  siradadir.
+  ile ve product PTT UX kismi Phase 21D ile tamamlandi; controlled
+  browser/app action dilimi siradadir.
 
 ## Dogrulama Komutlari
 
@@ -575,6 +601,27 @@ Phase 21C kapsaminda degisen/eklenen ana dosyalar:
 - `atlas/ui/shell.py`
 - `atlas/ui/tray.py`
 - `atlas/app/main.py`
+- `atlas/tests/test_phase14_assistant_window.py`
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+- `docs/phase21_wake_word_ui_control_plan.md`
+- `docs/v1_release_checklist.md`
+
+Phase 21D kapsaminda degisen/eklenen ana dosyalar:
+
+- `atlas/app/control_plane.py`
+- `atlas/app/lifecycle.py`
+- `atlas/app/main.py`
+- `atlas/app/orchestration.py`
+- `atlas/app/push_to_talk.py`
+- `atlas/ui/assistant.py`
+- `atlas/ui/shell.py`
+- `atlas/ui/status.py`
+- `atlas/ui/tray.py`
+- `atlas/tests/test_phase12_push_to_talk.py`
 - `atlas/tests/test_phase14_assistant_window.py`
 - `README.md`
 - `CurrentState.md`
@@ -738,24 +785,22 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-10 tarihinde Phase 21C tamamlandiktan sonra:
+2026-05-10 tarihinde Phase 21D tamamlandiktan sonra:
 
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest -q` basarili oldu; 246 test gecti.
+- `python -m pytest -q` basarili oldu; 250 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili oldu; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili oldu; exit code 0.
   Kaynak ortamda real Realtime/audio ayarlari secili gorundu, ancak readiness
   sadece inspect/report yapti; network veya audio stream acilmadi.
 - `python scripts/build.py` basarili oldu; ruff format check, ruff lint,
   pytest, PyInstaller build ve build icindeki frozen smoke gecti.
-- `dist\atlas-assistant\atlas-assistant.exe --release-readiness` basarili
-  oldu; user-data pathleri `%LOCALAPPDATA%\Atlas` altinda raporlandi.
+  Build icindeki frozen smoke basarili oldu.
 
 ## Kesin Sonraki Asama
 
-Phase 21D push-to-talk product UX'i uygula: UI off/hold/toggle davranisini,
-persisted tercihleri, PTT capture/responding/error durumlarini ve wake-word
-lifecycle'iyle cakismayan akisi urun deneyimi olarak sertlestir. Ardindan Phase
-21E controlled browser/desktop action adapterleri gelir. Phase 20 manual QA
-artifact'leri release kaniti olarak korunur; real API/audio/desktop mutation
-adimlari yine manual QA kapsaminda kalir.
+Phase 21E controlled browser/desktop action adapterlerini uygula: typed schema,
+whitelist, fake adapter ve HIGH risk confirmation siniriyla existing safe
+tools'tan Atlas-owned controlled browser/app action katmanina gec. Phase 20
+manual QA artifact'leri release kaniti olarak korunur; real API/audio/desktop
+mutation adimlari yine manual QA kapsaminda kalir.

@@ -189,6 +189,41 @@ def test_toggle_mode_uses_first_press_to_start_and_second_press_to_finish() -> N
     assert orchestrator.lifecycle.state is AtlasState.IDLE
 
 
+def test_push_to_talk_cancel_resets_ui_state_and_closes_session() -> None:
+    _, controller, orchestrator, _, _, lifecycle, client, _, pipeline, _ = make_runtime()
+
+    assert controller.handle_button_down().accepted is True
+    result = controller.cancel()
+
+    assert result.accepted is True
+    assert controller.state is PushToTalkState.IDLE
+    assert lifecycle.state is AtlasState.IDLE
+    assert client.connected is False
+    assert not pipeline.is_running
+    assert ConversationRecordKind.PUSH_TO_TALK_CANCELLED in _record_kinds(orchestrator)
+
+
+def test_push_to_talk_response_error_surfaces_in_status_and_activity() -> None:
+    _, controller, orchestrator, _, _, lifecycle, client, _, pipeline, _ = make_runtime()
+
+    assert controller.handle_button_down().accepted is True
+    assert controller.handle_button_up().accepted is True
+    orchestrator.handle_realtime_event(
+        {
+            "type": "error",
+            "error": {"message": "PTT response failed"},
+        }
+    )
+
+    assert controller.state is PushToTalkState.ERROR
+    assert orchestrator.last_error == "PTT response failed"
+    assert lifecycle.state is AtlasState.IDLE
+    assert client.connected is False
+    assert not pipeline.is_running
+    assert ConversationRecordKind.ERROR in _record_kinds(orchestrator)
+    assert ConversationRecordKind.PUSH_TO_TALK_CANCELLED in _record_kinds(orchestrator)
+
+
 def test_push_to_talk_active_ignores_wake_word_session_start() -> None:
     _, controller, orchestrator, provider, listener, _, _, _, _, _ = make_runtime()
 

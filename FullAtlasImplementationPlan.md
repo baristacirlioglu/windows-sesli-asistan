@@ -1,6 +1,6 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-10 (Phase 21C modern ana asistan UI)
+Son guncelleme: 2026-05-10 (Phase 21D push-to-talk product UX)
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
@@ -711,7 +711,7 @@ Tamamlanan ciktilar:
 ## Phase 21 - Wake-Word-First UI ve Kontrollu App/Browser Aksiyonlari
 
 Durum: Devam ediyor; 21A plan reconciliation, 21B wake-word-first runtime
-hardening ve 21C modern ana asistan UI tamamlandi.
+hardening, 21C modern ana asistan UI ve 21D push-to-talk product UX tamamlandi.
 
 Kapsam:
 
@@ -732,8 +732,10 @@ Kapsam:
   connection ve wake-word state, model preset, voice mode, bas-konus button'u,
   activity feed, son tool/action sonucu, error/retry ve diagnostics action'i
   fake-first UI sozlesmesine baglandi.
-- Bas-konus UI icinden off/hold/toggle olarak secilebilir olacak ve wake-word
-  lifecycle'iyle ayni state modelini kullanacak.
+- 21D ile bas-konus UI icinden wake word / PTT hold / PTT toggle / manual
+  olarak secilebilir hale geldi; hold/toggle button davranisi ayrildi,
+  cancel/reset callback'i eklendi, runtime settings sync'i calisan controller'a
+  yansir ve wake-word lifecycle'iyle ayni state modelini kullanir.
 - Browser ve desktop uygulama islemleri controlled capability tier'lara
   ayrilacak: mevcut safe launch/open/search tool'lari korunacak; sonraki adimda
   Atlas-owned controlled browser session, app-specific semantic adapters ve
@@ -790,6 +792,28 @@ Kabul sinirlari:
 - `atlas/tests/test_phase14_assistant_window.py`, headless/fake UI state,
   settings save, model/voice mode secimi, last action result ve no-idle
   preconnect retry davranisini dogrular.
+
+21D tamamlanan ciktilar:
+
+- `atlas/ui/assistant.py`, PTT interaction mode bilgisini view modelde tasir:
+  wake-word/manual disabled, hold pointer capture, toggle click ve cancel/reset
+  control'u HTML/API sinirinda ayrilir.
+- `atlas/ui/shell.py`, `atlas/ui/tray.py` ve `atlas/app/main.py`, PTT
+  down/up/cancel callback'lerini fake shell sinirinda iletir; state listener
+  assistant view'i async PTT state degisimlerinde senkronlar.
+- `atlas/app/main.py`, settings save listener'i ile voice mode/model
+  degisikliklerini runtime config'e, orchestrator'a, Realtime client'a, wake
+  listener'a ve PTT controller'a uygular; mode degisiminde wake listener ve PTT
+  session cakismasi temizlenir.
+- `atlas/app/orchestration.py` ve `atlas/app/push_to_talk.py`, PTT response
+  error eventlerini PTT error state'i, `last_error` ve activity feed error
+  kaydi olarak gorunur tutar; cancel session'i bounded sekilde kapatir.
+- `atlas/app/control_plane.py`, daily-use voice mode labels'i `Wake word`,
+  `PTT hold`, `PTT toggle`, `Manual` olarak netlestirir.
+- `atlas/tests/test_phase12_push_to_talk.py` ve
+  `atlas/tests/test_phase14_assistant_window.py`, hold/toggle/off/manual UI,
+  cancel/recovery, error surfacing, settings persistence, runtime config update
+  ve headless/fake pywebview callback sozlesmesini fake-first dogrular.
 
 ## Surekli Handoff Kurali
 

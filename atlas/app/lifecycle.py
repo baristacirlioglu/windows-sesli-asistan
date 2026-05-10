@@ -91,7 +91,7 @@ class AtlasLifecycle:
         return self.state
 
     def return_to_idle(self) -> AtlasState:
-        if self.state is AtlasState.SLEEPING:
+        if self.state in {AtlasState.LISTENING, AtlasState.SLEEPING}:
             self._transition(AtlasState.IDLE)
         return self.state
 

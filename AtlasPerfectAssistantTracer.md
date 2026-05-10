@@ -1,6 +1,6 @@
 # AtlasPerfectAssistantTracer
 
-Son guncelleme: 2026-05-10 (Phase 21C modern ana asistan UI tamamlandi)
+Son guncelleme: 2026-05-10 (Phase 21D push-to-talk product UX tamamlandi)
 
 Bu dosya Atlas'i hizli, az hatali, realtime calisan ve gercek bir sesli
 asistan hissi veren urun haline getirmek icin yeni aktif plan/tracer dosyasidir.
@@ -60,9 +60,11 @@ Atlas'in v1 urun hedefi:
 1. Realtime varsayilan olarak dev guvenli modda: `ATLAS_REALTIME_ENABLED=false`
    ve `ATLAS_REALTIME_MOCK_MODE=true`. Gercek kullanici deneyimi icin real-mode
    konfigurasyon ve live QA gerekiyor.
-2. Bas-konus runtime controller'i eklendi. Hold/toggle fake-first akis
-   deterministik calisiyor; ana pencerede PTT button state gorunur, ancak
-   Phase 21D'de off/hold/toggle product UX'i daha sertlestirilecek.
+2. Bas-konus runtime controller'i ve Phase 21D product UX'i tamamlandi.
+   Hold/toggle fake-first akis deterministik calisiyor; ana pencerede wake
+   word / PTT hold / PTT toggle / manual secimi, disabled/idle/listening/
+   responding/error button state'i, cancel/reset callback'i ve persisted
+   non-secret voice mode tercihi var.
 3. Model secimi normal UI'da `GPT 1.5` ve `GPT Mini` presetlerine baglandi;
    serbest model override'i gelistirici `.env`/process env sinirinda kalir.
 4. Barge-in/echo guard iyilestirildi: server auto-interrupt kapali, playback
@@ -71,8 +73,8 @@ Atlas'in v1 urun hedefi:
    net background worker, backpressure ve latency olcumleri gerekiyor.
 6. Phase 21C ile UI artik ana asistan penceresinde state, model/voice mode,
    PTT button state, activity feed, son tool/action sonucu ve recovery/
-   diagnostics yuzeylerini tasir. 21D'de PTT product UX ayrintilari
-   sertlestirilecek.
+   diagnostics yuzeylerini tasir. Phase 21D ile PTT hold/toggle/off/manual
+   product davranisi ve runtime settings sync'i sertlestirildi.
 7. Real audio adapter var ama default fake. Mikrofon/speaker device mismatch,
    stream start failure, sample-rate uyumsuzlugu ve jitter pratikte daha cok
    live test ister.
@@ -88,8 +90,8 @@ Atlas'in v1 urun hedefi:
     Phase 21 planinda controlled browser session ve app-specific semantic
     adapters fake-first olarak ele alinacak.
 12. Wake-word-first runtime Phase 21B ile, modern gunluk ana UI Phase 21C ile
-    sertlestirildi; UI icinden product PTT secimi ve controlled app/browser
-    action dilimleri siradadir.
+    ve product PTT UX Phase 21D ile sertlestirildi; controlled app/browser
+    action dilimi siradadir.
 
 ## Urun Modlari
 
@@ -859,7 +861,7 @@ Son sonuc:
 ## Phase 21 - Wake-Word-First UI ve Kontrollu App/Browser Aksiyonlari
 
 Durum: Devam ediyor; 21A plan reconciliation, 21B wake-word-first runtime
-hardening ve 21C modern ana asistan UI tamamlandi.
+hardening, 21C modern ana asistan UI ve 21D push-to-talk product UX tamamlandi.
 
 Yeni kullanici hedefi:
 
@@ -880,9 +882,9 @@ Plan:
 - 21C: Tamamlandi. Modern ana asistan penceresi; status,
   transcript/activity, model, voice mode, PTT, retry/recovery ve diagnostics
   controls.
-- 21D: Bas-konus product UX; UI button state, hold/toggle/off persistence ve
-  wake-word ile cakismayan lifecycle.
-- 21E: Kontrollu browser/app aksiyonlari; existing safe tools polish,
+- 21D: Tamamlandi. Bas-konus product UX; UI button state, hold/toggle/off/
+  manual persistence, cancel/reset ve wake-word ile cakismayan lifecycle.
+- 21E: Siradaki adim. Kontrollu browser/app aksiyonlari; existing safe tools polish,
   Atlas-owned controlled browser session, app-specific adapters ve HIGH risk
   confirmation sinirindaki future screen/keyboard actions.
 
@@ -945,6 +947,31 @@ Kabul sinirlari:
 - Guncellenen test dosyasi:
   `atlas/tests/test_phase14_assistant_window.py`.
 
+21D tamamlanan ciktilar:
+
+- Ana assistant view'da voice mode secimi `Wake word`, `PTT hold`,
+  `PTT toggle` ve `Manual` olarak netlestirildi; secim existing
+  `SettingsController` uzerinden non-secret persisted settings JSON'a yazilir.
+- Hold mode UI davranisi pointer down ile capture baslatir, pointer up ile
+  commit/response akisina gecer ve pointer capture kullanir. Toggle mode click
+  davranisi ilk basista capture, ikinci basista commit/response olacak sekilde
+  ayrildi.
+- Wake-word ve manual modlarda PTT button disabled/off state gosterir; manual
+  mod debug/manual sinirinda kalir ve idle product default'u Realtime
+  preconnect'e cevirmeyi surdurmez.
+- PTT cancel/reset callback'i main assistant fake shell API'sine eklendi.
+  Listening/responding/error durumlarinda cancel session'i bounded sekilde
+  kapatip idle state'e doner.
+- PTT state listener ana assistant view'i headless/fake shell icinde async
+  state degisimlerinde senkron tutar. Response error, PTT error status'una,
+  `last_error` yuzeyine ve activity feed error kaydina yansir.
+- Runtime settings save listener'i voice mode/model degisikliklerini calisan
+  orchestrator, Realtime client, wake listener ve PTT controller config'ine
+  uygular; mode degisiminde wake listener/PTT session cakismasi temizlenir.
+- Guncellenen test dosyalari:
+  `atlas/tests/test_phase12_push_to_talk.py`,
+  `atlas/tests/test_phase14_assistant_window.py`.
+
 Dogrulama:
 
 ```powershell
@@ -958,13 +985,11 @@ python scripts/build.py
 Son sonuc:
 
 - `python -m ruff check .` basarili.
-- `python -m pytest -q` basarili: 246 passed.
+- `python -m pytest -q` basarili: 250 passed.
 - Source release smoke ve readiness basarili; readiness real Realtime/audio
   ayarlarini sadece raporladi, network/audio stream acmadi.
 - `python scripts/build.py` basarili; ruff format check, ruff lint, pytest,
   PyInstaller build ve frozen smoke gecti.
-- `dist\atlas-assistant\atlas-assistant.exe --release-readiness` basarili;
-  user-data pathleri `%LOCALAPPDATA%\Atlas` altinda raporlandi.
 
 ## Phase Takip Tablosu
 
@@ -980,7 +1005,7 @@ Son sonuc:
 | 18 - Local Telemetry | Tamamlandi | masked local metrics calisir |
 | 19 - Release Candidate QA | Tamamlandi | fake-first readiness + manual runbook hazir |
 | 20 - Real Windows QA Kaydi | Tamamlandi | QA artifact + v1.0 checklist/handoff hazir |
-| 21 - Wake-Word UI ve Kontrollu Aksiyonlar | Devam ediyor | 21C modern UI tamamlandi; sirada 21D PTT product UX |
+| 21 - Wake-Word UI ve Kontrollu Aksiyonlar | Devam ediyor | 21D PTT product UX tamamlandi; sirada 21E controlled browser/app actions |
 
 ## Calisma Kurallari
 
@@ -997,8 +1022,7 @@ Son sonuc:
 
 ## Kesin Sonraki Adim
 
-Phase 21D push-to-talk product UX'i uygula: UI off/hold/toggle davranisini,
-persisted tercihleri, PTT capture/responding/error durumlarini ve wake-word
-lifecycle'iyle cakismayan akisi fake-first ve manual QA'ya hazir hale getir.
-Sonra 21E typed/whitelisted browser-app action adapterlerine gec. Phase 20
-manual QA artifact'leri release kaniti olarak korunur.
+Phase 21E typed/whitelisted browser-app action adapterlerine gec: existing
+safe launch/open/search tool'larini controlled browser/app action planina bagla,
+fake adapters ve HIGH risk confirmation sinirlarini koru. Phase 20 manual QA
+artifact'leri release kaniti olarak korunur.

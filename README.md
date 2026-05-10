@@ -25,9 +25,14 @@ response sonrasinda kapanip wake listening/idle moda doner. Phase 21C ile
 modern ana asistan penceresi gunluk kullanim yuzeyine tasindi: current state,
 connection/wake setup, model ve voice mode secimleri, PTT button state,
 activity feed, son tool/action sonucu, retry/recovery, diagnostics export ve
-settings/memory/diagnostics kisa yollari tek yuzeyde gorunur. Sonraki adim
-Phase 21D push-to-talk product UX'tir; browser/desktop uygulama islemleri daha
-sonra typed, whitelisted ve fake-first adapterlerle genisletilecektir.
+settings/memory/diagnostics kisa yollari tek yuzeyde gorunur. Phase 21D ile
+push-to-talk product UX sertlestirildi: wake word / PTT hold / PTT toggle /
+manual secimi ana yuzeyde netlesir, hold/toggle button davranisi ayrisir, PTT
+cancel/reset callback siniri fake-first calisir, state degisimleri headless
+assistant view ile senkron kalir ve tercih non-secret settings'e yazilir.
+Sonraki adim Phase 21E controlled browser/app actions'tir; browser/desktop
+uygulama islemleri typed, whitelisted ve fake-first adapterlerle
+genisletilecektir.
 
 Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
 denenir. Real desktop shell varsayilan degildir;
@@ -1132,6 +1137,25 @@ Guvenlik sinirlari:
 - UI retry/recovery, `wake_word` veya PTT urun modlarinda idle Realtime
   preconnect acmaz; manual/debug preconnect siniri korunur.
 
+21D sonucu:
+
+- Ana penceredeki voice mode secimi artik `Wake word`, `PTT hold`,
+  `PTT toggle` ve `Manual` olarak net gorunur; secim `SettingsController`
+  uzerinden non-secret settings JSON'a yazilir.
+- Hold mode pointer down ile capture baslatir, pointer up ile input turn'u
+  commit eder; toggle mode click ile ilk basista capture, ikinci basista
+  commit/response akisini tetikler.
+- Wake-word ve manual modlarda PTT button disabled/off davranisi gosterir;
+  manual mod debug/manual sinirinda kalir.
+- PTT listening/responding/error state'leri status model ve activity feed'e
+  yansir; response error durumunda PTT error state'i gorunur ve session
+  bounded sekilde kapanir.
+- Ana pencere fake shell API'sinde PTT cancel callback'i vardir; cancel/reset
+  Realtime session'i acik birakmadan idle state'e doner.
+- Runtime settings save listener'i, voice mode/model degisikliklerini calisan
+  orchestrator ve PTT controller config'ine yansitir; wake-word-first idle
+  preconnect davranisi korunur.
+
 ## Historical Phase 9 Windows Paketleme ve Startup
 
 Bu bolum tarihsel Phase 9 karar kaydidir. Phase 17 path karari yukaridadir:
@@ -1259,9 +1283,7 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Phase 21D bas-konus product UX: UI off/hold/toggle kontrolleri wake-word
-   lifecycle'iyle cakismadan calisir.
-2. Phase 21E controlled browser/app actions: typed schema, whitelist, fake adapters ve
+1. Phase 21E controlled browser/app actions: typed schema, whitelist, fake adapters ve
    HIGH risk confirmation siniriyla parcali implementasyon.
-3. Phase 20 manual QA artifact'lerini release kaniti olarak koru ve real
+2. Phase 20 manual QA artifact'lerini release kaniti olarak koru ve real
    API/audio/desktop/startup adimlarini explicit manual QA disinda calistirma.

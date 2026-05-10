@@ -21,7 +21,12 @@ from atlas.audio.pipeline import (
 from atlas.audio.wake_word import WakeWordEvent, WakeWordListener
 from atlas.memory.service import AtlasMemory
 from atlas.realtime.client import RealtimeClient, RealtimeTransportError
-from atlas.realtime.events import RealtimeEvent, RealtimeEventType, normalize_realtime_event
+from atlas.realtime.events import (
+    RealtimeEvent,
+    RealtimeEventType,
+    extract_error_message,
+    normalize_realtime_event,
+)
 from atlas.realtime.latency import RealtimeLatencySnapshot, RealtimeLatencyTracer
 from atlas.realtime.session import RealtimeSessionState
 from atlas.safety.masking import preview_text
@@ -405,6 +410,17 @@ class AtlasConversationOrchestrator:
         self._record(
             ConversationRecordKind.PUSH_TO_TALK_CANCELLED,
             lifecycle_state=self.lifecycle.state.value,
+        )
+
+    def record_push_to_talk_error(self, event: RealtimeEvent | Mapping[str, Any]) -> None:
+        raw_event = event.raw_event if isinstance(event, RealtimeEvent) else dict(event)
+        message = extract_error_message(raw_event)
+        self.last_error = message
+        self.latency_tracer.mark_error(message)
+        self._record(
+            ConversationRecordKind.ERROR,
+            message=message,
+            source="push_to_talk",
         )
 
     def close_active_session(self) -> None:
@@ -886,7 +902,7 @@ class AtlasConversationOrchestrator:
     def _notify_push_to_talk_response_listeners(self, event: RealtimeEvent) -> None:
         if (
             self._active_input_source != "push_to_talk"
-            or event.type != RealtimeEventType.RESPONSE_DONE
+            or (event.type != RealtimeEventType.RESPONSE_DONE and not event.is_error)
             or event.is_tool_call
         ):
             return

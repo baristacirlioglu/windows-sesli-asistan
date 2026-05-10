@@ -104,6 +104,7 @@ class DesktopShellAdapter(Protocol):
         *,
         on_down: AssistantPttHandler,
         on_up: AssistantPttHandler,
+        on_cancel: AssistantPttHandler | None = None,
     ) -> None:
         raise NotImplementedError
 
@@ -123,6 +124,7 @@ class HeadlessDesktopShellAdapter:
     closed_confirmations: list[tuple[str, str]] = field(default_factory=list)
     assistant_ptt_down_handler: AssistantPttHandler | None = None
     assistant_ptt_up_handler: AssistantPttHandler | None = None
+    assistant_ptt_cancel_handler: AssistantPttHandler | None = None
     assistant_retry_handler: AssistantRetryHandler | None = None
 
     @property
@@ -167,9 +169,11 @@ class HeadlessDesktopShellAdapter:
         *,
         on_down: AssistantPttHandler,
         on_up: AssistantPttHandler,
+        on_cancel: AssistantPttHandler | None = None,
     ) -> None:
         self.assistant_ptt_down_handler = on_down
         self.assistant_ptt_up_handler = on_up
+        self.assistant_ptt_cancel_handler = on_cancel
 
     def bind_assistant_retry_handler(self, handler: AssistantRetryHandler) -> None:
         self.assistant_retry_handler = handler
@@ -184,6 +188,7 @@ class OptionalWindowsDesktopShellAdapter:
     confirmation_action_handler: ConfirmationActionHandler | None = None
     assistant_ptt_down_handler: AssistantPttHandler | None = None
     assistant_ptt_up_handler: AssistantPttHandler | None = None
+    assistant_ptt_cancel_handler: AssistantPttHandler | None = None
     assistant_retry_handler: AssistantRetryHandler | None = None
     pystray_module: object | None = field(default=None, repr=False)
     webview_module: object | None = field(default=None, repr=False)
@@ -440,9 +445,11 @@ class OptionalWindowsDesktopShellAdapter:
         *,
         on_down: AssistantPttHandler,
         on_up: AssistantPttHandler,
+        on_cancel: AssistantPttHandler | None = None,
     ) -> None:
         self.assistant_ptt_down_handler = on_down
         self.assistant_ptt_up_handler = on_up
+        self.assistant_ptt_cancel_handler = on_cancel
 
     def bind_assistant_retry_handler(self, handler: AssistantRetryHandler) -> None:
         self.assistant_retry_handler = handler
@@ -489,11 +496,12 @@ class OptionalWindowsDesktopShellAdapter:
         return _tool_result_payload(result)
 
     def _handle_assistant_ptt(self, direction: str) -> dict[str, Any]:
-        handler = (
-            self.assistant_ptt_down_handler
-            if direction == "down"
-            else self.assistant_ptt_up_handler
-        )
+        handlers = {
+            "down": self.assistant_ptt_down_handler,
+            "up": self.assistant_ptt_up_handler,
+            "cancel": self.assistant_ptt_cancel_handler,
+        }
+        handler = handlers.get(direction)
         if handler is None:
             return {"success": False, "error": "push-to-talk handler is not available"}
         try:
@@ -691,6 +699,9 @@ class _AssistantWindowApi:
 
     def ptt_up(self) -> dict[str, Any]:
         return self.adapter._handle_assistant_ptt("up")
+
+    def ptt_cancel(self) -> dict[str, Any]:
+        return self.adapter._handle_assistant_ptt("cancel")
 
     def select_model_preset(self, preset: str) -> dict[str, Any]:
         return self.adapter._handle_assistant_model_preset(preset)

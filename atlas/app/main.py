@@ -4,7 +4,8 @@ import logging
 import threading
 import time
 from argparse import ArgumentParser, Namespace
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from atlas.app.config import AtlasConfig, load_config, resolve_user_data_config_paths
@@ -43,7 +44,7 @@ from atlas.tools.youtube import YouTubeTool
 from atlas.ui.assistant import activity_items_from_records
 from atlas.ui.confirmation import ConfirmationUI
 from atlas.ui.memory import HeadlessMemoryUI
-from atlas.ui.settings import HeadlessSettingsUI, SettingsController
+from atlas.ui.settings import HeadlessSettingsUI, SettingsController, SettingsSaveResult
 from atlas.ui.shell import (
     DesktopShellBackend,
     DesktopShellUnavailable,
@@ -338,17 +339,26 @@ def _bind_assistant_runtime_actions(
     config: AtlasConfig,
     orchestrator: AtlasConversationOrchestrator,
     push_to_talk_controller: PushToTalkController,
+    config_provider: Callable[[], AtlasConfig] | None = None,
 ) -> None:
+    def active_config() -> AtlasConfig:
+        return config_provider() if config_provider else config
+
     def sync_assistant_status() -> None:
+        current_config = active_config()
         tray_app.sync_from_runtime(
             state=orchestrator.lifecycle.state,
-            config=config,
+            config=current_config,
             realtime_connected=orchestrator.realtime_client.connected,
             wake_word_listening=orchestrator.wake_word_listener.is_running,
             push_to_talk_state=push_to_talk_controller.state.value,
             last_error=orchestrator.last_error,
             realtime_latency=orchestrator.latency_snapshot,
         )
+
+    set_ptt_state_listener = getattr(push_to_talk_controller, "set_state_listener", None)
+    if callable(set_ptt_state_listener):
+        set_ptt_state_listener(lambda _state: sync_assistant_status())
 
     def handle_ptt_down() -> object:
         result = push_to_talk_controller.handle_button_down()
@@ -360,23 +370,30 @@ def _bind_assistant_runtime_actions(
         sync_assistant_status()
         return result
 
+    def handle_ptt_cancel() -> object:
+        result = push_to_talk_controller.cancel()
+        sync_assistant_status()
+        return result
+
     tray_app.bind_assistant_push_to_talk_handlers(
         on_down=handle_ptt_down,
         on_up=handle_ptt_up,
+        on_cancel=handle_ptt_cancel,
     )
 
     def retry_recovery() -> dict[str, object]:
+        current_config = active_config()
         if orchestrator.realtime_client.connected:
             success = True
             message = "Realtime is already connected."
-        elif _assistant_retry_can_preconnect(config):
+        elif _assistant_retry_can_preconnect(current_config):
             success = orchestrator.preconnect_realtime()
             message = "Realtime recovery started." if success else "Realtime recovery failed."
             if not success:
                 orchestrator.start()
         else:
             success = orchestrator.start()
-            mode = normalize_voice_input_mode(config.voice_input_mode)
+            mode = normalize_voice_input_mode(current_config.voice_input_mode)
             if mode == "wake_word":
                 message = (
                     "Wake listening restarted."
@@ -409,6 +426,57 @@ def _assistant_retry_can_preconnect(config: AtlasConfig) -> bool:
         and not config.realtime_mock_mode
         and bool(config.openai_api_key)
     )
+
+
+def _runtime_config_from_settings_result(
+    config: AtlasConfig,
+    result: SettingsSaveResult,
+) -> AtlasConfig:
+    if not result.success:
+        return config
+
+    updates: dict[str, object] = {}
+    saved_fields = set(result.saved_fields)
+    if {"model", "model_preset"} & saved_fields:
+        updates["model"] = result.view.model
+        updates["model_preset"] = result.view.model_preset
+    if "voice_input_mode" in saved_fields:
+        updates["voice_input_mode"] = result.view.voice_input_mode
+        updates["push_to_talk_toggle"] = result.view.push_to_talk_toggle
+
+    for field_name in saved_fields - {"model", "model_preset", "voice_input_mode"}:
+        if hasattr(config, field_name) and hasattr(result.view, field_name):
+            updates[field_name] = getattr(result.view, field_name)
+
+    return replace(config, **updates) if updates else config
+
+
+def _apply_voice_input_mode_runtime_transition(
+    *,
+    old_mode: str,
+    new_mode: str,
+    orchestrator: AtlasConversationOrchestrator,
+    push_to_talk_controller: PushToTalkController,
+) -> None:
+    old_ptt = old_mode in {"push_to_talk_hold", "push_to_talk_toggle"}
+    new_ptt = new_mode in {"push_to_talk_hold", "push_to_talk_toggle"}
+    if old_ptt or push_to_talk_controller.state.value != "idle":
+        push_to_talk_controller.cancel()
+
+    if old_mode == "wake_word" and orchestrator.active_input_source == "wake_word":
+        orchestrator.close_active_session()
+        orchestrator.lifecycle.finish_active_session(next_state=AtlasState.IDLE)
+
+    if new_mode == "wake_word":
+        orchestrator.start()
+        return
+
+    if orchestrator.wake_word_listener.is_running:
+        orchestrator.wake_word_listener.stop()
+    if orchestrator.lifecycle.state is AtlasState.LISTENING:
+        orchestrator.lifecycle.return_to_idle()
+    if not new_ptt and orchestrator.active_input_source == "push_to_talk":
+        push_to_talk_controller.cancel()
 
 
 def _bind_confirmation_runtime_actions(
@@ -460,6 +528,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         load_config(env_file=env_path),
         base_dir=env_path.parent if env_path else None,
     )
+    runtime_config = config
 
     if args.release_readiness:
         from atlas.packaging.readiness import run_release_readiness
@@ -522,6 +591,42 @@ def main(argv: Sequence[str] | None = None) -> int:
         config=config,
         orchestrator=orchestrator,
     )
+
+    def current_config() -> AtlasConfig:
+        return runtime_config
+
+    def handle_settings_saved(result: SettingsSaveResult) -> None:
+        nonlocal runtime_config
+        previous_config = runtime_config
+        next_config = _runtime_config_from_settings_result(previous_config, result)
+        previous_mode = normalize_voice_input_mode(previous_config.voice_input_mode)
+        next_mode = normalize_voice_input_mode(next_config.voice_input_mode)
+        runtime_config = next_config
+        orchestrator.config = next_config
+        orchestrator.realtime_client.config = next_config
+        orchestrator.wake_word_listener.config = next_config
+        push_to_talk_controller.config = next_config
+        if tray_app.settings_controller is not None:
+            tray_app.settings_controller.config = next_config
+        if previous_mode != next_mode:
+            _apply_voice_input_mode_runtime_transition(
+                old_mode=previous_mode,
+                new_mode=next_mode,
+                orchestrator=orchestrator,
+                push_to_talk_controller=push_to_talk_controller,
+            )
+        tray_app.sync_from_runtime(
+            state=orchestrator.lifecycle.state,
+            config=next_config,
+            realtime_connected=orchestrator.realtime_client.connected,
+            wake_word_listening=orchestrator.wake_word_listener.is_running,
+            push_to_talk_state=push_to_talk_controller.state.value,
+            memory_enabled=memory.effective_enabled,
+            last_error=orchestrator.last_error,
+            realtime_latency=orchestrator.latency_snapshot,
+        )
+
+    tray_app.add_settings_saved_listener(handle_settings_saved)
     _bind_tray_runtime_actions(
         tray_app,
         config=config,
@@ -533,10 +638,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         config=config,
         orchestrator=orchestrator,
         push_to_talk_controller=push_to_talk_controller,
+        config_provider=current_config,
     )
     tray_app.bind_lifecycle(
         lifecycle,
         config,
+        config_provider=current_config,
         realtime_connected=lambda: orchestrator.realtime_client.connected,
         wake_word_listening=lambda: orchestrator.wake_word_listener.is_running,
         push_to_talk_state=lambda: push_to_talk_controller.state.value,

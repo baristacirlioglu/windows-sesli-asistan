@@ -55,6 +55,8 @@ class AssistantWindowViewModel:
     ptt_enabled: bool
     ptt_active: bool
     ptt_label: str
+    ptt_interaction_mode: str
+    ptt_cancel_enabled: bool
     mode_label: str
     selected_voice_mode: str
     selected_model_preset: str | None
@@ -95,6 +97,8 @@ def build_assistant_window_view(
         ptt_enabled=ptt_enabled,
         ptt_active=status.push_to_talk_active,
         ptt_label=_ptt_label(status, ptt_button_state=ptt_button_state),
+        ptt_interaction_mode=_ptt_interaction_mode(status),
+        ptt_cancel_enabled=_ptt_cancel_enabled(status),
         mode_label=status.voice_input_mode_label,
         selected_voice_mode=status.voice_input_mode,
         selected_model_preset=status.selected_model_preset,
@@ -147,6 +151,8 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
     ptt_active = " active" if view.ptt_active else ""
     ptt_state_attr = _escape(view.ptt_button_state)
     ptt_enabled_json = json.dumps(view.ptt_enabled)
+    ptt_mode_json = json.dumps(view.ptt_interaction_mode)
+    ptt_cancel_disabled = " disabled" if not view.ptt_cancel_enabled else ""
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -282,6 +288,12 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
       color: var(--muted);
       overflow-wrap: anywhere;
     }}
+    .ptt-actions {{
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 10px;
+    }}
     .small-detail {{
       color: var(--muted);
       font-size: 13px;
@@ -401,6 +413,9 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
           data-ptt-state="{ptt_state_attr}"{ptt_disabled}>
           {_escape(view.ptt_label)}
         </button>
+        <div class="ptt-actions">
+          <button id="ptt-cancel" type="button"{ptt_cancel_disabled}>Cancel</button>
+        </div>
         <p class="mode">{_escape(view.mode_label)}</p>
       </section>
       <section aria-label="Voice mode">
@@ -449,7 +464,9 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
   </main>
   <script>
     const pttEnabled = {ptt_enabled_json};
+    const pttMode = {ptt_mode_json};
     const ptt = document.getElementById("ptt");
+    const pttCancel = document.getElementById("ptt-cancel");
     let pointerIsDown = false;
 
     async function callAtlasApi(method, ...args) {{
@@ -459,25 +476,46 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
       return await window.pywebview.api[method](...args);
     }}
 
-    async function pttDown() {{
+    async function pttDown(event) {{
       if (!pttEnabled || pointerIsDown) return;
       pointerIsDown = true;
+      if (event && ptt.setPointerCapture && event.pointerId !== undefined) {{
+        ptt.setPointerCapture(event.pointerId);
+      }}
       ptt.classList.add("active");
       await callAtlasApi("ptt_down");
     }}
 
-    async function pttUp() {{
+    async function pttUp(event) {{
       if (!pttEnabled || !pointerIsDown) return;
       pointerIsDown = false;
+      if (event && ptt.releasePointerCapture && event.pointerId !== undefined) {{
+        try {{ ptt.releasePointerCapture(event.pointerId); }} catch (_error) {{}}
+      }}
       ptt.classList.remove("active");
       await callAtlasApi("ptt_up");
     }}
 
+    async function pttToggle() {{
+      if (!pttEnabled) return;
+      await callAtlasApi("ptt_down");
+    }}
+
     if (ptt) {{
-      ptt.addEventListener("pointerdown", pttDown);
-      ptt.addEventListener("pointerup", pttUp);
-      ptt.addEventListener("pointercancel", pttUp);
-      ptt.addEventListener("mouseleave", pttUp);
+      if (pttMode === "toggle") {{
+        ptt.addEventListener("click", pttToggle);
+      }} else if (pttMode === "hold") {{
+        ptt.addEventListener("pointerdown", pttDown);
+        ptt.addEventListener("pointerup", pttUp);
+        ptt.addEventListener("pointercancel", pttUp);
+        ptt.addEventListener("lostpointercapture", pttUp);
+      }}
+    }}
+
+    if (pttCancel) {{
+      pttCancel.addEventListener("click", async () => {{
+        await callAtlasApi("ptt_cancel");
+      }});
     }}
 
     document.querySelectorAll("[data-model-preset]").forEach((button) => {{
@@ -512,6 +550,8 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
 def _current_state(status: StatusModel) -> str:
     if status.user_error or status.last_error:
         return "error"
+    if status.push_to_talk_state == "error":
+        return "error"
     if status.push_to_talk_state == "awaiting_response":
         return "speaking"
     return status.indicator.value
@@ -520,6 +560,8 @@ def _current_state(status: StatusModel) -> str:
 def _state_label(status: StatusModel) -> str:
     if status.user_error or status.last_error:
         return f"Needs attention: {status.user_error or status.last_error}"
+    if status.push_to_talk_state == "error":
+        return "Push to talk needs attention"
     if _current_state(status) == "speaking":
         return "Speaking"
     return status.message or status.indicator.value.replace("_", " ").title()
@@ -527,6 +569,8 @@ def _state_label(status: StatusModel) -> str:
 
 def _state_tone(status: StatusModel) -> str:
     if status.user_error or status.last_error:
+        return "error"
+    if status.push_to_talk_state == "error":
         return "error"
     if status.indicator.value in {"listening", "idle"}:
         return "ready"
@@ -551,6 +595,8 @@ def _ptt_button_state(status: StatusModel, *, ptt_enabled: bool) -> str:
 
 def _ptt_label(status: StatusModel, *, ptt_button_state: str) -> str:
     if ptt_button_state == "disabled":
+        if status.voice_input_mode == "manual":
+            return "Manual"
         return "PTT Off"
     if status.push_to_talk_state == "listening":
         return "Listening"
@@ -561,6 +607,20 @@ def _ptt_label(status: StatusModel, *, ptt_button_state: str) -> str:
     if status.voice_input_mode == "push_to_talk_toggle":
         return "Tap to Talk"
     return "Hold to Talk"
+
+
+def _ptt_interaction_mode(status: StatusModel) -> str:
+    if status.voice_input_mode == "push_to_talk_hold":
+        return "hold"
+    if status.voice_input_mode == "push_to_talk_toggle":
+        return "toggle"
+    if status.voice_input_mode == "manual":
+        return "manual"
+    return "off"
+
+
+def _ptt_cancel_enabled(status: StatusModel) -> bool:
+    return status.push_to_talk_state in {"listening", "awaiting_response", "error"}
 
 
 def _connection_label(status: StatusModel) -> str:

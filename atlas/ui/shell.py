@@ -197,6 +197,7 @@ class OptionalWindowsDesktopShellAdapter:
         repr=False,
     )
     start_webview_threaded: bool = True
+    defer_webview_start: bool = False
     running: bool = False
     status_snapshots: list[StatusModel] = field(default_factory=list)
     assistant_window_open: bool = False
@@ -669,6 +670,8 @@ class OptionalWindowsDesktopShellAdapter:
         if not callable(start):
             self._webview_started = True
             return
+        if self.defer_webview_start:
+            return
         self._webview_started = True
         if self.start_webview_threaded:
             self._webview_thread = threading.Thread(
@@ -678,6 +681,17 @@ class OptionalWindowsDesktopShellAdapter:
             )
             self._webview_thread.start()
             return
+        self._start_webview(start)
+
+    def run_webview_event_loop(self) -> None:
+        if self._webview_started:
+            return
+        webview = self._webview()
+        start = getattr(webview, "start", None)
+        if not callable(start):
+            self._webview_started = True
+            return
+        self._webview_started = True
         self._start_webview(start)
 
     def _start_webview(self, start: Callable[..., object]) -> None:

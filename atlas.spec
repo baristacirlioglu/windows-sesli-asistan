@@ -15,6 +15,8 @@ to the current user's Atlas data directory.
 import importlib.util
 from pathlib import Path
 
+from PyInstaller.utils.hooks import collect_submodules
+
 block_cipher = None
 project_root = Path(SPECPATH)
 vosk_spec = importlib.util.find_spec("vosk")
@@ -24,7 +26,33 @@ vosk_binaries = (
     if vosk_package_dir
     else []
 )
+
+
+def module_exists(name):
+    return importlib.util.find_spec(name) is not None
+
+
 optional_hiddenimports = ["vosk"] if vosk_spec else []
+optional_excludes = ["openwakeword"]
+
+if module_exists("pystray"):
+    optional_hiddenimports += collect_submodules("pystray")
+else:
+    optional_excludes.append("pystray")
+
+if module_exists("webview"):
+    optional_hiddenimports += collect_submodules("webview")
+    if module_exists("pythonnet"):
+        optional_hiddenimports += collect_submodules("pythonnet")
+    if module_exists("clr_loader"):
+        optional_hiddenimports += collect_submodules("clr_loader")
+else:
+    optional_excludes += ["pywebview", "webview"]
+
+if module_exists("PIL"):
+    optional_hiddenimports += collect_submodules("PIL")
+else:
+    optional_excludes.append("PIL")
 
 a = Analysis(
     [str(project_root / "atlas" / "app" / "main.py")],
@@ -78,6 +106,7 @@ a = Analysis(
         "atlas.tools",
         "atlas.tools.app_launcher",
         "atlas.tools.browser",
+        "atlas.tools.controlled_actions",
         "atlas.tools.filesystem",
         "atlas.tools.memory",
         "atlas.tools.powershell",
@@ -100,11 +129,9 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[
-        # Optional deps - not bundled by default.
-        "openwakeword",
-        "pystray",
-        "pywebview",
+    excludes=optional_excludes
+    + [
+        # Optional wake-word stack is not bundled by default.
         # Heavy scientific stack - sounddevice is included but numpy/scipy
         # should only be pulled in if sounddevice actually needs them.
         "numpy",
@@ -116,7 +143,6 @@ a = Analysis(
         "pygments",
         "matplotlib",
         "tkinter",
-        "PIL",
     ],
     win_no_prefer_redirects=False,
     win_private_assemblies=False,

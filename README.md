@@ -21,9 +21,13 @@ manual QA adimi olarak kalir. Phase 21 planlamasi ile aktif urun yonu
 netlestirildi; Phase 21B ile wake-word-first runtime sertlestirildi: Atlas
 idle durumda full Realtime acmaz, local `hey atlas` veya PTT ile bounded
 Realtime session baslatir, session sleep/timeout/recoverable error veya PTT
-response sonrasinda kapanip wake listening/idle moda doner. Sonraki adim
-modern ana UI'dir; browser/desktop uygulama islemleri typed, whitelisted ve
-fake-first adapterlerle genisletilecektir.
+response sonrasinda kapanip wake listening/idle moda doner. Phase 21C ile
+modern ana asistan penceresi gunluk kullanim yuzeyine tasindi: current state,
+connection/wake setup, model ve voice mode secimleri, PTT button state,
+activity feed, son tool/action sonucu, retry/recovery, diagnostics export ve
+settings/memory/diagnostics kisa yollari tek yuzeyde gorunur. Sonraki adim
+Phase 21D push-to-talk product UX'tir; browser/desktop uygulama islemleri daha
+sonra typed, whitelisted ve fake-first adapterlerle genisletilecektir.
 
 Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
 denenir. Real desktop shell varsayilan degildir;
@@ -1114,6 +1118,20 @@ Guvenlik sinirlari:
   hatayi status/log tarafinda gorunur birakir.
 - Yeni fake-first test: `atlas/tests/test_phase21b_wake_word_runtime.py`.
 
+21C sonucu:
+
+- Ana Atlas penceresi artik daily-use yuzeydir: state, connection, wake-word
+  setup/fallback, model preset, voice mode, PTT button state, activity feed, son
+  tool/action sonucu, last error/retry, diagnostics export ve
+  settings/memory/diagnostics shortcut'lari gorunur.
+- Voice mode secimi ve model preset secimi existing settings controller
+  uzerinden non-secret settings JSON'a yazilir; `OPENAI_API_KEY` settings
+  tarafindan yazilmaz.
+- Headless ve fake pywebview testleri callback/state sozlesmesini dogrular;
+  gercek desktop automation unit testlere girmez.
+- UI retry/recovery, `wake_word` veya PTT urun modlarinda idle Realtime
+  preconnect acmaz; manual/debug preconnect siniri korunur.
+
 ## Historical Phase 9 Windows Paketleme ve Startup
 
 Bu bolum tarihsel Phase 9 karar kaydidir. Phase 17 path karari yukaridadir:
@@ -1241,11 +1259,9 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Phase 21C modern ana asistan UI: status, model preset, voice mode, bas-konus,
-   activity feed, retry/recovery ve diagnostics controls.
-2. Phase 21D bas-konus product UX: UI off/hold/toggle kontrolleri wake-word
+1. Phase 21D bas-konus product UX: UI off/hold/toggle kontrolleri wake-word
    lifecycle'iyle cakismadan calisir.
-3. Phase 21E controlled browser/app actions: typed schema, whitelist, fake adapters ve
+2. Phase 21E controlled browser/app actions: typed schema, whitelist, fake adapters ve
    HIGH risk confirmation siniriyla parcali implementasyon.
-4. Phase 20 manual QA artifact'lerini release kaniti olarak koru ve real
+3. Phase 20 manual QA artifact'lerini release kaniti olarak koru ve real
    API/audio/desktop/startup adimlarini explicit manual QA disinda calistirma.

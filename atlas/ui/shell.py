@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass, field, is_dataclass
 from enum import StrEnum
 from typing import Any, Protocol
 
+from atlas.app.control_plane import normalize_voice_input_mode
 from atlas.ui.assistant import (
     AssistantActivityItem,
     AssistantWindowViewModel,
@@ -506,6 +507,19 @@ class OptionalWindowsDesktopShellAdapter:
             return {"success": False, "error": "model preset is required"}
         return self._handle_settings_save({"model_preset": preset.strip()})
 
+    def _handle_assistant_voice_mode(self, mode: str) -> dict[str, Any]:
+        if not isinstance(mode, str) or not mode.strip():
+            return {"success": False, "error": "voice mode is required"}
+        normalized = normalize_voice_input_mode(mode.strip(), default="")
+        if not normalized:
+            return {"success": False, "error": "voice mode is not supported"}
+        return self._handle_settings_save(
+            {
+                "voice_input_mode": normalized,
+                "push_to_talk_toggle": normalized == "push_to_talk_toggle",
+            }
+        )
+
     def _handle_assistant_shortcut(self, action_id: str) -> dict[str, Any]:
         if self.quick_action_handler is None:
             return {"success": False, "error": "shortcut handler is not available"}
@@ -680,6 +694,9 @@ class _AssistantWindowApi:
 
     def select_model_preset(self, preset: str) -> dict[str, Any]:
         return self.adapter._handle_assistant_model_preset(preset)
+
+    def select_voice_mode(self, mode: str) -> dict[str, Any]:
+        return self.adapter._handle_assistant_voice_mode(mode)
 
     def open_shortcut(self, action_id: str) -> dict[str, Any]:
         if not isinstance(action_id, str) or not action_id.strip():

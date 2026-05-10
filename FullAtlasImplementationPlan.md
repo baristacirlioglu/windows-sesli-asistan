@@ -1,6 +1,6 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-10 (Phase 21B wake-word-first runtime hardening)
+Son guncelleme: 2026-05-10 (Phase 21C modern ana asistan UI)
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
@@ -710,8 +710,8 @@ Tamamlanan ciktilar:
 
 ## Phase 21 - Wake-Word-First UI ve Kontrollu App/Browser Aksiyonlari
 
-Durum: Devam ediyor; 21A plan reconciliation ve 21B wake-word-first runtime
-hardening tamamlandi.
+Durum: Devam ediyor; 21A plan reconciliation, 21B wake-word-first runtime
+hardening ve 21C modern ana asistan UI tamamlandi.
 
 Kapsam:
 
@@ -728,9 +728,10 @@ Kapsam:
 - PTT response tamamlandiginda veya PTT cancel edildiginde audio ve Realtime
   session kapanir; idle PTT tam Realtime session birakmaz.
 - `--live-realtime-now` yalnizca manual QA/debug bypass olarak kalacak.
-- Modern ana asistan penceresi gunluk kullanim yuzeyi olacak: connection ve
-  wake-word state, model preset, voice mode, bas-konus button'u, activity feed,
-  son tool/action sonucu, error/retry ve diagnostics action'i.
+- 21C ile modern ana asistan penceresi gunluk kullanim yuzeyi oldu:
+  connection ve wake-word state, model preset, voice mode, bas-konus button'u,
+  activity feed, son tool/action sonucu, error/retry ve diagnostics action'i
+  fake-first UI sozlesmesine baglandi.
 - Bas-konus UI icinden off/hold/toggle olarak secilebilir olacak ve wake-word
   lifecycle'iyle ayni state modelini kullanacak.
 - Browser ve desktop uygulama islemleri controlled capability tier'lara
@@ -774,6 +775,21 @@ Kabul sinirlari:
   recoverable error akisini fake-first dogrular.
 - `test_phase12_push_to_talk.py` ve Phase 13 recovery testi, Phase 21B
   bounded-session kararina gore guncellendi.
+
+21C tamamlanan ciktilar:
+
+- `atlas/ui/assistant.py`, daily-use assistant view modelini current state,
+  PTT button state, voice mode selector, model preset selector, activity feed,
+  son tool/action result, recovery ve shortcut alanlariyla genisletti.
+- `atlas/ui/shell.py` ve `atlas/ui/tray.py`, fake pywebview/headless
+  sinirinda model/voice mode save, PTT callbacks, retry/recovery ve shortcut
+  callbacks sozlesmesini tasir.
+- `atlas/app/main.py`, assistant PTT callback'lerinden sonra status sync yapar
+  ve UI retry/recovery'nin `wake_word`/PTT urun modlarinda Realtime preconnect
+  acmasini engeller; preconnect sadece manual/debug sinirinda kalir.
+- `atlas/tests/test_phase14_assistant_window.py`, headless/fake UI state,
+  settings save, model/voice mode secimi, last action result ve no-idle
+  preconnect retry davranisini dogrular.
 
 ## Surekli Handoff Kurali
 

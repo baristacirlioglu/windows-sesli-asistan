@@ -339,21 +339,7 @@ def _bind_assistant_runtime_actions(
     orchestrator: AtlasConversationOrchestrator,
     push_to_talk_controller: PushToTalkController,
 ) -> None:
-    tray_app.bind_assistant_push_to_talk_handlers(
-        on_down=push_to_talk_controller.handle_button_down,
-        on_up=push_to_talk_controller.handle_button_up,
-    )
-
-    def retry_recovery() -> dict[str, object]:
-        if orchestrator.realtime_client.connected:
-            success = True
-            message = "Realtime is already connected."
-        else:
-            success = orchestrator.preconnect_realtime()
-            message = "Realtime recovery started." if success else "Realtime recovery failed."
-            if not success:
-                orchestrator.start()
-
+    def sync_assistant_status() -> None:
         tray_app.sync_from_runtime(
             state=orchestrator.lifecycle.state,
             config=config,
@@ -363,6 +349,48 @@ def _bind_assistant_runtime_actions(
             last_error=orchestrator.last_error,
             realtime_latency=orchestrator.latency_snapshot,
         )
+
+    def handle_ptt_down() -> object:
+        result = push_to_talk_controller.handle_button_down()
+        sync_assistant_status()
+        return result
+
+    def handle_ptt_up() -> object:
+        result = push_to_talk_controller.handle_button_up()
+        sync_assistant_status()
+        return result
+
+    tray_app.bind_assistant_push_to_talk_handlers(
+        on_down=handle_ptt_down,
+        on_up=handle_ptt_up,
+    )
+
+    def retry_recovery() -> dict[str, object]:
+        if orchestrator.realtime_client.connected:
+            success = True
+            message = "Realtime is already connected."
+        elif _assistant_retry_can_preconnect(config):
+            success = orchestrator.preconnect_realtime()
+            message = "Realtime recovery started." if success else "Realtime recovery failed."
+            if not success:
+                orchestrator.start()
+        else:
+            success = orchestrator.start()
+            mode = normalize_voice_input_mode(config.voice_input_mode)
+            if mode == "wake_word":
+                message = (
+                    "Wake listening restarted."
+                    if success
+                    else "Wake listening could not be restarted."
+                )
+            elif mode in {"push_to_talk_hold", "push_to_talk_toggle"}:
+                message = "Push-to-talk is ready." if success else "Push-to-talk recovery failed."
+            else:
+                message = "Assistant recovery refreshed." if success else "Recovery failed."
+
+        if success:
+            orchestrator.last_error = None
+        sync_assistant_status()
         return {
             "success": success,
             "message": message,
@@ -371,6 +399,16 @@ def _bind_assistant_runtime_actions(
         }
 
     tray_app.bind_assistant_retry_handler(retry_recovery)
+
+
+def _assistant_retry_can_preconnect(config: AtlasConfig) -> bool:
+    return (
+        normalize_voice_input_mode(config.voice_input_mode) == "manual"
+        and config.realtime_preconnect
+        and config.realtime_enabled
+        and not config.realtime_mock_mode
+        and bool(config.openai_api_key)
+    )
 
 
 def _bind_confirmation_runtime_actions(

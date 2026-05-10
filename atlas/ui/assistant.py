@@ -6,7 +6,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from atlas.app.control_plane import MODEL_PRESET_OPTIONS
+from atlas.app.control_plane import MODEL_PRESET_OPTIONS, VOICE_INPUT_MODE_OPTIONS
 from atlas.ui.status import StatusModel, TrayQuickAction
 
 LATENCY_FIELDS: tuple[str, ...] = (
@@ -40,16 +40,28 @@ class AssistantShortcut:
 
 
 @dataclass(frozen=True)
+class AssistantVoiceModeOption:
+    mode_id: str
+    label: str
+
+
+@dataclass(frozen=True)
 class AssistantWindowViewModel:
     status: StatusModel
+    current_state: str
     state_label: str
     state_tone: str
+    ptt_button_state: str
     ptt_enabled: bool
     ptt_active: bool
     ptt_label: str
     mode_label: str
+    selected_voice_mode: str
     selected_model_preset: str | None
     selected_model_label: str
+    voice_mode_options: tuple[AssistantVoiceModeOption, ...] = tuple(
+        AssistantVoiceModeOption(mode_id, label) for mode_id, label in VOICE_INPUT_MODE_OPTIONS
+    )
     model_options: tuple[tuple[str, str], ...] = MODEL_PRESET_OPTIONS
     connection_label: str = "Not connected"
     preconnect_label: str = "Not ready"
@@ -60,6 +72,7 @@ class AssistantWindowViewModel:
     confirmation_label: str | None = None
     latency_metrics: tuple[AssistantLatencyMetric, ...] = field(default_factory=tuple)
     activity_feed: tuple[AssistantActivityItem, ...] = field(default_factory=tuple)
+    last_action_result: str | None = None
     last_error: str | None = None
     retry_enabled: bool = True
     shortcuts: tuple[AssistantShortcut, ...] = field(default_factory=tuple)
@@ -70,15 +83,20 @@ def build_assistant_window_view(
     *,
     activity_items: Iterable[AssistantActivityItem] = (),
 ) -> AssistantWindowViewModel:
+    activity_feed = tuple(activity_items)
     ptt_enabled = status.voice_input_mode in {"push_to_talk_hold", "push_to_talk_toggle"}
+    ptt_button_state = _ptt_button_state(status, ptt_enabled=ptt_enabled)
     return AssistantWindowViewModel(
         status=status,
+        current_state=_current_state(status),
         state_label=_state_label(status),
         state_tone=_state_tone(status),
+        ptt_button_state=ptt_button_state,
         ptt_enabled=ptt_enabled,
         ptt_active=status.push_to_talk_active,
-        ptt_label=_ptt_label(status, ptt_enabled=ptt_enabled),
+        ptt_label=_ptt_label(status, ptt_button_state=ptt_button_state),
         mode_label=status.voice_input_mode_label,
+        selected_voice_mode=status.voice_input_mode,
         selected_model_preset=status.selected_model_preset,
         selected_model_label=status.selected_model_label,
         connection_label=_connection_label(status),
@@ -89,7 +107,8 @@ def build_assistant_window_view(
         wake_word_hint=status.wake_word_setup_hint,
         confirmation_label=_confirmation_label(status),
         latency_metrics=_latency_metrics(status.realtime_latency),
-        activity_feed=tuple(activity_items),
+        activity_feed=activity_feed,
+        last_action_result=_last_action_result(activity_feed),
         last_error=status.user_error or status.last_error,
         retry_enabled=status.state.value != "shutting_down",
         shortcuts=_assistant_shortcuts(status),
@@ -115,13 +134,18 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
     model_buttons = "\n".join(
         _render_model_button(view, preset_id, label) for preset_id, label in view.model_options
     )
+    voice_mode_buttons = "\n".join(
+        _render_voice_mode_button(view, option) for option in view.voice_mode_options
+    )
     latency_items = "\n".join(_render_latency_metric(metric) for metric in view.latency_metrics)
     activity_items = _render_activity_feed(view.activity_feed)
+    last_action = _render_last_action_result(view)
     shortcuts = "\n".join(_render_shortcut(shortcut) for shortcut in view.shortcuts)
     last_error = _render_last_error(view)
     confirmation = _render_confirmation_status(view)
     ptt_disabled = " disabled" if not view.ptt_enabled else ""
     ptt_active = " active" if view.ptt_active else ""
+    ptt_state_attr = _escape(view.ptt_button_state)
     ptt_enabled_json = json.dumps(view.ptt_enabled)
     return f"""<!doctype html>
 <html lang="en">
@@ -370,10 +394,18 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
   <main>
     <div class="primary-pane">
       <section aria-label="Push to talk">
-        <button id="ptt" class="ptt{ptt_active}" type="button"{ptt_disabled}>
+        <button
+          id="ptt"
+          class="ptt{ptt_active}"
+          type="button"
+          data-ptt-state="{ptt_state_attr}"{ptt_disabled}>
           {_escape(view.ptt_label)}
         </button>
         <p class="mode">{_escape(view.mode_label)}</p>
+      </section>
+      <section aria-label="Voice mode">
+        <h2>Voice Mode</h2>
+        <div class="segmented voice-modes">{voice_mode_buttons}</div>
       </section>
       <section aria-label="Model">
         <h2>Model</h2>
@@ -408,6 +440,7 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
         <h2>Latency Snapshot</h2>
         <div class="latency">{latency_items}</div>
       </section>
+      {last_action}
       <section aria-label="Activity feed">
         <h2>Activity</h2>
         <div class="feed">{activity_items}</div>
@@ -453,6 +486,12 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
       }});
     }});
 
+    document.querySelectorAll("[data-voice-mode]").forEach((button) => {{
+      button.addEventListener("click", async () => {{
+        await callAtlasApi("select_voice_mode", button.getAttribute("data-voice-mode"));
+      }});
+    }});
+
     document.querySelectorAll("[data-shortcut]").forEach((button) => {{
       button.addEventListener("click", async () => {{
         await callAtlasApi("open_shortcut", button.getAttribute("data-shortcut"));
@@ -470,9 +509,19 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
 """
 
 
+def _current_state(status: StatusModel) -> str:
+    if status.user_error or status.last_error:
+        return "error"
+    if status.push_to_talk_state == "awaiting_response":
+        return "speaking"
+    return status.indicator.value
+
+
 def _state_label(status: StatusModel) -> str:
     if status.user_error or status.last_error:
         return f"Needs attention: {status.user_error or status.last_error}"
+    if _current_state(status) == "speaking":
+        return "Speaking"
     return status.message or status.indicator.value.replace("_", " ").title()
 
 
@@ -481,20 +530,34 @@ def _state_tone(status: StatusModel) -> str:
         return "error"
     if status.indicator.value in {"listening", "idle"}:
         return "ready"
-    if status.indicator.value == "active":
+    if status.indicator.value == "active" or _current_state(status) == "speaking":
         return "active"
     if status.indicator.value == "sleeping":
         return "sleeping"
     return "neutral"
 
 
-def _ptt_label(status: StatusModel, *, ptt_enabled: bool) -> str:
+def _ptt_button_state(status: StatusModel, *, ptt_enabled: bool) -> str:
     if not ptt_enabled:
-        return "Wake Mode"
+        return "disabled"
+    if status.push_to_talk_state == "listening":
+        return "listening"
+    if status.push_to_talk_state == "awaiting_response":
+        return "responding"
+    if status.push_to_talk_state == "error":
+        return "error"
+    return "idle"
+
+
+def _ptt_label(status: StatusModel, *, ptt_button_state: str) -> str:
+    if ptt_button_state == "disabled":
+        return "PTT Off"
     if status.push_to_talk_state == "listening":
         return "Listening"
     if status.push_to_talk_state == "awaiting_response":
         return "Responding"
+    if status.push_to_talk_state == "error":
+        return "PTT Error"
     if status.voice_input_mode == "push_to_talk_toggle":
         return "Tap to Talk"
     return "Hold to Talk"
@@ -511,6 +574,12 @@ def _connection_label(status: StatusModel) -> str:
 def _preconnect_label(status: StatusModel) -> str:
     if status.realtime_connected:
         return "Preconnected"
+    if status.realtime_ready and status.voice_input_mode in {
+        "wake_word",
+        "push_to_talk_hold",
+        "push_to_talk_toggle",
+    }:
+        return "Connects on wake/PTT"
     if status.realtime_ready:
         return "Ready to connect"
     return "Waiting for setup"
@@ -596,6 +665,17 @@ def _render_model_button(
     )
 
 
+def _render_voice_mode_button(
+    view: AssistantWindowViewModel,
+    option: AssistantVoiceModeOption,
+) -> str:
+    active = " active" if option.mode_id == view.selected_voice_mode else ""
+    return (
+        f'<button type="button" class="{active.strip()}" '
+        f'data-voice-mode="{_escape(option.mode_id)}">{_escape(option.label)}</button>'
+    )
+
+
 def _render_latency_metric(metric: AssistantLatencyMetric) -> str:
     return (
         f'<div class="metric" data-metric="{_escape(metric.metric_id)}">'
@@ -610,6 +690,16 @@ def _render_activity_feed(items: tuple[AssistantActivityItem, ...]) -> str:
         f'<article class="feed-item {_escape(item.tone)}">'
         f'<div class="feed-role">{_escape(item.role)}</div>{_escape(item.text)}</article>'
         for item in items
+    )
+
+
+def _render_last_action_result(view: AssistantWindowViewModel) -> str:
+    message = view.last_action_result or "No tool or action result yet."
+    return (
+        '<section aria-label="Last action result">'
+        "<h2>Last Action</h2>"
+        f'<p class="small-detail">{_escape(message)}</p>'
+        "</section>"
     )
 
 
@@ -667,7 +757,25 @@ def _activity_item_for_record(
         return AssistantActivityItem("Error", _payload_text(payload), "error")
     if kind == "session_started":
         source = str(payload.get("input_source") or "session")
-        return AssistantActivityItem("Session", f"Started from {source}.")
+        return AssistantActivityItem("Session", f"Started from {source}.", "action")
+    if kind == "session_closed":
+        return AssistantActivityItem("Session", "Closed.", "action")
+    if kind == "session_timeout":
+        return AssistantActivityItem("Session", "Timed out; listening resumed.", "action")
+    if kind == "tool_result":
+        return AssistantActivityItem("Tool", _tool_result_text(payload), "tool")
+    if kind == "push_to_talk_started":
+        return AssistantActivityItem("PTT", "Listening started.", "action")
+    if kind == "push_to_talk_finished":
+        return AssistantActivityItem("PTT", "Input sent.", "action")
+    if kind == "push_to_talk_response_completed":
+        return AssistantActivityItem("PTT", "Response completed.", "action")
+    if kind == "push_to_talk_cancelled":
+        return AssistantActivityItem("PTT", "Cancelled.", "action")
+    if kind == "sleep_requested":
+        return AssistantActivityItem("Session", "Sleeping.", "action")
+    if kind == "wake_requested":
+        return AssistantActivityItem("Session", "Wake listening requested.", "action")
     if kind == "assistant_interrupted":
         return AssistantActivityItem("Atlas", "Response interrupted.", "assistant")
     return None
@@ -679,6 +787,29 @@ def _payload_text(payload: Mapping[str, Any]) -> str:
         if isinstance(value, str) and value.strip():
             return value.strip()
     return "Activity recorded."
+
+
+def _tool_result_text(payload: Mapping[str, Any]) -> str:
+    output = payload.get("output")
+    if isinstance(output, Mapping):
+        for key in ("message", "error"):
+            value = output.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+        data = output.get("data")
+        if isinstance(data, Mapping):
+            for key in ("message", "action", "status"):
+                value = data.get(key)
+                if isinstance(value, str) and value.strip():
+                    return value.strip()
+    return _payload_text(payload)
+
+
+def _last_action_result(items: tuple[AssistantActivityItem, ...]) -> str | None:
+    for item in reversed(items):
+        if item.tone in {"tool", "action", "error"}:
+            return f"{item.role}: {item.text}"
+    return None
 
 
 def _escape(value: str) -> str:

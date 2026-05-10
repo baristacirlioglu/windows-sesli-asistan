@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 from atlas.app.config import AtlasConfig
 from atlas.app.lifecycle import AtlasLifecycle, AtlasState
@@ -8,6 +9,7 @@ from atlas.app.main import _bind_assistant_runtime_actions
 from atlas.app.push_to_talk import PushToTalkState
 from atlas.ui.assistant import (
     AssistantActivityItem,
+    activity_items_from_records,
     build_assistant_window_view,
     render_assistant_window_html,
 )
@@ -179,9 +181,12 @@ def test_assistant_window_view_reads_status_latency_error_and_activity() -> None
     html = render_assistant_window_html(view)
 
     assert view.state_tone == "error"
+    assert view.current_state == "error"
+    assert view.ptt_button_state == "listening"
     assert view.ptt_enabled is True
     assert view.ptt_active is True
     assert view.ptt_label == "Listening"
+    assert view.selected_voice_mode == "push_to_talk_hold"
     assert view.selected_model_label == "GPT 1.5"
     assert view.connection_label == "Connected"
     assert view.preconnect_label == "Preconnected"
@@ -196,6 +201,9 @@ def test_assistant_window_view_reads_status_latency_error_and_activity() -> None
     assert "first_assistant_audio_ms" in html
     assert "GPT 1.5" in html
     assert "GPT Mini" in html
+    assert "Voice Mode" in html
+    assert 'data-voice-mode="wake_word"' in html
+    assert 'data-ptt-state="listening"' in html
     assert "Merhaba Atlas" in html
     assert status.last_error == "Recovered transport warning"
     assert "Realtime connection failed. Check network and API key setup." in html
@@ -275,6 +283,7 @@ def test_pywebview_assistant_window_is_single_window_and_forwards_callbacks() ->
     down = window.js_api.ptt_down()
     up = window.js_api.ptt_up()
     model = window.js_api.select_model_preset("gpt_1_5")
+    voice = window.js_api.select_voice_mode("push_to_talk_toggle")
     shortcut = window.js_api.open_shortcut(TrayQuickAction.OPEN_SETTINGS.value)
     retry = window.js_api.retry_recovery()
     adapter.sync_status(
@@ -294,7 +303,11 @@ def test_pywebview_assistant_window_is_single_window_and_forwards_callbacks() ->
     assert up["success"] is True
     assert ptt_events == ["down", "up"]
     assert model["success"] is True
-    assert saved_updates == [{"model_preset": "gpt_1_5"}]
+    assert voice["success"] is True
+    assert saved_updates == [
+        {"model_preset": "gpt_1_5"},
+        {"voice_input_mode": "push_to_talk_toggle", "push_to_talk_toggle": True},
+    ]
     assert shortcut["success"] is True
     assert shortcut_events == [TrayQuickAction.OPEN_SETTINGS.value]
     assert retry["success"] is True
@@ -326,6 +339,59 @@ def test_assistant_model_segment_saves_through_settings_controller(tmp_path) -> 
     assert settings_ui.saved_events[-1] == {"model_preset": "gpt_1_5"}
 
 
+def test_assistant_voice_mode_saves_without_secret_fields(tmp_path) -> None:
+    settings_path = tmp_path / "atlas_settings.json"
+    config = make_config(str(settings_path))
+    settings_ui = HeadlessSettingsUI()
+    controller = SettingsController(config, ui=settings_ui)
+    tray = TrayApp(
+        shell_adapter=HeadlessDesktopShellAdapter(),
+        settings_ui=settings_ui,
+        settings_controller=controller,
+    )
+    tray.sync_from_runtime(
+        state=AtlasState.IDLE,
+        config=config,
+        push_to_talk_state=PushToTalkState.LISTENING.value,
+    )
+
+    result = tray.select_assistant_voice_mode("wake_word")
+    document = json.loads(settings_path.read_text(encoding="utf-8"))
+
+    assert result.success is True
+    assert result.saved_fields == {
+        "voice_input_mode": "wake_word",
+        "push_to_talk_toggle": False,
+    }
+    assert document["settings"]["voice_input_mode"] == "wake_word"
+    assert document["settings"]["push_to_talk_toggle"] is False
+    assert "OPENAI_API_KEY" not in document["settings"]
+    assert tray.status.voice_input_mode == "wake_word"
+    assert tray.status.push_to_talk_state == "idle"
+    assert tray.status.push_to_talk_active is False
+
+
+def test_activity_feed_surfaces_last_tool_and_action_result() -> None:
+    class Record:
+        def __init__(self, kind: str, payload: dict[str, object]) -> None:
+            self.kind = kind
+            self.payload = payload
+
+    activity = activity_items_from_records(
+        (
+            Record("session_started", {"input_source": "wake_word"}),
+            Record("tool_result", {"output": {"message": "Chrome aciliyor"}}),
+        )
+    )
+    status = build_status_model(state=AtlasState.LISTENING, wake_word="hey atlas")
+    view = build_assistant_window_view(status, activity_items=activity)
+    html = render_assistant_window_html(view)
+
+    assert view.last_action_result == "Tool: Chrome aciliyor"
+    assert "Last Action" in html
+    assert "Chrome aciliyor" in html
+
+
 def test_main_assistant_runtime_binding_connects_ptt_and_retry_to_runtime() -> None:
     config = make_config()
     shell = HeadlessDesktopShellAdapter()
@@ -355,7 +421,37 @@ def test_main_assistant_runtime_binding_connects_ptt_and_retry_to_runtime() -> N
     assert ptt.down_count == 1
     assert ptt.up_count == 1
     assert retry["success"] is True
+    assert retry["connected"] is False
+    assert retry["last_error"] is None
+    assert orchestrator.preconnect_count == 0
+    assert orchestrator.start_count == 1
+    assert shell.status_snapshots[-1].indicator is TrayIndicator.IDLE
+
+
+def test_manual_assistant_retry_preconnects_only_when_debug_preconnect_enabled() -> None:
+    config = replace(
+        make_config(),
+        openai_api_key="local-test-key",
+        realtime_enabled=True,
+        realtime_mock_mode=False,
+        realtime_preconnect=True,
+        voice_input_mode="manual",
+    )
+    shell = HeadlessDesktopShellAdapter()
+    tray = TrayApp(shell_adapter=shell)
+    orchestrator = FakeOrchestrator()
+    ptt = FakePushToTalkController()
+
+    _bind_assistant_runtime_actions(
+        tray,
+        config=config,
+        orchestrator=orchestrator,
+        push_to_talk_controller=ptt,
+    )
+
+    retry = shell.assistant_retry_handler()
+
+    assert retry["success"] is True
     assert retry["connected"] is True
     assert orchestrator.preconnect_count == 1
     assert orchestrator.start_count == 0
-    assert shell.status_snapshots[-1].indicator is TrayIndicator.IDLE

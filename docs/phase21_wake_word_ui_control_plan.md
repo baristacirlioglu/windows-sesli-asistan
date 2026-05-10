@@ -1,6 +1,6 @@
 # Phase 21 Wake Word UI and Controlled App Actions Plan
 
-Status: In progress; 21D push-to-talk product UX completed
+Status: In progress; 21E first controlled browser/app action slice completed
 Owner: Atlas
 Created: 2026-05-07
 Updated: 2026-05-10
@@ -226,7 +226,7 @@ Acceptance:
 
 ### 21E - Controlled Browser and App Actions
 
-Status: Next.
+Status: First safe slice completed on 2026-05-10.
 
 - Define typed command schemas for app/browser actions.
 - Expand safe adapters incrementally:
@@ -240,8 +240,18 @@ Status: Next.
 Acceptance:
 
 - User commands like "Chrome'u ac", "Chrome'da YouTube'da X ara" and
-  "VS Code'da bu projeyi ac" map to explicit typed tool calls.
-- Fake adapters cover every command.
+  "VS Code'da bu projeyi ac" map to explicit typed tool calls. Completed with
+  `app.controlled_action` and `browser.controlled_action`.
+- Fake adapters cover every command. Completed in
+  `atlas/tests/test_phase21e_controlled_actions.py`.
+- `browser.controlled_action` exposes `open_url`, `search_web` and
+  `search_youtube`; generated URLs stay validated `http`/`https` and specific
+  browser targets are limited to Chrome, Edge, Firefox and Brave.
+- `app.controlled_action` exposes `open_app` and `open_vscode_project`; app
+  launch is whitelist-only and VS Code project paths must be existing
+  directories under the Atlas workspace or user home.
+- Raw screen, keyboard and mouse automation remains out of scope and stays
+  behind future HIGH risk confirmation, allowlist and audit design.
 - Real desktop/browser mutation remains manual QA.
 
 ## Test Strategy
@@ -258,5 +268,5 @@ Acceptance:
 - Phase 20 release QA docs remain valid evidence artifacts.
 - Phase 21 changes the product roadmap, not the secret policy.
 - v1.0 should not be called complete until wake-word-first real usage, modern
-  UI, Phase 21D PTT UX and first safe controlled app/browser actions are tested
+  UI, Phase 21D PTT UX and Phase 21E controlled app/browser actions are tested
   on the target Windows machine.

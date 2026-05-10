@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-10 (Phase 21D push-to-talk product UX tamamlandi)
+Son guncelleme: 2026-05-10 (Phase 21E controlled browser/app actions tamamlandi)
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -81,9 +81,13 @@ word / PTT hold / PTT toggle / manual secimi ana yuzeyde netlesti, hold ve
 toggle button davranislari ayrildi, PTT cancel/reset callback siniri eklendi,
 PTT error/active/responding state'leri status/activity yuzeyinde gorunur kaldi
 ve voice mode tercihi secret yazmadan persisted settings'e kaydedilip runtime
-config'e yansir. Siradaki urun adimi Phase 21E controlled browser/app
-actions'tir; browser/desktop uygulama islemleri whitelisted, typed ve
-fake-first adapterlerle genisletilecektir.
+config'e yansir. Phase 21E ile controlled browser/app actions'in ilk guvenli
+dilimi eklendi: `browser.controlled_action` typed URL/web search/YouTube search
+akisini default veya whitelisted browser hedefleriyle calistirir;
+`app.controlled_action` whitelisted app launch ve VS Code'da mevcut workspace/
+home altindaki proje klasoru acma akislarini fake-first launcher sinirinda
+sunar. Raw screen/keyboard/mouse automation hala kapali ve ileride HIGH risk
+confirmation/allowlist/audit olmadan acilmayacak.
 
 ## Mevcut Mimari
 
@@ -446,11 +450,11 @@ fake-first adapterlerle genisletilecektir.
     Realtime session, full realtime olmayan varsayilan davranis, modern ana
     asistan UI'i, UI icinde acilip kapanabilen bas-konus ve kontrollu
     browser/desktop uygulama aksiyonlari.
-  - Browser ve desktop kontrol hedefi guvenlik katmanlarina bolundu: once
-    mevcut launch/open/search tool'lari cilalanacak, sonra Atlas-owned
-    controlled browser session ve app-specific semantic adapters gelecek,
-    raw click/type/hotkey ise HIGH risk confirmation ve allowlist olmadan
-    eklenmeyecek.
+  - Browser ve desktop kontrol hedefi guvenlik katmanlarina bolundu: mevcut
+    launch/open/search tool'lari korunur, 21E ile typed controlled browser/app
+    action tool'lari eklendi, daha derin app-specific semantic adapters future
+    kapsama birakildi; raw click/type/hotkey ise HIGH risk confirmation ve
+    allowlist olmadan eklenmeyecek.
   - Phase 20 QA artifact'leri release kaniti olarak kalir; aktif sonraki
     feature roadmap Phase 21'dir.
   - `atlas/tests/test_phase21_plan_docs.py`, Phase 21 planinin kullanici
@@ -509,6 +513,18 @@ fake-first adapterlerle genisletilecektir.
   - Runtime settings save listener'i, voice mode/model degisikliklerini calisan
     orchestrator, Realtime client, wake listener ve PTT controller config'ine
     uygular; 21B no-idle-preconnect davranisi korunur.
+- Phase 21E controlled browser/app actions tamamlandi:
+  - `atlas/tools/controlled_actions.py`, `browser.controlled_action` ve
+    `app.controlled_action` tool'larini ekler.
+  - Browser action `open_url`, `search_web`, `search_youtube` typed schema'si
+    ile default browser veya Chrome/Edge/Firefox/Brave hedeflerine gider;
+    URL'ler `http`/`https` validation policy'sinden gecer.
+  - App action `open_app` icin controlled whitelist uygular;
+    `open_vscode_project` sadece mevcut directory olan workspace/home altindaki
+    proje klasorlerini fake-first launcher sinirinda acar.
+  - `atlas/tests/test_phase21e_controlled_actions.py`, schema, fake browser
+    launcher, app whitelist ve VS Code path policy davranisini real desktop
+    automation olmadan dogrular.
 
 ## Bilinen Eksikler
 
@@ -785,10 +801,10 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-10 tarihinde Phase 21D tamamlandiktan sonra:
+2026-05-10 tarihinde Phase 21E tamamlandiktan sonra:
 
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest -q` basarili oldu; 250 test gecti.
+- `python -m pytest -q` basarili oldu; 257 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili oldu; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili oldu; exit code 0.
   Kaynak ortamda real Realtime/audio ayarlari secili gorundu, ancak readiness
@@ -799,8 +815,8 @@ Onceki Phase 3 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 21E controlled browser/desktop action adapterlerini uygula: typed schema,
-whitelist, fake adapter ve HIGH risk confirmation siniriyla existing safe
-tools'tan Atlas-owned controlled browser/app action katmanina gec. Phase 20
-manual QA artifact'leri release kaniti olarak korunur; real API/audio/desktop
-mutation adimlari yine manual QA kapsaminda kalir.
+Phase 21E controlled action dilimini target Windows uzerinde manual QA ile
+dogrula: default browser URL/web search, Chrome'da YouTube arama, whitelisted
+app launch ve VS Code'da bu projeyi ac akislarini kaydet. Phase 20 manual QA
+artifact'leri release kaniti olarak korunur; real API/audio/desktop mutation
+adimlari yine explicit manual QA kapsaminda kalir.

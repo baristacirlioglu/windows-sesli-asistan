@@ -34,6 +34,7 @@ from atlas.safety.confirmation import ConfirmationManager
 from atlas.safety.policies import SafetyPolicy
 from atlas.tools.app_launcher import AppLauncherTool
 from atlas.tools.browser import BrowserTool
+from atlas.tools.controlled_actions import ControlledAppActionTool, ControlledBrowserActionTool
 from atlas.tools.filesystem import FileSystemTool
 from atlas.tools.memory import MemoryTool
 from atlas.tools.powershell import PowerShellTool
@@ -76,6 +77,8 @@ def build_default_registry(
     for tool in (
         AppLauncherTool(),
         BrowserTool(),
+        ControlledBrowserActionTool(),
+        ControlledAppActionTool(),
         YouTubeTool(),
         WhatsAppTool(),
         FileSystemTool(),

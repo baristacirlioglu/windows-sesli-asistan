@@ -1,6 +1,6 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-10 (Phase 21D push-to-talk product UX)
+Son guncelleme: 2026-05-10 (Phase 21E controlled browser/app actions)
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
@@ -711,7 +711,8 @@ Tamamlanan ciktilar:
 ## Phase 21 - Wake-Word-First UI ve Kontrollu App/Browser Aksiyonlari
 
 Durum: Devam ediyor; 21A plan reconciliation, 21B wake-word-first runtime
-hardening, 21C modern ana asistan UI ve 21D push-to-talk product UX tamamlandi.
+hardening, 21C modern ana asistan UI, 21D push-to-talk product UX ve 21E ilk
+controlled browser/app action dilimi tamamlandi.
 
 Kapsam:
 
@@ -736,11 +737,14 @@ Kapsam:
   olarak secilebilir hale geldi; hold/toggle button davranisi ayrildi,
   cancel/reset callback'i eklendi, runtime settings sync'i calisan controller'a
   yansir ve wake-word lifecycle'iyle ayni state modelini kullanir.
-- Browser ve desktop uygulama islemleri controlled capability tier'lara
-  ayrilacak: mevcut safe launch/open/search tool'lari korunacak; sonraki adimda
-  Atlas-owned controlled browser session, app-specific semantic adapters ve
-  fake-first tool tests eklenecek; raw click/type/hotkey sadece HIGH risk
-  confirmation, allowlist ve audit siniriyle dusunulecek.
+- 21E ile browser ve desktop uygulama islemleri ilk controlled action
+  katmanina baglandi: mevcut safe launch/open/search tool'lari korunur;
+  `browser.controlled_action` typed `open_url`, `search_web` ve
+  `search_youtube` akislarini default veya whitelisted browser hedeflerine
+  yollar; `app.controlled_action` whitelist-only app launch ve VS Code'da
+  workspace/home altindaki mevcut proje klasoru acma davranisini sunar. Raw
+  click/type/hotkey sadece future HIGH risk confirmation, allowlist ve audit
+  siniriyle dusunulecek.
 
 Plan artifact'i:
 
@@ -751,6 +755,9 @@ Plan artifact'i:
   hazir sayilmamasi gerektigini release gate'e tasir.
 - `atlas/tests/test_phase21_plan_docs.py`, Phase 21 planinin ana memory/handoff
   dosyalarindan linkli kalmasini ve kullanici kapsam maddelerini korur.
+- `atlas/tests/test_phase21e_controlled_actions.py`, 21E typed schema,
+  whitelist, fake browser/app launcher ve VS Code path policy sozlesmesini
+  dogrular.
 
 Kabul sinirlari:
 
@@ -814,6 +821,22 @@ Kabul sinirlari:
   `atlas/tests/test_phase14_assistant_window.py`, hold/toggle/off/manual UI,
   cancel/recovery, error surfacing, settings persistence, runtime config update
   ve headless/fake pywebview callback sozlesmesini fake-first dogrular.
+
+21E tamamlanan ciktilar:
+
+- `atlas/tools/controlled_actions.py`, `browser.controlled_action` ve
+  `app.controlled_action` tool'larini ekler. Browser action URL validation'i
+  `BrowserTool` policy'sini yeniden kullanir; browser target whitelist'i
+  `default`, `chrome`, `edge`, `firefox`, `brave` ile sinirlidir.
+- `app.controlled_action`, `open_app` icin controlled whitelist uygular ve
+  `open_vscode_project` icin proje yolunu mevcut directory + workspace/home
+  kokleriyle sinirlar.
+- `atlas/app/main.py` default registry'ye 21E tool'larini ekler; mevcut
+  `app.launch`, `browser.open_url` ve `youtube.search` geriye donuk uyumlu
+  kalir.
+- `atlas/tests/test_phase21e_controlled_actions.py`, real browser/app acmadan
+  schema, Chrome YouTube search, default URL validation, app whitelist, VS Code
+  workspace open ve outside-root rejection davranisini dogrular.
 
 ## Surekli Handoff Kurali
 

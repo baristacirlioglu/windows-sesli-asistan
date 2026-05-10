@@ -26,11 +26,11 @@ Atlas'in v1 urun hedefi:
   kullaniciyi bekletmeden calisir.
 - Hata oldugunda sessizce bozulmaz; UI, log ve diagnostic export ayni gercegi
   gosterir.
-- Tehlikeli tool'lar confirmation olmadan calismaz; guvenli tool'lar ise
-  akici ve dogal kullanilir.
+- Tehlikeli tool'lar typed allowlist, audit ve masking sinirinda onay istemeden
+  calisir; guvenli tool'lar ise akici ve dogal kullanilir.
 - Browser ve bilgisayar uygulamalari icindeki spesifik islemler typed,
   whitelisted, app-specific adapters ile genisletilir; raw click/type/hotkey
-  otomasyonu HIGH risk confirmation ve allowlist olmadan eklenmez.
+  otomasyonu active-window scope, allowlist ve audit olmadan eklenmez.
 
 ## Baseline Snapshot
 
@@ -490,7 +490,7 @@ Kapsam:
 - Live audio checklist: mic, speaker, sample rate, device selection, jitter.
 - Wake word real-mode kurulum yolu: openWakeWord model path veya Windows speech.
 - Voice persona/instructions polish: kisa, dogal, komutlari net tekrar eden.
-- Spoken confirmation UX: HIGH risk tool icin hem UI hem sesli aciklama.
+- HIGH risk tool UX: onay istemeden calisma, kisa safety note ve masked audit.
 - Error copy: kullaniciya anlasilir hata, log'a teknik hata.
 - Memory personalization'in realtime instructions'a dogru ve kisa girmesi.
 
@@ -537,12 +537,11 @@ Tamamlanan ciktilar:
   `uyku moduna gec`, `uyan` ve `kendini kapat` akislari deterministik komut
   sinirinda siniflandirilir.
 - Memory personalization realtime instructions icine yalnizca kisa, allowlistli
-  ve guvenli tercih ozetleri girer; safety/confirmation/tool kisitlarini
+  ve guvenli tercih ozetleri girer; safety/audit/tool kisitlarini
   gevsetemeyecegi tekrar yazilir.
-- HIGH risk confirmation sonucunda hem UI confirmation view hem Realtime tool
-  result `spoken_confirmation_message` tasir:
-  "Bu islem icin onay gerekiyor. Atlas penceresindeki onayi bekliyorum."
-  Onay gelmeden HIGH risk mutasyon calismaz.
+- HIGH risk tool cagrilari artik UI confirmation view veya sesli onay metni
+  uretmez; tool dogrudan calisir, result'a safety note eklenir ve masked audit
+  event'i yazilir.
 - README Phase 15 manual smoke akislariyla guncellendi:
   live audio checklist, openWakeWord, Windows speech fallback ve real
   audio+Realtime manuel smoke komutlari.
@@ -1008,8 +1007,8 @@ Son sonuc:
 | 18 - Local Telemetry | Tamamlandi | masked local metrics calisir |
 | 19 - Release Candidate QA | Tamamlandi | fake-first readiness + manual runbook hazir |
 | 20 - Real Windows QA Kaydi | Tamamlandi | QA artifact + v1.0 checklist/handoff hazir |
-| 21 - Wake-Word UI ve Kontrollu Aksiyonlar | Devam ediyor | 21E ilk controlled browser/app action dilimi tamamlandi; real Windows manual QA sirada |
-| 22 - Controlled Computer/App Actions | Devam ediyor | system control + confirmed desktop/app action source slice eklendi |
+| 21 - Wake-Word UI ve Kontrollu Aksiyonlar | Source tamamlandi | 21E ilk controlled browser/app action dilimi tamamlandi; real Windows manual QA sirada |
+| 22 - Controlled Computer/App Actions | Devam ediyor | system control + onaysiz desktop/app action source slice eklendi |
 
 ## Calisma Kurallari
 

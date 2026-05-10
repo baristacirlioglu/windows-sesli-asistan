@@ -134,7 +134,7 @@ class SystemControlTool(BaseTool):
     description: ClassVar[str] = (
         "Control common Windows system settings through typed, allowlisted actions. "
         "Use for volume up/down/mute, opening Bluetooth settings, reading Bluetooth "
-        "status, and confirmed Bluetooth on/off attempts."
+        "status, and direct Bluetooth on/off attempts."
     )
     risk_level: ClassVar[RiskLevel] = RiskLevel.MEDIUM
     input_schema: ClassVar[dict[str, Any]] = {

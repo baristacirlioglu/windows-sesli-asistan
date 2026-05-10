@@ -33,7 +33,7 @@ eklendi.
 Phase 5 ile tool implementasyonlari daha belirgin guvenli adapter sinirlari,
 validation, whitelist, safe path policy ve deterministic ToolResult davranislari
 ile derinlestirildi.
-Phase 6 ile HIGH risk confirmation lifecycle'i, headless/tray UI placeholder
+Phase 6 ile legacy confirmation lifecycle'i, headless/tray UI placeholder
 state'i, audit event formati ve hassas veri maskeleme katmani eklendi.
 Phase 7 ile SQLite migration'li memory store, allowlist'li preferences,
 command history, deterministic conversation summary kaydi ve memory
@@ -88,9 +88,10 @@ akisini default veya whitelisted browser hedefleriyle calistirir;
 home altindaki proje klasoru acma akislarini fake-first launcher sinirinda
 sunar. Phase 22 ile daha kapsamli bilgisayar/app kontrol katmani baslatildi:
 `system.control` ses arttir/azalt/set/mute, Bluetooth ayarlari/status ve
-confirmed Bluetooth on/off denemelerini typed allowlist ile sunar;
+Bluetooth on/off denemelerini typed allowlist ile onay istemeden sunar;
 `desktop.automation` aktif pencere icin click/type/hotkey/close tab/window
-aksiyonlarini HIGH risk confirmation arkasina alir; `app.desktop_action`
+aksiyonlarini onay istemeden, audit'li ve fake-first sinirda calistirir;
+`app.desktop_action`
 Chrome, WhatsApp ve Spotify gibi sik kullanilan uygulamalar icin semantic
 hotkey/text/media aksiyonlari saglar. Daha derin Chrome DOM tiklama, tab
 listeleme ve WhatsApp/Spotify element-level kontrol future extension/UI
@@ -105,11 +106,12 @@ Automation adapter kapsamina birakildi.
 - `atlas/realtime`: Realtime WebSocket/fake transport, client/session/event,
   instructions ve tool bridge katmani.
 - `atlas/tools`: BaseTool, ToolRegistry, tool schema ve ilk tool implementasyonlari.
-- `atlas/safety`: risk seviyeleri, safety policy, confirmation yonetimi, audit
-  eventleri ve masking.
+- `atlas/safety`: risk seviyeleri, safety policy, legacy confirmation yonetimi,
+  audit eventleri ve masking. Runtime policy HIGH risk aksiyonlari onay
+  istemeden calistirir.
 - `atlas/memory`: SQLite migration'li hafiza, tercih, komut gecmisi,
   conversation summary ve personalization servisleri.
-- `atlas/ui`: tray, status, settings, diagnostics, confirmation ve memory
+- `atlas/ui`: tray, status, settings, diagnostics, legacy confirmation ve memory
   placeholder modulleri.
 - `atlas/packaging`: PyInstaller/release pathleri, Startup shortcut,
   release smoke ve release readiness kontrolleri.
@@ -203,11 +205,10 @@ Automation adapter kapsamina birakildi.
     relative path'leri home altinda cozer, `home`/`desktop`/`documents`/
     `downloads` alias'larini destekler, dosya veya home disi path reddeder.
   - `whatsapp.message`, `draft_message` icin manuel draft bilgisi uretir ve
-    `send_message` icin HIGH risk confirmation davranisini korur; gercek
-    gonderim onaydan sonra bile disabled kalir.
+    `send_message` icin gercek gonderimi disabled tutar; Atlas onay istemez.
   - `powershell.disabled`, HIGH risk disabled adapter siniri olarak kalir;
     `command_id` ve structured `arguments` schema alanlari gelecekteki explicit
-    allowlist/confirmation stratejisi icin tanimlandi, ancak execution yoktur.
+    allowlist stratejisi icin tanimlandi, ancak execution yoktur.
   - `screen.placeholder`, passive action'lari MEDIUM, control action'lari HIGH
     risk olarak modeller; gercek screenshot/OCR/click/type/hotkey yoktur.
 - Tool schema, dynamic risk level, ToolResult data ve failure davranislari
@@ -225,14 +226,16 @@ Automation adapter kapsamina birakildi.
   - `ToolRegistry` ve `ToolBridge`, tool args/result/error eventlerini masked
     sekilde log/audit sinirina verir.
   - `ConfirmationManager`, pending/approved/cancelled/timed_out lifecycle'ini
-    deterministic hale getirdi; timeout sonrasi approve tool calistirmaz.
+    legacy/fake adapter sinirinda deterministic tutar; runtime policy artik
+    HIGH risk tool cagrilarini pending'e almaz.
   - `HeadlessConfirmationUI` ve derinlestirilmis `TrayApp`, pending
     confirmation view model state'ini tutar; gercek tray/window dependency'si
     eklenmedi.
-  - HIGH risk tool cagrilari UI/manager pending action onayi olmadan calismaz.
+  - HIGH risk tool cagrilari artik onay istemeden dogrudan calisir; audit ve
+    masking davranisi korunur.
   - WhatsApp draft result'i mesajli URL dondurmez; preview/length ve
     `draft_url_contains_message=false` stratejisi kullanir.
-  - Audit ve confirmation testleri fake sink, fake clock/id ve fake tool ile
+  - Audit ve legacy confirmation testleri fake sink, fake clock/id ve fake tool ile
     gercek API, cihaz veya desktop automation gerektirmeden calisir.
 - Phase 7 memory ve kisisellestirme tamamlandi:
   - `SQLiteStore`, `schema_migrations` tablosu ve `PRAGMA user_version=1`
@@ -263,9 +266,9 @@ Automation adapter kapsamina birakildi.
     action'larini ekledi.
   - Memory view result'lari full free-text yerine preview + length + truncated
     formatini kullanir.
-  - Memory delete/clear/disable HIGH risk oldugu icin ToolBridge confirmation
-    onayi olmadan store'u degistirmez; set_preference ve enable MEDIUM risk
-    olarak loglanir.
+  - Memory delete/clear/disable HIGH risk olarak loglanir ve artik onay
+    istemeden store'a uygulanir; set_preference ve enable MEDIUM risk olarak
+    loglanir.
   - `HeadlessMemoryUI`, Phase 8 tray/settings UI icin memory view,
     enable/disable ve delete event state sozlesmesini ekledi.
   - Phase 7 tests migration, write/read/delete/disable, audit masking,
@@ -280,7 +283,7 @@ Automation adapter kapsamina birakildi.
     `ATLAS_DIAGNOSTIC_MAX_FILES`, `ATLAS_DIAGNOSTIC_MAX_FILE_BYTES` ve
     `ATLAS_DIAGNOSTIC_MAX_TOTAL_BYTES` config degerleri eklendi.
   - `SettingsController` ve `HeadlessSettingsUI`, model, wake word provider,
-    audio device, memory, confirmation policy ve diagnostic limit ayarlarini
+    audio device, memory ve diagnostic limit ayarlarini
     validate edip persisted settings store'a yazabiliyor.
   - `StatusModel`, `TrayIndicator`, quick action view modeli ve `TrayApp`
     lifecycle binding ile headless tray state sozlesmesi genisletildi.
@@ -326,37 +329,34 @@ Automation adapter kapsamina birakildi.
   sinirina baglandi; save callback persisted settings JSON'a yazar ve
   `OPENAI_API_KEY` settings JSON'dan okunmaz.
 - Memory privacy UI aksiyonlari ilk callback sinirina tasindi: view LOW risk
-  olarak calisir, delete/disable gibi HIGH risk action'lar `memory.manage` ve
-  ToolBridge confirmation lifecycle'ina girmeden store'u degistirmez.
+  olarak calisir, delete/disable gibi HIGH risk action'lar `memory.manage`
+  uzerinden onay istemeden store'a uygulanir.
 - Diagnostic export result modeli kaynak sayisi, included source id'leri ve
   missing source id'leriyle genisledi; pywebview result HTML'i bu bilgiyi
   gosterir.
 - Memory privacy view action sonucu pywebview result/detail penceresine
   yansitilir; snapshot icinde status, preference, command history ve summary
   preview'lari kullaniciya gosterilebilir hale geldi.
-- Memory delete/disable/delete_all gibi HIGH risk UI action'lari confirmation
-  pending olmadan SQLite store'u degistirmez; fake pywebview testleri bunu
-  disable ve delete_all akislariyla dogrular.
-- Pywebview confirmation penceresi pending confirmation'lari gosterir ve
-  approve/cancel callback'lerini runtime confirmation handler sinirina iletir.
-- Shutdown quick action artik gercek lifecycle shutdown calistirmadan once
-  explicit HIGH risk confirmation pending state'i olusturur; onay gelmeden
-  lifecycle `shutting_down` durumuna gecmez.
+- Memory delete/disable/delete_all gibi HIGH risk UI action'lari onay istemeden
+  SQLite store'a uygulanir; fake pywebview testleri bunu disable ve delete_all
+  akislariyla dogrular.
+- Pywebview confirmation penceresi legacy adapter sinirinda kalir; product
+  runtime artik pending confirmation uretmez.
+- Shutdown quick action onay istemeden gercek lifecycle shutdown callback'ini
+  calistirir ve lifecycle `shutting_down` durumuna gecer.
 - Diagnostic export result modeli truncated source id'leri ve source-level
   included/missing/truncated/byte detaylariyla genisledi; result HTML'i export
   path, package location ve source detaylarini tablo olarak gosterir.
-- Pywebview confirmation penceresi artik birden fazla pending HIGH risk action'i
-  pending action listesiyle gosterir; approve/cancel sonrasi kalan pending varsa
-  pencere onu one alir, yoksa closed state'i netlestirir.
-- Memory privacy result/detail penceresi confirmation pending, success ve failed
-  durumlarini daha acik status/banner metniyle gosterir; pending result store'u
-  degistirmeden confirmation id'yi korur.
+- Pywebview confirmation penceresinin coklu pending liste davranisi legacy fake
+  testlerle korunur, ancak normal tool/UI aksiyonlari artik bu pencereyi acmaz.
+- Memory privacy result/detail penceresi success ve failed durumlarini daha
+  acik status/banner metniyle gosterir; onay pending state'i runtime'dan
+  kaldirilmistir.
 - Diagnostic result penceresi source summary, included/missing/truncated grup
   bilgisi ve okunur source status metinleriyle genisledi; export path, package
   location, source table ve bounded/masked bundle davranisi korundu.
-- Optional real shell start/status/settings/memory/diagnostics/confirmation
-  smoke sozlesmesi fake pystray/webview testleriyle tek deterministik akista
-  dogrulandi.
+- Optional real shell start/status/settings/memory/diagnostics smoke sozlesmesi
+  fake pystray/webview testleriyle tek deterministik akista dogrulandi.
 - Settings shell save sonucu artik kaydedilen alanlari ve validation hatalarini
   daha net result/detail metinleriyle gosterir; memory action butonlari ve
   diagnostics limit alanlari daha okunur hale getirildi.
@@ -378,11 +378,12 @@ Automation adapter kapsamina birakildi.
   `filesystem.open_folder`, `whatsapp.message`, `powershell.disabled`,
   `screen.placeholder`, `memory.manage`.
 - Safety modeli `LOW`, `MEDIUM`, `HIGH` risk seviyeleri uzerinden calisiyor.
-- HIGH risk islemler pending confirmation UI/manager onayi olmadan calismiyor.
+- HIGH risk islemler pending confirmation UI/manager onayi beklemeden dogrudan
+  calisiyor; `confirm_high_risk` legacy/no-op config sinirinda kaldi.
 - Memory tarafinda SQLite store, preferences, command history ve conversation
   summary uygulama akisina baglandi.
-- UI tarafinda tray/status, settings, diagnostics, headless confirmation ve
-  memory placeholderlari var.
+- UI tarafinda tray/status, settings, diagnostics, legacy headless confirmation
+  ve memory placeholderlari var.
 - Testler tool registry, risk policy, app launcher, browser, wake word ve
   Realtime fake transport/client/event/tool-call davranislarini kapsiyor.
 - Paket klasoru ve butun importlar eski paket adindan `atlas` adina tasindi.
@@ -460,8 +461,8 @@ Automation adapter kapsamina birakildi.
   - Browser ve desktop kontrol hedefi guvenlik katmanlarina bolundu: mevcut
     launch/open/search tool'lari korunur, 21E ile typed controlled browser/app
     action tool'lari eklendi, daha derin app-specific semantic adapters future
-    kapsama birakildi; raw click/type/hotkey ise HIGH risk confirmation ve
-    allowlist olmadan eklenmeyecek.
+    kapsama birakildi; raw click/type/hotkey Phase 22'de active-window scoped,
+    audit'li ve onaysiz typed adapter olarak baslatildi.
   - Phase 20 QA artifact'leri release kaniti olarak kalir; aktif sonraki
     feature roadmap Phase 21'dir.
   - `atlas/tests/test_phase21_plan_docs.py`, Phase 21 planinin kullanici

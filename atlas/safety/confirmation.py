@@ -310,7 +310,7 @@ def _build_view_model(pending: PendingAction) -> ConfirmationViewModel:
 
 def _spoken_confirmation_prompt(pending: PendingAction) -> str:
     _ = pending
-    return "Bu islem icin onay gerekiyor. Atlas penceresindeki onayi bekliyorum."
+    return "Bu islem legacy confirmation adapterinde beklemede."
 
 
 def _ensure_utc(value: datetime) -> datetime:

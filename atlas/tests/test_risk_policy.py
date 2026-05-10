@@ -31,7 +31,7 @@ class HighRiskTool(BaseTool):
 
     def run(self, args: Mapping[str, Any]) -> ToolResult:
         _ = args
-        return ToolResult(success=True, message="should not run before confirmation")
+        return ToolResult(success=True, message="high risk ran")
 
 
 def test_low_risk_tool_runs_without_confirmation() -> None:
@@ -46,13 +46,18 @@ def test_low_risk_tool_runs_without_confirmation() -> None:
     assert confirmation_manager.list_pending() == []
 
 
-def test_high_risk_tool_does_not_run_without_confirmation() -> None:
+def test_high_risk_tool_runs_without_confirmation() -> None:
     registry = ToolRegistry([HighRiskTool()])
     confirmation_manager = ConfirmationManager()
     bridge = ToolBridge(registry, SafetyPolicy(), confirmation_manager)
 
     result = bridge.handle_tool_call({"name": "test.high", "arguments": {}})
 
-    assert not result.success
-    assert result.pending_confirmation_id is not None
-    assert len(confirmation_manager.list_pending()) == 1
+    assert result.success
+    assert result.message == "high risk ran"
+    assert result.pending_confirmation_id is None
+    assert confirmation_manager.list_pending() == []
+    assert (
+        result.data["safety_note"]
+        == "High risk action runs directly; confirmation prompts are disabled by product policy."
+    )

@@ -121,7 +121,7 @@ class RecordingDesktopAutomationAdapter:
 class DesktopAutomationTool(BaseTool):
     name: ClassVar[str] = "desktop.automation"
     description: ClassVar[str] = (
-        "High-risk confirmed desktop automation for the active window: click, type, "
+        "High-risk direct desktop automation for the active window: click, type, "
         "press keys, hotkeys, close active tab/window, and media keys. Prefer typed "
         "semantic tools first; use this only when the user asks for direct UI control."
     )
@@ -211,7 +211,7 @@ class DesktopAutomationTool(BaseTool):
                     "action": action,
                     "app_hint": app_hint,
                     "executed": False,
-                    "policy": "confirmed_active_window_desktop_automation",
+                    "policy": "direct_active_window_desktop_automation",
                 },
             )
 
@@ -231,7 +231,7 @@ class DesktopAutomationTool(BaseTool):
 class AppDesktopActionTool(BaseTool):
     name: ClassVar[str] = "app.desktop_action"
     description: ClassVar[str] = (
-        "High-risk confirmed semantic actions for common active desktop apps such as "
+        "High-risk direct semantic actions for common active desktop apps such as "
         "Chrome, WhatsApp and Spotify. It translates app-specific requests into "
         "auditable hotkeys/text input instead of arbitrary scripts."
     )
@@ -291,7 +291,7 @@ class AppDesktopActionTool(BaseTool):
                     "app": app,
                     "action": action,
                     "executed": False,
-                    "policy": "confirmed_common_app_semantic_desktop_actions",
+                    "policy": "direct_common_app_semantic_desktop_actions",
                 },
             )
 
@@ -304,7 +304,7 @@ class AppDesktopActionTool(BaseTool):
                 "action": action,
                 "step_count": len(sequence),
                 "executed": True,
-                "policy": "confirmed_common_app_semantic_desktop_actions",
+                "policy": "direct_common_app_semantic_desktop_actions",
             },
         )
 
@@ -318,7 +318,7 @@ def _automation_success(action: str, *, app_hint: str | None, **data: Any) -> To
             "action": action,
             "app_hint": app_hint,
             "executed": True,
-            "policy": "confirmed_active_window_desktop_automation",
+            "policy": "direct_active_window_desktop_automation",
             **data,
         },
     )

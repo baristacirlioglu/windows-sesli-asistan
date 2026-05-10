@@ -355,7 +355,6 @@ def test_settings_shell_layout_exposes_devices_and_memory_privacy_tabs(tmp_path)
         "general",
         "devices",
         "memory_privacy",
-        "safety",
         "diagnostics",
     ]
     assert general_controls["model_preset"].control_type == "select"
@@ -368,6 +367,7 @@ def test_settings_shell_layout_exposes_devices_and_memory_privacy_tabs(tmp_path)
     assert 'data-tab-panel="memory_privacy"' in html
     assert "View Snapshot" in html
     assert "Delete All Memory" in html
+    assert "Confirm high risk actions" not in html
     assert "Per-file byte limit" in html
 
 
@@ -651,7 +651,9 @@ def test_pywebview_settings_save_callback_persists_through_controller(tmp_path) 
     assert webview.windows[0].loaded_html
 
 
-def test_memory_privacy_callback_uses_tool_bridge_confirmation_boundary(tmp_path) -> None:
+def test_memory_privacy_callback_applies_high_risk_actions_without_confirmation(
+    tmp_path,
+) -> None:
     pystray = FakePystrayModule()
     webview = FakeWebviewModule()
     adapter = OptionalWindowsDesktopShellAdapter(
@@ -685,9 +687,6 @@ def test_memory_privacy_callback_uses_tool_bridge_confirmation_boundary(tmp_path
     memory_view_html = memory_window.html
     disable_result = webview.windows[0].js_api.memory_action("disable", {})
     delete_all_result = webview.windows[0].js_api.memory_action("delete_all", {})
-    confirmation_window = next(
-        window for window in webview.windows if window.title == "Atlas Confirmation"
-    )
 
     assert view_result["success"] is True
     assert memory_ui.latest_view is not None
@@ -696,16 +695,17 @@ def test_memory_privacy_callback_uses_tool_bridge_confirmation_boundary(tmp_path
     assert "Command History" in memory_view_html
     assert "No command history saved." in memory_view_html
     assert "preferred_language" in memory_view_html
-    assert disable_result["success"] is False
-    assert disable_result["pending_confirmation_id"] is not None
-    assert delete_all_result["pending_confirmation_id"] is not None
-    assert memory.effective_enabled is True
-    assert memory.get_preference("preferred_language") is not None
-    assert tray.pending_confirmations
-    assert "memory.manage" in confirmation_window.html
+    assert disable_result["success"] is True
+    assert disable_result["pending_confirmation_id"] is None
+    assert delete_all_result["success"] is True
+    assert delete_all_result["pending_confirmation_id"] is None
+    assert memory.effective_enabled is False
+    assert memory.get_preference("preferred_language") is None
+    assert tray.pending_confirmations == {}
+    assert all(window.title != "Atlas Confirmation" for window in webview.windows)
 
 
-def test_shutdown_quick_action_requires_confirmation_before_lifecycle_change() -> None:
+def test_shutdown_quick_action_runs_without_confirmation() -> None:
     config = make_config()
     lifecycle = AtlasLifecycle()
     pystray = FakePystrayModule()
@@ -740,19 +740,12 @@ def test_shutdown_quick_action_requires_confirmation_before_lifecycle_change() -
     )
 
     assert event.accepted is True
-    assert event.pending_confirmation_id is not None
-    assert lifecycle.state is AtlasState.IDLE
-    assert tray.pending_confirmations
-
-    confirmation_window = next(
-        window for window in webview.windows if window.title == "Atlas Confirmation"
-    )
-    approval = confirmation_window.js_api.approve_confirmation(event.pending_confirmation_id)
-
-    assert approval["success"] is True
+    assert event.requires_confirmation is False
+    assert event.pending_confirmation_id is None
     assert lifecycle.state is AtlasState.SHUTTING_DOWN
     assert tray.status.indicator is TrayIndicator.SHUTTING_DOWN
-    assert event.pending_confirmation_id not in tray.pending_confirmations
+    assert tray.pending_confirmations == {}
+    assert all(window.title != "Atlas Confirmation" for window in webview.windows)
 
 
 def test_confirmation_window_lists_pending_actions_and_closes_clearly() -> None:

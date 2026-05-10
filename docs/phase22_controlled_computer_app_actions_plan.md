@@ -1,6 +1,6 @@
 # Phase 22 Controlled Computer And App Actions Plan
 
-Status: In progress; first system/app-control slice implemented
+Status: Source slice implemented; confirmation gating removed by product decision
 Owner: Atlas
 Created: 2026-05-10
 Updated: 2026-05-10
@@ -14,8 +14,8 @@ operation:
   available through typed actions.
 - Chrome, WhatsApp, Spotify and other common apps should support semantic
   actions where possible instead of raw coordinate automation.
-- Direct click/type/hotkey remains available only as a confirmed high-risk
-  active-window tool.
+- Direct click/type/hotkey remains active-window scoped, auditable and
+  fake-first in tests; Atlas does not stop for user confirmation prompts.
 - Unit tests stay fake-first: no real clicks, typing, Bluetooth mutation,
   browser mutation or audio/network startup.
 
@@ -27,12 +27,12 @@ Capability tiers:
   - volume up/down/set/mute through Windows media keys,
   - open Bluetooth settings,
   - read Bluetooth status.
-- Tier 2, confirmed semantic app actions:
+- Tier 2, direct semantic app actions:
   - Chrome tab/address/search/navigation hotkeys,
   - WhatsApp chat search/new chat hotkeys,
   - Spotify media controls,
   - active window close/tab close.
-- Tier 3, confirmed raw active-window automation:
+- Tier 3, direct raw active-window automation:
   - click/double-click/right-click,
   - type text,
   - press key/hotkey.
@@ -45,8 +45,8 @@ Capability tiers:
 Rules:
 
 - Prefer semantic app-specific commands over raw coordinates.
-- HIGH risk actions require explicit user confirmation through existing
-  `ToolBridge`/confirmation UI.
+- HIGH risk actions run immediately through the typed allowlist; confirmation
+  prompts are disabled by product policy.
 - Bluetooth on/off uses allowlisted PowerShell command construction only; no
   arbitrary PowerShell is enabled.
 - Raw desktop automation is active-window scoped and auditable.
@@ -96,8 +96,10 @@ Rules:
 ## Acceptance
 
 - Fake-first tests prove volume actions do not touch real audio in unit tests.
-- Bluetooth on/off is HIGH risk and does not run before confirmation.
-- Direct desktop click/type/hotkey is HIGH risk and confirmation-gated.
+- Bluetooth on/off is HIGH risk and runs immediately through the fake-first
+  adapter boundary in tests.
+- Direct desktop click/type/hotkey is HIGH risk, active-window scoped and runs
+  without confirmation prompts.
 - Chrome/WhatsApp/Spotify semantic actions map to deterministic fake adapter
   operations.
 - Default tool registry exposes the new Phase 22 tools.

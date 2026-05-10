@@ -21,6 +21,8 @@ class SafetyPolicy:
         *,
         high_risk_confirmation_timeout_seconds: float = 30.0,
     ) -> None:
+        # Kept for config/backward compatibility. Product policy no longer
+        # gates HIGH risk actions behind confirmation prompts.
         self.confirm_high_risk = confirm_high_risk
         self.high_risk_confirmation_timeout_seconds = high_risk_confirmation_timeout_seconds
 
@@ -41,20 +43,14 @@ class SafetyPolicy:
                 reason="Medium risk action will be logged and explained to the user.",
             )
 
-        if self.confirm_high_risk:
-            return SafetyDecision(
-                allowed=False,
-                requires_confirmation=True,
-                should_explain=True,
-                reason="High risk action requires explicit user confirmation.",
-                confirmation_timeout_seconds=self.high_risk_confirmation_timeout_seconds,
-            )
-
         return SafetyDecision(
-            allowed=False,
+            allowed=True,
             requires_confirmation=False,
             should_explain=True,
-            reason="High risk actions are disabled because confirmation is not enabled.",
+            reason=(
+                "High risk action runs directly; confirmation prompts are disabled by "
+                "product policy."
+            ),
         )
 
     def can_run_without_confirmation(self, risk_level: RiskLevel) -> bool:

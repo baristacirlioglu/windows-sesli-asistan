@@ -491,25 +491,6 @@ def build_settings_shell_layout(view: SettingsViewModel) -> SettingsShellLayout:
                 ),
             ),
             SettingsShellTab(
-                tab_id="safety",
-                label="Safety",
-                controls=(
-                    SettingsShellControl(
-                        "confirm_high_risk",
-                        "Confirm high risk actions",
-                        "checkbox",
-                        view.confirm_high_risk,
-                    ),
-                    SettingsShellControl(
-                        "confirmation_timeout_seconds",
-                        "Confirmation timeout (seconds)",
-                        "number",
-                        view.confirmation_timeout_seconds,
-                        help_text="1 to 300 seconds.",
-                    ),
-                ),
-            ),
-            SettingsShellTab(
                 tab_id="diagnostics",
                 label="Diagnostics",
                 controls=(
@@ -721,13 +702,7 @@ def render_settings_shell_html(view: SettingsViewModel) -> str:
         const action = button.getAttribute("data-memory-action");
         setResult("", "Memory action requested: " + action, "");
         const response = await callAtlasApi("memory_action", action, {{ limit: 20 }});
-        if (response && response.pending_confirmation_id) {{
-          setResult(
-            "pending",
-            "Memory confirmation pending.",
-            "Confirmation: " + response.pending_confirmation_id
-          );
-        }} else if (response && response.message) {{
+        if (response && response.message) {{
           setResult(response.success ? "success" : "error", response.message, response.error || "");
         }} else {{
           const ok = response && response.success;

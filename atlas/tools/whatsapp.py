@@ -24,8 +24,8 @@ class WhatsAppTool(BaseTool):
                 "type": "string",
                 "enum": ["draft_message", "send_message"],
                 "description": (
-                    "draft_message prepares a manual draft only; send_message requires "
-                    "confirmation and remains disabled in this branch."
+                    "draft_message prepares a manual draft only; send_message remains "
+                    "disabled in this branch."
                 ),
             },
             "recipient": {"type": "string"},
@@ -89,7 +89,7 @@ class WhatsAppTool(BaseTool):
             return ToolResult(
                 success=False,
                 message="WhatsApp gonderimi bu surumde aktif degil.",
-                error="send_message remains disabled even after confirmation.",
+                error="send_message remains disabled.",
                 data={
                     "tool_name": self.name,
                     "action": action,

@@ -38,7 +38,7 @@ akislarini default veya whitelisted browser hedefleriyle calistirir;
 acma davranisini fake-first launcher sinirinda sunar.
 2026-05-10 Phase 22 controlled computer/app action dilimi baslatildi:
 `system.control` ses ve Bluetooth allowlist akislarini, `desktop.automation`
-confirmed aktif pencere click/type/hotkey/close tab akislarini ve
+onaysiz aktif pencere click/type/hotkey/close tab akislarini ve
 `app.desktop_action` Chrome/WhatsApp/Spotify semantic hotkey/media aksiyonlarini
 ekler.
 
@@ -121,8 +121,7 @@ mock/dev guvenli moddur.
   path'ler home altina cozulur, `home`/`desktop`/`documents`/`downloads`
   alias'lari desteklenir, dosya ve home disi path reddedilir.
 - `whatsapp.message`, `draft_message` icin manuel draft result'i uretir;
-  `send_message` HIGH risk confirmation ister ve onaydan sonra bile disabled
-  kalir.
+  `send_message` HIGH risk olarak onay istemeden disabled kalir.
 - `powershell.disabled`, gercek execution eklemeden HIGH risk disabled adapter
   siniri olarak saglamlastirildi; enabled command id listesi bostur.
 - `screen.placeholder`, passive action'lari MEDIUM, control action'lari HIGH risk
@@ -175,8 +174,8 @@ mock/dev guvenli moddur.
   enable/disable action'larini ekledi.
 - Memory view result'lari full free-text yerine preview + length + truncated
   formatini kullanir.
-- Memory delete/clear/disable HIGH risk confirmation sinirindadir; set_preference
-  ve enable MEDIUM risk olarak loglanir.
+- Memory delete/clear/disable HIGH risk olarak audit'lenir ve onay istemeden
+  uygulanir; set_preference ve enable MEDIUM risk olarak loglanir.
 - `HeadlessMemoryUI`, Phase 8 tray/settings UI icin memory view,
   enable/disable ve delete event state sozlesmesini tutar.
 - Phase 7 fake tests SQLite migration, memory write/read/delete/disable,
@@ -246,36 +245,31 @@ mock/dev guvenli moddur.
 - Pywebview settings window `save_settings` callback'i
   `SettingsController.save(...)` uzerinden persisted settings JSON'a baglandi.
 - Memory privacy UI callback'i `memory.manage` tool'u ve ToolBridge uzerinden
-  calisir; delete/disable HIGH risk action'lari confirmation pending olmadan
-  SQLite store'u degistirmez.
+  calisir; delete/disable HIGH risk action'lari onay istemeden SQLite store'a
+  uygulanir.
 - Diagnostic export result modeli source count, included source id ve missing
   source id bilgileriyle genisledi; diagnostics result HTML'i bunlari gosterir.
 - Memory privacy view action'i ayri pywebview result/detail penceresine
   yansitildi; snapshot status, preferences, command history ve summary
   preview'lari kullaniciya gosterilebilir oldu.
-- Memory disable ve delete_all gibi HIGH risk UI action'lari pending
-  confirmation uretir; onay gelmeden store mutasyonu yapmadigi fake pywebview
-  testleriyle dogrulandi.
-- Pywebview confirmation penceresi pending HIGH risk action'lari gosterir ve
-  approve/cancel callback'lerini runtime confirmation handler sinirina iletir.
-- Shutdown quick action explicit confirmation UI sinirina tasindi; confirmation
-  pending olmadan lifecycle shutdown calismaz, onaydan sonra `shutting_down`
-  state'i lifecycle listener'lariyla tray status'a yansir.
+- Memory disable ve delete_all gibi HIGH risk UI action'lari onay istemeden
+  store mutasyonu yapar; fake pywebview testleri bunu dogrular.
+- Pywebview confirmation penceresi legacy adapter sinirinda korunur; product
+  runtime artik pending HIGH risk action uretmez.
+- Shutdown quick action onay istemeden lifecycle shutdown calistirir ve
+  `shutting_down` state'i lifecycle listener'lariyla tray status'a yansir.
 - Diagnostic export result modeli truncated source id'leri ve source-level
   included/missing/truncated/byte detaylariyla genisledi; pywebview result
   HTML'i export path, package location ve source detaylarini gosterir.
-- Pywebview confirmation penceresi birden fazla pending HIGH risk action'i
-  pending action listesiyle gosterir; approve/cancel sonrasi kalan pending
-  varsa pencere onu one alir, yoksa closed state'i netlestirir.
-- Memory privacy result/detail penceresi confirmation pending, success ve failed
-  durumlarini daha okunur banner/status metniyle gosterir; pending result
-  confirmation id'yi korur ve store mutasyonu yapmaz.
+- Pywebview confirmation penceresinin coklu pending liste davranisi legacy fake
+  testlerle korunur; normal runtime bu pencereyi acmaz.
+- Memory privacy result/detail penceresi success ve failed durumlarini daha
+  okunur banner/status metniyle gosterir.
 - Diagnostic result HTML'i source summary, included/missing/truncated kaynak
   gruplari ve okunur source status metinleriyle genisledi; export path, package
   location ve source table bilgileri korunur.
-- Optional Windows adapter start/status/settings/memory/diagnostics/confirmation
-  akislari fake pystray/webview module'leriyle tek smoke test sozlesmesinde
-  dogrulandi.
+- Optional Windows adapter start/status/settings/memory/diagnostics akislari
+  fake pystray/webview module'leriyle tek smoke test sozlesmesinde dogrulandi.
 - Settings shell save sonucu kaydedilen alanlari veya validation hatalarini
   acik result/detail payload'i olarak doner; UI bu sonucu status panelinde
   gosterir.
@@ -565,13 +559,14 @@ Siradaki net adimlar:
   whitelist/validation/home policy ile yapilir; WhatsApp send, PowerShell
   execution ve screen control gercek calismaz.
 - PowerShell stratejisi: Gelecekte sadece explicit allowlist `command_id`,
-  structured args, HIGH risk confirmation ve audit log ile dusunulecek; su anda
+  structured args ve audit log ile dusunulecek; su anda
   enabled command id yoktur.
 - Screen stratejisi: Passive screen inspection MEDIUM, control actions HIGH risk
   olarak modellenir; gercek screenshot/OCR/click/type/hotkey adapteri Phase 5'te
   eklenmedi.
-- Real API, real audio ve real desktop automation isleri adapter sinirlari ve
-  kullanici onayi tamamlanmadan dogrudan eklenmeyecek.
+- Real API, real audio ve real desktop automation isleri adapter sinirlari,
+  explicit typed allowlist ve manual QA olmadan genisletilmeyecek; product
+  runtime onay prompt'u kullanmaz.
 - Phase 6 audit formati: `atlas.audit.v1` JSON eventleri; default logger sink,
   opsiyonel `ATLAS_AUDIT_LOG_PATH` JSONL sink.
 - Confirmation timeout default: `ATLAS_CONFIRMATION_TIMEOUT_SECONDS=30`.
@@ -581,7 +576,7 @@ Siradaki net adimlar:
 - Masking stratejisi: secret-like keyler `[REDACTED]`, kullanici metinleri
   preview + length + truncated, URL query content/secret parametreleri masked.
 - WhatsApp draft stratejisi: mesajli URL result icinde tutulmaz; gercek send
-  onaydan sonra bile disabled kalir.
+  disabled kalir.
 - Memory schema stratejisi: `schema_migrations` + `PRAGMA user_version`; Phase 7
   schema version `1`.
 - Memory default path: `ATLAS_MEMORY_PATH=atlas_memory.sqlite3`; SQLite dosyalari
@@ -591,8 +586,9 @@ Siradaki net adimlar:
 - Preference allowlist: `preferred_language`, `response_style`, `user_name`,
   `timezone`, `accessibility_notes`, `favorite_apps`, `favorite_websites`.
 - Preferences, Realtime instructions icinde guvenli personalization context'i
-  olarak kullanilir; safety/audit/confirmation/tool policy degistirmez.
-- Memory delete/clear/disable: HIGH risk confirmation sinirinda.
+  olarak kullanilir; safety/audit/tool policy degistirmez.
+- Memory delete/clear/disable: HIGH risk olarak audit'lenir ve onay istemeden
+  uygulanir.
 - Memory set_preference ve enable: MEDIUM risk, audit/log kapsaminda.
 - Command history ve summary: secret pattern'leri sanitize edilerek SQLite'a
   yazilir; view result'lari preview + length + truncated formatindadir.
@@ -609,8 +605,8 @@ Siradaki net adimlar:
   icin `pywebview`; ikisi de default dependency degil, `desktop` optional
   dependency grubundadir ve `atlas/ui/shell.py` opsiyonel adapter siniridir.
 - Optional shell adapter davranisi: pystray icon/menu status sync ve quick
-  action callback iletimi; pywebview settings/memory/diagnostics/confirmation
-  windows icin tek-window sinirlari; notification/result display masked
+  action callback iletimi; pywebview settings/memory/diagnostics windows ve
+  legacy confirmation window icin tek-window sinirlari; notification/result display masked
   diagnostic bundle sonucunu gostermekle sinirli.
 - Shell backend secimi: default `headless`; real backend
   `pystray_pywebview`, `ATLAS_DESKTOP_SHELL_BACKEND` veya `--shell-backend`
@@ -622,8 +618,8 @@ Siradaki net adimlar:
   `TrayApp.bind_lifecycle(...)` state degisimlerini UI modeline deterministik
   yansitir; error gorunumu orchestrator `last_error` bilgisinden turetilir.
 - Settings UI kapsami: model, wake word provider, wake phrase/threshold/cooldown,
-  audio input/output device, fake audio mode, memory toggles, confirmation
-  timeout/policy ve diagnostic limitler; secret/API key yazimi yoktur.
+  audio input/output device, fake audio mode, memory toggles ve diagnostic
+  limitler; secret/API key yazimi yoktur.
 - Audio device enumeration stratejisi: `AudioDeviceEnumerator` protokolu,
   deterministic `HeadlessAudioDeviceEnumerator` ve lazy `sounddevice` sorgusu
   yapan `SoundDeviceAudioDeviceEnumerator`; tests gercek cihaz sorgulamaz.
@@ -639,16 +635,14 @@ Siradaki net adimlar:
   `SettingsController.save(...)` validation/persistence sinirindan gecer;
   unsupported field ve secret alanlari settings store'a yazilmaz.
 - Memory privacy callback stratejisi: UI action'lari `memory.manage` tool'una
-  ToolBridge uzerinden gider; HIGH risk delete/disable action'lari pending
-  confirmation olmadan store mutasyonu yapmaz.
+  ToolBridge uzerinden gider; HIGH risk delete/disable action'lari onay
+  istemeden store'a uygulanir.
 - Memory privacy detail stratejisi: view result'lari pywebview result/detail
   penceresinde snapshot preview'lariyla gosterilir; HIGH risk action result'i
-  pending confirmation id, status/banner ve masked payload olarak gorunur.
-- Confirmation shell stratejisi: pywebview confirmation window pending action
-  listesini gosterir ve approve/cancel callback'lerini runtime handler'a iletir;
-  memory tool pendingleri ToolBridge, shutdown quick action pendingleri tray
-  quick action confirmation handler sinirindan gecer; close sonrasi kalan
-  pending veya closed state net gosterilir.
+  success/error status/banner ve masked payload olarak gorunur.
+- Confirmation shell stratejisi: pywebview confirmation window legacy fake
+  adapter testlerinde korunur; normal memory, shutdown ve tool runtime'i pending
+  confirmation penceresi acmaz.
 - Diagnostic result stratejisi: export path, package location, source summary,
   included/missing/truncated source id'leri ve source-level byte/truncation
   bilgisi UI'da gosterilir; bundle bounded/masked kalir.

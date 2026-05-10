@@ -20,7 +20,8 @@ kullanici tercihlerini hatirlayan masaustu asistanidir.
 ## Temel Ilkeler
 
 - Once guvenli adapter sinirlari, sonra gercek entegrasyon.
-- Her high risk islem explicit confirmation gerektirir.
+- High risk islemler typed allowlist, audit ve masking sinirlariyla calisir;
+  product runtime kullanicidan onay istemez.
 - Mikrofon, hoparlor, ekran, dosya sistemi ve shell islemleri test edilebilir
   protokoller arkasinda tutulur.
 - Lokal gelistirme ve CI mikrofon, ses cihazi veya gercek API zorunlulugu
@@ -236,8 +237,8 @@ Kapsam:
 - `browser.open_url`: default browser ile acma, URL validation ve audit log.
 - `youtube.search`: arama ve oynatma akislarini netlestirme.
 - `filesystem.open_folder`: safe path policy ve user home sinirlari.
-- `whatsapp.message`: draft/send ayrimi ve HIGH risk confirmation siniri.
-- `powershell.disabled`: explicit allowlist ve confirmation stratejisini adapter
+- `whatsapp.message`: draft/send ayrimi ve HIGH risk disabled send siniri.
+- `powershell.disabled`: explicit allowlist stratejisini adapter
   sinirinda planlama; bu phase'te gercek execution eklememe.
 - `screen.placeholder`: screenshot, OCR ve kontrollu UI automation planini
   adapter arkasina alma; bu phase'te gercek screen control eklememe.
@@ -245,7 +246,7 @@ Kapsam:
 Kabul kriteri:
 
 - Her tool icin risk seviyesi ve schema testleri vardir.
-- HIGH risk tool confirmation olmadan calismaz.
+- HIGH risk tool onay istemeden calisir; audit/masking davranisi korunur.
 - Destructive filesystem ve shell operasyonlari default kapali kalir.
 
 Tamamlanan ciktilar:
@@ -267,15 +268,15 @@ Tamamlanan ciktilar:
   `downloads` alias'lari desteklenir, dosya, olmayan klasor ve home disi path
   reddedilir.
 - `whatsapp.message`, `draft_message` icin manuel draft bilgisi ve draft URL'si
-  uretir; `send_message` HIGH risk confirmation ister ve onaydan sonra bile
-  disabled result doner. Gercek WhatsApp gonderimi yoktur.
+  uretir; `send_message` HIGH risk olarak onay istemeden disabled result doner.
+  Gercek WhatsApp gonderimi yoktur.
 - `powershell.disabled`, HIGH risk disabled adapter siniri olarak saglamlastirildi;
   `command_id` ve structured `arguments` schema alanlari var, ancak enabled
   command id listesi bostur ve execution yapilmaz.
 - `screen.placeholder`, passive action'lari MEDIUM, control action'lari HIGH risk
   olarak modeller; gercek screenshot/OCR/click/type/hotkey calistirmaz.
 - Deterministic fake tests tool schema, dynamic risk level, ToolResult data,
-  validation failure, confirmation pending ve disabled-after-confirmation
+  validation failure, direct HIGH risk execution ve disabled tool
   davranislarini kapsar.
 
 ## Phase 6 - Safety, Audit ve Confirmation UI
@@ -358,7 +359,7 @@ Tamamlanan ciktilar:
   `preferred_language`, `response_style`, `user_name`, `timezone`,
   `accessibility_notes`, `favorite_apps`, `favorite_websites`.
 - Stored preferences Realtime instructions icine guvenli personalization context'i
-  olarak eklenir; safety, audit, confirmation ve tool restriction davranislari
+  olarak eklenir; safety, audit ve tool restriction davranislari
   degismez.
 - Orchestrator, user text ve Realtime transcriptlerini command history'ye yazar;
   session kapanisinda API kullanmadan deterministic conversation summary
@@ -366,12 +367,12 @@ Tamamlanan ciktilar:
 - `memory.manage` tool'u status/view, set_preference, delete/clear, delete_all
   ve enable/disable action'larini ekledi.
 - Memory view result'lari preview + length + truncated formatini kullanir.
-- Memory delete/clear/disable HIGH risk confirmation sinirindadir; set_preference
-  ve enable MEDIUM risk olarak loglanir.
+- Memory delete/clear/disable HIGH risk olarak audit'lenir ve onay istemeden
+  uygulanir; set_preference ve enable MEDIUM risk olarak loglanir.
 - `HeadlessMemoryUI`, Phase 8 tray/settings UI icin memory view,
   enable/disable ve delete event state sozlesmesini tutar.
 - Deterministic fake tests SQLite migration, memory write/read/delete/disable,
-  ToolBridge confirmation, audit masking, personalized Realtime instructions ve
+  ToolBridge direct-run, audit masking, personalized Realtime instructions ve
   orchestrator persistence davranislarini dogrular.
 
 ## Phase 8 - Tray UI ve Ayarlar
@@ -382,7 +383,7 @@ Kapsam:
 
 - Windows tray icon, status indicator ve quick actions.
 - Wake word listening, active session, sleeping ve error durumlari.
-- Settings UI: model, provider, devices, memory ve confirmation policy.
+- Settings UI: model, provider, devices, memory ve diagnostic ayarlari.
 - Log ve diagnostic export.
 
 Kabul kriteri:
@@ -403,7 +404,7 @@ Tamamlanan ilk ciktilar:
   `.env` > default. `OPENAI_API_KEY` settings dosyasindan okunmaz.
 - `SettingsController` ve `HeadlessSettingsUI`, model, wake word provider,
   audio input/output device, memory enable/history/summary ayarlari,
-  confirmation policy ve diagnostic limitleri validate edip store'a yazar.
+  diagnostic limitleri validate edip store'a yazar.
 - `ATLAS_SETTINGS_PATH`, `ATLAS_DIAGNOSTIC_EXPORT_PATH`,
   `ATLAS_DIAGNOSTIC_MAX_FILES`, `ATLAS_DIAGNOSTIC_MAX_FILE_BYTES` ve
   `ATLAS_DIAGNOSTIC_MAX_TOTAL_BYTES` config degerleri eklendi.
@@ -456,37 +457,32 @@ Devam dilimi ciktilari:
   settings JSON'a yazar; `OPENAI_API_KEY` settings JSON'dan okunmaz.
 - Memory privacy UI icin `js_api.memory_action(...)` callback siniri eklendi.
   LOW risk view action'i calisir; delete/disable gibi HIGH risk action'lar
-  `memory.manage` tool'u ve ToolBridge confirmation lifecycle'i uzerinden
-  gecmeden SQLite store'u degistirmez.
+  `memory.manage` tool'u uzerinden onay istemeden SQLite store'a uygulanir.
 - Diagnostic export result, source count, included source id ve missing source
   id bilgilerini tasir; pywebview diagnostics result HTML'i bu runtime source
   bilgisini gosterir.
 - Memory privacy view action'i pywebview result/detail penceresine baglandi;
   snapshot status, preferences, command history ve summary preview'lari ayri
   result yuzeyinde gosterilir.
-- Memory disable/delete_all gibi HIGH risk UI action'lari pending confirmation
-  olusturur ve onay gelmeden store mutasyonu yapmaz.
-- Pywebview confirmation penceresi pending HIGH risk action'lari gosterir;
-  approve/cancel callback'leri ToolBridge veya tray quick action confirmation
-  handler sinirina gider.
-- Shutdown quick action, lifecycle shutdown calistirmadan once HIGH risk
-  confirmation pending state'i olusturur; onaydan sonra lifecycle
+- Memory disable/delete_all gibi HIGH risk UI action'lari onay istemeden store
+  mutasyonu yapar.
+- Pywebview confirmation penceresi legacy adapter sinirinda korunur; product
+  runtime pending HIGH risk action uretmez.
+- Shutdown quick action onay istemeden lifecycle shutdown calistirir ve
   `shutting_down` durumuna senkron gecer.
 - Diagnostic export result UX'i source-level included/missing/truncated/byte
   detaylari ve truncated source id listesiyle genisledi; bounded/masked bundle
   davranisi korunur.
 - Phase 8 testleri, real desktop automation calistirmadan fake pystray/webview
   module'leriyle real adapter davranisini dogrular.
-- Pywebview confirmation penceresi birden fazla pending HIGH risk action'i
-  pending action listesiyle gosterir; approve/cancel sonrasi result/closed state
-  daha net hale getirildi ve kalan pending varsa pencere onu one alir.
-- Memory privacy result/detail penceresi pending confirmation, success ve failed
-  durumlarini banner/status metniyle daha okunur gosterir; HIGH risk pending
-  action'lar onay gelmeden store'u degistirmez.
+- Pywebview confirmation penceresinin coklu pending liste davranisi legacy fake
+  testlerle korunur; normal runtime bu pencereyi acmaz.
+- Memory privacy result/detail penceresi success ve failed durumlarini
+  banner/status metniyle daha okunur gosterir.
 - Diagnostic result penceresi source summary, included/missing/truncated kaynak
   gruplari ve okunur source status metinleriyle genisledi; export path, package
   location ve source table bilgileri korunur.
-- Optional adapter start/status/settings/memory/diagnostics/confirmation smoke
+- Optional adapter start/status/settings/memory/diagnostics smoke
   sozlesmesi fake pystray/webview module'leriyle tek deterministik test akisi
   altinda dogrulandi.
 - Final shell polish ile settings save callback sonucu kaydedilen alanlari veya
@@ -502,14 +498,14 @@ Devam dilimi ciktilari:
   source-level status siniflariyla okunabilirlik polish'i aldi; bounded/masked
   bundle davranisi korunur.
 - Phase 8 smoke sozlesmesi fake pystray/webview module'leriyle
-  start/status/settings/memory/diagnostics/confirmation akisini deterministik
+  start/status/settings/memory/diagnostics akisini deterministik
   tutar ve gercek desktop automation calistirmaz.
 
 Kapanis notu:
 
 - Phase 8 test-safe real shell ergonomisi kapatildi. Phase 9'a gecmeden once
   korunacak sinirlar: default headless backend, optional/lazy `desktop`
-  dependency, HIGH risk confirmation, audit masking, memory privacy ve settings
+  dependency, HIGH risk direct-run, audit masking, memory privacy ve settings
   precedence kararlari.
 
 ## Phase 9 - Windows Paketleme ve Startup
@@ -744,8 +740,8 @@ Kapsam:
   `search_youtube` akislarini default veya whitelisted browser hedeflerine
   yollar; `app.controlled_action` whitelist-only app launch ve VS Code'da
   workspace/home altindaki mevcut proje klasoru acma davranisini sunar. Raw
-  click/type/hotkey sadece future HIGH risk confirmation, allowlist ve audit
-  siniriyle dusunulecek.
+  click/type/hotkey Phase 22'de active-window scoped, typed ve audit'li adapter
+  sinirinda onay istemeden baslatildi.
 
 Plan artifact'i:
 
@@ -760,8 +756,8 @@ Plan artifact'i:
   whitelist, fake browser/app launcher ve VS Code path policy sozlesmesini
   dogrular.
 - `docs/phase22_controlled_computer_app_actions_plan.md`, sistem kontrolu,
-  confirmed desktop automation ve app semantic action yol haritasini tanimlar.
-- `atlas/tests/test_phase22_computer_app_control.py`, ses/Bluetooth, confirmed
+  direct desktop automation ve app semantic action yol haritasini tanimlar.
+- `atlas/tests/test_phase22_computer_app_control.py`, ses/Bluetooth, onaysiz
   desktop automation ve Chrome/WhatsApp/Spotify semantic action sozlesmesini
   fake-first dogrular.
 
@@ -847,11 +843,11 @@ Kabul sinirlari:
 22 ilk source slice ciktilari:
 
 - `atlas/tools/system_control.py`, `system.control` tool'unu ekler: volume
-  up/down/set/mute, Bluetooth settings/status ve HIGH risk confirmation
-  arkasinda allowlisted Bluetooth on/off.
+  up/down/set/mute, Bluetooth settings/status ve onaysiz allowlisted Bluetooth
+  on/off.
 - `atlas/tools/desktop_automation.py`, `desktop.automation` tool'unu ekler:
   aktif pencere click/type/key/hotkey/close tab/window/media key aksiyonlari
-  HIGH risk confirmation arkasindadir.
+  onay istemeden active-window scoped ve audit'li calisir.
 - `atlas/tools/desktop_automation.py`, `app.desktop_action` tool'unu da
   tasir: Chrome tab/search/navigation, WhatsApp chat search/new chat ve Spotify
   media aksiyonlarini semantic hotkey/text/media adimlarina cevirir.

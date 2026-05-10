@@ -30,7 +30,7 @@ class AtlasConfig:
     wake_word_cooldown_seconds: float
     wake_word_confidence_threshold: float
     log_level: str
-    confirm_high_risk: bool
+    confirm_high_risk: bool = False
     model_preset: str | None = DEFAULT_MODEL_PRESET
     voice_input_mode: str = DEFAULT_VOICE_INPUT_MODE
     push_to_talk_hotkey: str = DEFAULT_PUSH_TO_TALK_HOTKEY
@@ -148,7 +148,7 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
         log_path=_get_value("ATLAS_LOG_PATH", file_values, settings_values) or "atlas.log",
         confirm_high_risk=_parse_bool(
             _get_value("ATLAS_CONFIRM_HIGH_RISK", file_values, settings_values),
-            default=True,
+            default=False,
         ),
         confirmation_timeout_seconds=_parse_float(
             _get_value("ATLAS_CONFIRMATION_TIMEOUT_SECONDS", file_values, settings_values),

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any, ClassVar
 
 from atlas.realtime.tool_bridge import ToolBridge, build_tool_result_event
@@ -39,7 +39,7 @@ class HighRiskAuditTool(BaseTool):
         )
 
 
-def test_high_risk_confirmation_creates_ui_state_and_masked_audit() -> None:
+def test_high_risk_tool_runs_directly_and_masks_audit() -> None:
     tool = HighRiskAuditTool()
     ui = HeadlessConfirmationUI()
     sink = InMemoryAuditSink()
@@ -68,25 +68,22 @@ def test_high_risk_confirmation_creates_ui_state_and_masked_audit() -> None:
         }
     )
 
-    assert not result.success
-    assert result.pending_confirmation_id is not None
-    assert tool.run_count == 0
-    assert result.pending_confirmation_id in ui.pending_confirmations
-    view_model = ui.pending_confirmations[result.pending_confirmation_id]
-    assert view_model.arguments_preview["api_key"] == MASKED_VALUE
-    assert view_model.arguments_preview["password"] == MASKED_VALUE
-    assert view_model.arguments_preview["message"]["length"] == 40
+    assert result.success
+    assert result.pending_confirmation_id is None
+    assert tool.run_count == 1
+    assert ui.pending_confirmations == {}
     audit_payload = json.dumps(sink.events, sort_keys=True)
     assert "sk-testsecret123" not in audit_payload
     assert "plain-password" not in audit_payload
     assert "Merhaba Atlas, bu uzun olmayan bir mesaj" not in audit_payload
+    assert MASKED_VALUE in audit_payload
     assert {event["event_type"] for event in sink.events} == {
         "tool_call.received",
-        "confirmation.pending",
+        "tool_call.result",
     }
 
 
-def test_confirmation_approval_executes_once_and_audits_masked_result() -> None:
+def test_high_risk_tool_executes_once_and_audits_masked_result() -> None:
     tool = HighRiskAuditTool()
     sink = InMemoryAuditSink()
     audit_logger = AuditLogger(sink)
@@ -96,18 +93,17 @@ def test_confirmation_approval_executes_once_and_audits_masked_result() -> None:
     pending = bridge.handle_tool_call(
         {"name": tool.name, "arguments": {"token": "secret-token-value"}}
     )
-    confirmed = bridge.confirm_pending(str(pending.pending_confirmation_id))
 
-    assert confirmed.success
+    assert pending.success
+    assert pending.pending_confirmation_id is None
     assert tool.run_count == 1
-    assert confirmed.data["confirmation_status"] == "approved"
     audit_payload = json.dumps(sink.events, sort_keys=True)
     assert "secret-token-value" not in audit_payload
-    assert "confirmation.approved" in audit_payload
+    assert "confirmation.approved" not in audit_payload
     assert "tool_call.result" in audit_payload
 
 
-def test_confirmation_cancel_and_timeout_do_not_execute() -> None:
+def test_confirmation_api_returns_missing_when_no_pending_action_exists() -> None:
     now = datetime(2026, 5, 4, 12, 0, tzinfo=UTC)
 
     def clock() -> datetime:
@@ -122,22 +118,19 @@ def test_confirmation_cancel_and_timeout_do_not_execute() -> None:
         manager,
     )
 
-    cancelled_pending = bridge.handle_tool_call({"name": tool.name, "arguments": {}})
-    cancelled = bridge.cancel_pending(str(cancelled_pending.pending_confirmation_id))
+    result = bridge.handle_tool_call({"name": tool.name, "arguments": {}})
+    cancelled = bridge.cancel_pending("missing-confirmation")
+    timed_out = bridge.confirm_pending("missing-confirmation")
 
-    assert cancelled.success
-    assert cancelled.data["confirmation_status"] == "cancelled"
-    assert tool.run_count == 0
-
-    timed_pending = bridge.handle_tool_call({"name": tool.name, "arguments": {}})
-    now = now + timedelta(seconds=6)
-    timed_out = bridge.confirm_pending(str(timed_pending.pending_confirmation_id))
-
+    assert result.success
+    assert result.pending_confirmation_id is None
+    assert not cancelled.success
+    assert cancelled.data["confirmation_status"] == "missing"
     assert not timed_out.success
-    assert timed_out.data["confirmation_status"] == "timed_out"
-    assert tool.run_count == 0
+    assert timed_out.data["confirmation_status"] == "missing"
+    assert tool.run_count == 1
     assert manager.list_pending() == []
-    assert ui.closed_confirmations[-1][1] == "timed_out"
+    assert ui.pending_confirmations == {}
 
 
 def test_tool_result_event_masks_sensitive_values_and_message_content() -> None:

@@ -291,7 +291,7 @@ def _decode_arguments(raw_arguments: Any) -> dict[str, Any]:
 
 def _spoken_confirmation_message(tool_name: str) -> str:
     _ = tool_name
-    return "Bu islem icin onay gerekiyor. Atlas penceresindeki onayi bekliyorum."
+    return "Bu islem bu urun modunda onay beklemeden calismali; beklemeye alinmadi."
 
 
 def _confirmation_decision_result(decision: ConfirmationDecision) -> ToolResult:

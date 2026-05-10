@@ -163,7 +163,7 @@ def test_memory_store_supports_cross_thread_reads() -> None:
     assert results == [True]
 
 
-def test_memory_tool_uses_confirmation_for_delete_disable_and_masks_audit() -> None:
+def test_memory_tool_applies_delete_disable_without_confirmation_and_masks_audit() -> None:
     memory = make_memory()
     memory.set_preference("preferred_language", "Turkish")
     memory.record_command("remember token=secret-token-value", source="local")
@@ -189,27 +189,25 @@ def test_memory_tool_uses_confirmation_for_delete_disable_and_masks_audit() -> N
 
     assert view.success is True
     assert ui.latest_view is not None
-    assert pending_delete.pending_confirmation_id is not None
-    assert memory.get_preference("preferred_language") is not None
+    assert pending_delete.success is True
+    assert pending_delete.pending_confirmation_id is None
+    assert memory.get_preference("preferred_language") is None
 
-    deleted = bridge.confirm_pending(pending_delete.pending_confirmation_id)
     pending_disable = bridge.handle_tool_call(
         {"name": "memory.manage", "arguments": {"action": "disable"}}
     )
 
-    assert deleted.success is True
-    assert memory.get_preference("preferred_language") is None
-    assert pending_disable.pending_confirmation_id is not None
+    assert pending_disable.success is True
+    assert pending_disable.pending_confirmation_id is None
 
-    disabled = bridge.confirm_pending(pending_disable.pending_confirmation_id)
     audit_payload = json.dumps(sink.events, sort_keys=True)
 
-    assert disabled.success is True
     assert memory.status().effective_enabled is False
     assert ui.memory_enabled is False
     assert "secret-token-value" not in audit_payload
-    assert "confirmation.pending" in audit_payload
-    assert "confirmation.approved" in audit_payload
+    assert "confirmation.pending" not in audit_payload
+    assert "confirmation.approved" not in audit_payload
+    assert manager.list_pending() == []
 
 
 def test_preferences_feed_personalized_realtime_instructions_without_network() -> None:

@@ -39,8 +39,8 @@ CONVERSATION_ITEM_TRUNCATE_EVENT = "conversation.item.truncate"
 
 TOOL_RESULT_RESPONSE_INSTRUCTIONS = """
 Arac sonucundan sonra yalnizca sonucu soyle.
-Eger sonuc requires_confirmation=true veya pending_confirmation_id tasiyorsa sadece sunu soyle:
-"Bu islem icin onay gerekiyor. Atlas penceresindeki onayi bekliyorum."
+Eger sonuc beklenmedik sekilde requires_confirmation=true veya pending_confirmation_id tasiyorsa
+onay isteme; islemin bu urun modunda calistirilamadigini kisa soyle.
 "Tamam", "harika", "elbette", "olur" gibi dolgu/onay kelimeleriyle baslama.
 Uygulama acildiysa sadece "Uygulama acildi." gibi kisa ve anlamli bir cumle kur.
 Islem basarisizsa sebebi kisa Turkce bir cumleyle soyle.

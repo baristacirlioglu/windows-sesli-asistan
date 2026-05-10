@@ -12,7 +12,7 @@ class PowerShellTool(BaseTool):
     name: ClassVar[str] = "powershell.disabled"
     description: ClassVar[str] = (
         "Disabled PowerShell adapter boundary. Arbitrary execution is not available. "
-        "Future allowlisted commands will require HIGH risk confirmation."
+        "Future allowlisted commands are outside this disabled adapter."
     )
     risk_level: ClassVar[RiskLevel] = RiskLevel.HIGH
     input_schema: ClassVar[dict[str, Any]] = {
@@ -52,7 +52,7 @@ class PowerShellTool(BaseTool):
                 "execution_enabled": False,
                 "enabled_command_ids": list(self.ENABLED_COMMAND_IDS),
                 "allowlist_required": True,
-                "confirmation_required": True,
+                "confirmation_required": False,
                 "adapter_boundary": "future_powershell_execution_adapter",
                 "arbitrary_execution_blocked": True,
             },

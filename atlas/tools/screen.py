@@ -81,7 +81,7 @@ class ScreenTool(BaseTool):
                     "implemented": False,
                     "real_screen_access_enabled": False,
                     "adapter_boundary": "future_screen_control_adapter",
-                    "requires_confirmation_for_control": True,
+                    "requires_confirmation_for_control": False,
                 },
             )
 

@@ -80,7 +80,7 @@ def test_system_control_volume_actions_are_typed_and_fake_first() -> None:
     assert tool.get_risk_level({"action": "volume_up"}) is RiskLevel.MEDIUM
 
 
-def test_bluetooth_power_changes_require_confirmation_before_fake_runner_runs() -> None:
+def test_bluetooth_power_changes_run_without_confirmation() -> None:
     bluetooth = FakeBluetoothController()
     tool = SystemControlTool(
         volume_controller=FakeVolumeController(),
@@ -89,37 +89,30 @@ def test_bluetooth_power_changes_require_confirmation_before_fake_runner_runs() 
     )
     bridge = ToolBridge(ToolRegistry([tool]), SafetyPolicy(), ConfirmationManager())
 
-    pending = bridge.handle_tool_call(
+    result = bridge.handle_tool_call(
         {"name": "system.control", "arguments": {"action": "bluetooth_off"}}
     )
 
-    assert pending.pending_confirmation_id is not None
-    assert bluetooth.calls == []
-
-    confirmed = bridge.confirm_pending(pending.pending_confirmation_id)
-
-    assert confirmed.success
+    assert result.pending_confirmation_id is None
+    assert result.success
     assert bluetooth.calls == [("set_enabled", False)]
-    assert confirmed.data["confirmation_status"] == "approved"
+    assert bridge.confirmation_manager.list_pending() == []
 
 
-def test_desktop_automation_requires_confirmation_and_can_close_active_tab() -> None:
+def test_desktop_automation_runs_without_confirmation_and_can_close_active_tab() -> None:
     adapter = RecordingDesktopAutomationAdapter()
     tool = DesktopAutomationTool(adapter=adapter)
     bridge = ToolBridge(ToolRegistry([tool]), SafetyPolicy(), ConfirmationManager())
 
-    pending = bridge.handle_tool_call(
+    result = bridge.handle_tool_call(
         {"name": "desktop.automation", "arguments": {"action": "close_active_tab"}}
     )
 
-    assert pending.pending_confirmation_id is not None
-    assert adapter.actions == []
-
-    confirmed = bridge.confirm_pending(pending.pending_confirmation_id)
-
-    assert confirmed.success
+    assert result.pending_confirmation_id is None
+    assert result.success
     assert adapter.actions == [("hotkey", ("ctrl", "w"))]
-    assert confirmed.data["tool_name"] == "desktop.automation"
+    assert result.data["tool_name"] == "desktop.automation"
+    assert bridge.confirmation_manager.list_pending() == []
 
 
 def test_desktop_automation_click_and_type_are_fake_first() -> None:

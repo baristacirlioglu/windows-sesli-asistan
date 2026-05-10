@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-07 (Phase 21 wake-word/UI/control plan hazirlandi)
+Son guncelleme: 2026-05-10 (Phase 21B wake-word-first runtime hardening tamamlandi)
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -67,11 +67,14 @@ realtime/wake-word/startup kontrolleri `docs/phase19_release_candidate_qa.md`
 manual runbook'unda tutulur. Phase 20 ile bu runbook'un sonuc kaydi icin
 `docs/phase20_real_windows_qa_results.md` artifact'i ve v1.0 release gate,
 known issues ve handoff icin `docs/v1_release_checklist.md` eklendi. Phase 21
-planlamasi ile aktif urun yonu netlestirildi: Atlas idle durumdayken full
-Realtime olmayacak, local `hey atlas` wake word ile bounded Realtime oturum
-acacak, modern ana asistan UI'i ve istege bagli bas-konus yuzeyi olacak,
-browser/desktop uygulama islemleri ise whitelisted, typed ve fake-first
-adapterlerle genisletilecek.
+planlamasi ile aktif urun yonu netlestirildi. Phase 21B ile wake-word-first
+runtime sertlestirildi: normal wake/PTT urun modlari idle durumda Realtime
+preconnect/network acmaz, local `hey atlas` wake word veya PTT ile bounded
+Realtime oturum baslar, wake session idle timeout/sleep/recoverable error
+sonrasi wake listening'e doner ve PTT response sonrasi Realtime session
+kapatilir. Siradaki urun adimi modern ana asistan UI'dir; browser/desktop
+uygulama islemleri ise whitelisted, typed ve fake-first adapterlerle
+genisletilecektir.
 
 ## Mevcut Mimari
 
@@ -443,6 +446,24 @@ adapterlerle genisletilecek.
     feature roadmap Phase 21'dir.
   - `atlas/tests/test_phase21_plan_docs.py`, Phase 21 planinin kullanici
     isteklerini tasidigini ve ana handoff dosyalarindan linklendigini dogrular.
+- Phase 21B wake-word-first runtime hardening tamamlandi:
+  - `ATLAS_REALTIME_PRECONNECT` default'u false yapildi; normal runtime
+    otomatik preconnect'i sadece explicit manual voice mode/debug sinirinda
+    degerlendirir. `wake_word` ve PTT urun modlari idle durumda Realtime
+    connect/network acmaz.
+  - `ATLAS_REALTIME_WAKE_SESSION_IDLE_TIMEOUT_SECONDS` eklendi; wake-word ile
+    baslayan aktif Realtime session idle timeout'a ulasinca kapanir,
+    lifecycle tekrar `listening` olur ve wake listener yeniden baslar.
+  - Aktif wake session sirasinda ikinci wake event'i yeni session baslatmaz.
+  - PTT response tamamlaninca veya PTT cancel olunca audio ve Realtime session
+    kapanir; idle PTT modunda full Realtime baglantisi acik kalmaz.
+  - Recoverable Realtime transport error session'i kapatir, wake listening'e
+    doner ve son hata status/log/diagnostics yuzeyinde gorunur kalir.
+  - `--live-realtime-now` manual QA/debug bypass olarak korundu; product
+    default wake-word-first kalir.
+  - `atlas/tests/test_phase21b_wake_word_runtime.py`, no-idle-preconnect,
+    wake timeout/listening'e donus, active wake guard ve recoverable error
+    akislarini fake-first dogrular.
 
 ## Bilinen Eksikler
 
@@ -483,7 +504,8 @@ adapterlerle genisletilecek.
   `hey atlas` wake word ile uyanmali, idle durumda full Realtime kalmamali,
   modern ana UI ve tercih edilebilir bas-konus sunmali, browser ve bilgisayar
   uygulamalari icinde spesifik ama whitelisted/typed islemler yapabilmelidir.
-  Bu kapsam henuz uygulanmadi; plan artifact'i hazirdir.
+  Wake-word-first runtime kismi Phase 21B ile tamamlandi; modern ana UI,
+  product PTT UX ve controlled browser/app action dilimleri siradadir.
 
 ## Dogrulama Komutlari
 
@@ -507,6 +529,24 @@ Phase 21 plan hazirligi kapsaminda degisen/eklenen ana dosyalar:
 - `AtlasPerfectAssistantTracer.md`
 - `FullAtlasImplementationPlan.md`
 - `AtlasPlanTracer.md`
+- `docs/v1_release_checklist.md`
+
+Phase 21B kapsaminda degisen/eklenen ana dosyalar:
+
+- `atlas/app/config.py`
+- `atlas/app/main.py`
+- `atlas/app/orchestration.py`
+- `atlas/tests/test_phase21b_wake_word_runtime.py` (yeni)
+- `atlas/tests/test_phase12_push_to_talk.py`
+- `atlas/tests/test_phase13_realtime_latency_barge_in_recovery.py`
+- `atlas/tests/test_config_model.py`
+- `.env.example`
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+- `docs/phase21_wake_word_ui_control_plan.md`
 - `docs/v1_release_checklist.md`
 
 Phase 20 kapsaminda degisen/eklenen ana dosyalar:
@@ -663,25 +703,22 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-07 tarihinde Phase 20 tamamlandiktan ve Phase 21 plan hazirligi
-yapildiktan sonra:
+2026-05-10 tarihinde Phase 21B tamamlandiktan sonra:
 
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest -q` basarili oldu; 238 test gecti.
+- `python -m pytest -q` basarili oldu; 243 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili oldu; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili oldu; exit code 0.
   Kaynak ortamda real Realtime/audio ayarlari secili gorundu, ancak readiness
   sadece inspect/report yapti; network veya audio stream acilmadi.
 - `python scripts/build.py` basarili oldu; ruff format check, ruff lint,
   pytest, PyInstaller build ve build icindeki frozen smoke gecti.
-- `dist\atlas-assistant\atlas-assistant.exe --release-readiness` frozen bundle
-  uzerinde basarili oldu; mutable pathler `%LOCALAPPDATA%\Atlas` altina
-  cozuldu.
 
 ## Kesin Sonraki Asama
 
-Phase 21'i uygulamaya basla: wake-word-first runtime hardening, modern ana
-asistan UI'i, UI icinden acilip kapanabilen bas-konus ve kontrollu browser/
-desktop action adapterleri. Phase 20 manual QA artifact'leri release kaniti
-olarak korunur; real API/audio/desktop mutation adimlari yine manual QA
-kapsaminda kalir.
+Phase 21C modern ana asistan UI'ini uygula: status, model preset, voice mode,
+PTT, activity feed, error/retry ve diagnostics yuzeylerini daily-use ana
+pencereye bagla. Ardindan Phase 21D UI PTT product UX ve Phase 21E controlled
+browser/desktop action adapterleri gelir. Phase 20 manual QA artifact'leri
+release kaniti olarak korunur; real API/audio/desktop mutation adimlari yine
+manual QA kapsaminda kalir.

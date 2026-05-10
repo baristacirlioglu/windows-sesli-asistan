@@ -43,7 +43,8 @@ class AtlasConfig:
     wake_word_inference_framework: str = "onnx"
     wake_word_allow_mock_fallback: bool = True
     realtime_enabled: bool = False
-    realtime_preconnect: bool = True
+    realtime_preconnect: bool = False
+    realtime_wake_session_idle_timeout_seconds: float = 15.0
     realtime_url: str = "wss://api.openai.com/v1/realtime"
     realtime_connect_timeout_seconds: float = 10.0
     realtime_receive_timeout_seconds: float = 0.001
@@ -159,7 +160,15 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
         ),
         realtime_preconnect=_parse_bool(
             _get_value("ATLAS_REALTIME_PRECONNECT", file_values, settings_values),
-            default=True,
+            default=False,
+        ),
+        realtime_wake_session_idle_timeout_seconds=_parse_float(
+            _get_value(
+                "ATLAS_REALTIME_WAKE_SESSION_IDLE_TIMEOUT_SECONDS",
+                file_values,
+                settings_values,
+            ),
+            default=15.0,
         ),
         realtime_url=_get_value("ATLAS_REALTIME_URL", file_values, settings_values)
         or "wss://api.openai.com/v1/realtime",

@@ -1,8 +1,8 @@
 # v1.0 Release Checklist And Handoff
 
-Status: Automated gates passed; not ready for release until Phase 20 manual QA
-is recorded and Phase 21 wake-word/UI/control product scope is implemented and
-manually verified.
+Status: Automated gates passed through Phase 21B; not ready for release until
+Phase 20 manual QA is recorded and remaining Phase 21 UI/PTT/action scope is
+implemented and manually verified.
 
 This checklist is the v1.0 release handoff. It consumes the Phase 19 runbook and
 the Phase 20 result artifact:
@@ -16,7 +16,7 @@ the Phase 20 result artifact:
 | Gate | Required evidence | Status | Notes |
 | --- | --- | --- | --- |
 | Source lint | `python -m ruff check .` | PASS | Fake-first |
-| Source tests | `python -m pytest -q` | PASS | 238 tests, no real API/audio/desktop |
+| Source tests | `python -m pytest -q` | PASS | 243 tests, no real API/audio/desktop |
 | Source smoke | `python -m atlas.app.main --release-smoke` | PASS | No real mutation |
 | Source readiness | `python -m atlas.app.main --release-readiness` | PASS | Manual gates expected |
 | Build | `python scripts/build.py` | PASS | PyInstaller build and frozen smoke passed |
@@ -30,7 +30,7 @@ the Phase 20 result artifact:
 | Diagnostics/telemetry QA | Phase 20 diagnostics section | Pending | Masked and bounded |
 | Secret review | Phase 20 evidence and diagnostics review | Pending | No tracked secrets |
 | Known issue triage | Table below | Pending | Owner/workaround required |
-| Wake-word-first product runtime | Phase 21 21B acceptance | Planned | No full Realtime while idle |
+| Wake-word-first product runtime | Phase 21 21B acceptance | PASS (source) | No idle Realtime preconnect; real wake/audio manual QA still pending |
 | Modern assistant UI | Phase 21 21C acceptance | Planned | Main daily-use window |
 | UI push-to-talk | Phase 21 21D acceptance | Planned | Off/hold/toggle preference |
 | Controlled browser/app actions | Phase 21 21E acceptance | Planned | Typed, whitelisted, fake-first |
@@ -49,16 +49,18 @@ the Phase 20 result artifact:
 | P20-KI-001 | Medium | First-run voice UX | Mitigated | Atlas | Accept with setup guidance | Frozen exe without `%LOCALAPPDATA%\Atlas\.env` starts in safe defaults and will not answer; runtime now prints setup hints, and user must add a rotated local key plus real audio/wake/realtime flags or use `--live-realtime-now`. |
 | P20-KI-002 | Medium | Wake word | Open | Atlas | Accept only with workaround documented | Windows speech recognizer may be missing on target Windows installs; configure Vosk/openWakeWord/Windows speech or use `--live-realtime-now` for wake-word-free live QA. |
 | P20-KI-003 | High | Realtime audio playback | Mitigated | Atlas | Retest before release | Assistant audio could be cut by echo-triggered server VAD; real audio echo guard, playback drain wait, client-controlled interrupt and larger speaker queue are implemented, but target hardware should still be retested. |
-| P21-KI-001 | High | Product scope | Planned | Atlas | Must implement before v1.0 | Requested v1 behavior now requires wake-word-first runtime, modern UI, optional UI PTT and controlled app/browser actions; see Phase 21 plan. |
+| P21-KI-001 | High | Product scope | In progress | Atlas | Must implement before v1.0 | Wake-word-first runtime is implemented in 21B; modern UI, UI PTT product controls and controlled browser/app actions remain. |
+| P21-KI-002 | Medium | Wake-word runtime QA | Open | Release owner | Accept only if manual QA passes | 21B fake-first tests prove no idle preconnect and bounded session return, but target Windows real wake/audio/Realtime behavior still needs manual QA. |
 
 ## Release Decision Rubric
 
 - Release can proceed only when all source and frozen automated gates pass.
 - Release can proceed only when Phase 20 manual tray, audio, wake-word,
   Realtime/PTT, Startup and diagnostics/telemetry results are recorded.
-- Release can proceed only when Phase 21 wake-word-first runtime, modern UI,
-  optional PTT and first controlled browser/app action gates are implemented
-  and verified on the target Windows machine.
+- Release can proceed only when remaining Phase 21 modern UI, optional PTT and
+  first controlled browser/app action gates are implemented and verified on the
+  target Windows machine; 21B wake-word-first runtime still needs real
+  wake/audio manual QA evidence.
 - `FAIL` or `BLOCKED` manual results require either a fix or an explicit owner,
   severity, workaround and release decision in the known issues table.
 - Raw API keys, tokens, raw diagnostics bundles, raw telemetry JSONL and full

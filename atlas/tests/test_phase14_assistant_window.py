@@ -5,7 +5,7 @@ from dataclasses import replace
 
 from atlas.app.config import AtlasConfig
 from atlas.app.lifecycle import AtlasLifecycle, AtlasState
-from atlas.app.main import _bind_assistant_runtime_actions
+from atlas.app.main import _bind_assistant_runtime_actions, _runtime_config_from_settings_result
 from atlas.app.push_to_talk import PushToTalkState
 from atlas.ui.assistant import (
     AssistantActivityItem,
@@ -15,7 +15,7 @@ from atlas.ui.assistant import (
 )
 from atlas.ui.settings import HeadlessSettingsUI, SettingsController
 from atlas.ui.shell import HeadlessDesktopShellAdapter, OptionalWindowsDesktopShellAdapter
-from atlas.ui.status import TrayIndicator, TrayQuickAction, build_status_model
+from atlas.ui.status import TrayQuickAction, build_status_model
 from atlas.ui.tray import TrayApp
 
 
@@ -122,6 +122,8 @@ class FakePushToTalkController:
         self.state = PushToTalkState.IDLE
         self.down_count = 0
         self.up_count = 0
+        self.cancel_count = 0
+        self.state_listener = None
 
     def handle_button_down(self) -> dict[str, object]:
         self.down_count += 1
@@ -132,6 +134,19 @@ class FakePushToTalkController:
         self.up_count += 1
         self.state = PushToTalkState.AWAITING_RESPONSE
         return {"accepted": True, "state": self.state.value}
+
+    def cancel(self) -> dict[str, object]:
+        self.cancel_count += 1
+        self.state = PushToTalkState.IDLE
+        return {"accepted": True, "state": self.state.value}
+
+    def set_state_listener(self, listener) -> None:
+        self.state_listener = listener
+
+    def emit_state(self, state: PushToTalkState) -> None:
+        self.state = state
+        if self.state_listener is not None:
+            self.state_listener(state)
 
 
 class FakeOrchestrator:
@@ -209,6 +224,57 @@ def test_assistant_window_view_reads_status_latency_error_and_activity() -> None
     assert "Realtime connection failed. Check network and API key setup." in html
 
 
+def test_assistant_window_exposes_ptt_off_toggle_manual_and_error_states() -> None:
+    wake_status = build_status_model(
+        state=AtlasState.LISTENING,
+        wake_word="hey atlas",
+        voice_input_mode="wake_word",
+        push_to_talk_state=PushToTalkState.IDLE.value,
+    )
+    toggle_status = build_status_model(
+        state=AtlasState.IDLE,
+        wake_word="hey atlas",
+        voice_input_mode="push_to_talk_toggle",
+        push_to_talk_state=PushToTalkState.IDLE.value,
+    )
+    manual_status = build_status_model(
+        state=AtlasState.IDLE,
+        wake_word="hey atlas",
+        voice_input_mode="manual",
+        push_to_talk_state=PushToTalkState.IDLE.value,
+    )
+    error_status = build_status_model(
+        state=AtlasState.IDLE,
+        wake_word="hey atlas",
+        voice_input_mode="push_to_talk_hold",
+        push_to_talk_state=PushToTalkState.ERROR.value,
+    )
+
+    wake_view = build_assistant_window_view(wake_status)
+    toggle_view = build_assistant_window_view(toggle_status)
+    manual_view = build_assistant_window_view(manual_status)
+    error_view = build_assistant_window_view(error_status)
+    wake_html = render_assistant_window_html(wake_view)
+    toggle_html = render_assistant_window_html(toggle_view)
+
+    assert wake_view.ptt_button_state == "disabled"
+    assert wake_view.ptt_interaction_mode == "off"
+    assert wake_view.ptt_label == "PTT Off"
+    assert 'data-ptt-state="disabled" disabled' in wake_html
+    assert toggle_view.ptt_button_state == "idle"
+    assert toggle_view.ptt_interaction_mode == "toggle"
+    assert toggle_view.ptt_label == "Tap to Talk"
+    assert 'const pttMode = "toggle";' in toggle_html
+    assert 'ptt.addEventListener("click", pttToggle);' in toggle_html
+    assert manual_view.ptt_button_state == "disabled"
+    assert manual_view.ptt_interaction_mode == "manual"
+    assert manual_view.ptt_label == "Manual"
+    assert error_view.current_state == "error"
+    assert error_view.ptt_button_state == "error"
+    assert error_view.ptt_cancel_enabled is True
+    assert error_status.message == "Push to talk needs attention"
+
+
 def test_headless_assistant_window_opens_and_receives_status_sync() -> None:
     config = make_config()
     shell = HeadlessDesktopShellAdapter()
@@ -264,6 +330,7 @@ def test_pywebview_assistant_window_is_single_window_and_forwards_callbacks() ->
     adapter.bind_assistant_push_to_talk_handlers(
         on_down=lambda: ptt_events.append("down") or {"accepted": True},
         on_up=lambda: ptt_events.append("up") or {"accepted": True},
+        on_cancel=lambda: ptt_events.append("cancel") or {"accepted": True},
     )
     adapter.bind_settings_save_handler(
         lambda updates: (
@@ -282,6 +349,7 @@ def test_pywebview_assistant_window_is_single_window_and_forwards_callbacks() ->
 
     down = window.js_api.ptt_down()
     up = window.js_api.ptt_up()
+    cancel = window.js_api.ptt_cancel()
     model = window.js_api.select_model_preset("gpt_1_5")
     voice = window.js_api.select_voice_mode("push_to_talk_toggle")
     shortcut = window.js_api.open_shortcut(TrayQuickAction.OPEN_SETTINGS.value)
@@ -301,7 +369,8 @@ def test_pywebview_assistant_window_is_single_window_and_forwards_callbacks() ->
     assert len(window.loaded_html) == 2
     assert down["success"] is True
     assert up["success"] is True
-    assert ptt_events == ["down", "up"]
+    assert cancel["success"] is True
+    assert ptt_events == ["down", "up", "cancel"]
     assert model["success"] is True
     assert voice["success"] is True
     assert saved_updates == [
@@ -371,6 +440,30 @@ def test_assistant_voice_mode_saves_without_secret_fields(tmp_path) -> None:
     assert tray.status.push_to_talk_active is False
 
 
+def test_assistant_voice_mode_save_can_update_runtime_config_without_secrets(tmp_path) -> None:
+    settings_path = tmp_path / "atlas_settings.json"
+    config = make_config(str(settings_path))
+    settings_ui = HeadlessSettingsUI()
+    controller = SettingsController(config, ui=settings_ui)
+    tray = TrayApp(
+        shell_adapter=HeadlessDesktopShellAdapter(),
+        settings_ui=settings_ui,
+        settings_controller=controller,
+    )
+    saved_results = []
+    tray.add_settings_saved_listener(saved_results.append)
+
+    result = tray.select_assistant_voice_mode("push_to_talk_toggle")
+    runtime_config = _runtime_config_from_settings_result(config, result)
+    document = json.loads(settings_path.read_text(encoding="utf-8"))
+
+    assert saved_results == [result]
+    assert runtime_config.voice_input_mode == "push_to_talk_toggle"
+    assert runtime_config.push_to_talk_toggle is True
+    assert runtime_config.openai_api_key is None
+    assert "OPENAI_API_KEY" not in json.dumps(document)
+
+
 def test_activity_feed_surfaces_last_tool_and_action_result() -> None:
     class Record:
         def __init__(self, kind: str, payload: dict[str, object]) -> None:
@@ -414,18 +507,24 @@ def test_main_assistant_runtime_binding_connects_ptt_and_retry_to_runtime() -> N
 
     down = shell.assistant_ptt_down_handler()
     up = shell.assistant_ptt_up_handler()
+    cancel = shell.assistant_ptt_cancel_handler()
     retry = shell.assistant_retry_handler()
+    tray.show_assistant_window()
+    ptt.emit_state(PushToTalkState.ERROR)
 
     assert down["accepted"] is True
     assert up["accepted"] is True
+    assert cancel["accepted"] is True
     assert ptt.down_count == 1
     assert ptt.up_count == 1
+    assert ptt.cancel_count == 1
     assert retry["success"] is True
     assert retry["connected"] is False
     assert retry["last_error"] is None
     assert orchestrator.preconnect_count == 0
     assert orchestrator.start_count == 1
-    assert shell.status_snapshots[-1].indicator is TrayIndicator.IDLE
+    assert shell.status_snapshots[-1].push_to_talk_state == "error"
+    assert shell.assistant_views[-1].current_state == "error"
 
 
 def test_manual_assistant_retry_preconnects_only_when_debug_preconnect_enabled() -> None:

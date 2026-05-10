@@ -1,6 +1,6 @@
 # Phase 21 Wake Word UI and Controlled App Actions Plan
 
-Status: In progress; 21C modern main assistant window completed
+Status: In progress; 21D push-to-talk product UX completed
 Owner: Atlas
 Created: 2026-05-07
 Updated: 2026-05-10
@@ -197,7 +197,7 @@ Acceptance:
 
 ### 21D - Push-To-Talk Product UX
 
-Status: Next.
+Status: Completed on 2026-05-10.
 
 - Connect hold/toggle PTT to the main window controls.
 - Persist PTT preference safely.
@@ -205,11 +205,28 @@ Status: Next.
 
 Acceptance:
 
-- PTT can be enabled/disabled from UI.
-- PTT does not conflict with wake-word sessions.
-- Fake-first tests cover hold and toggle flows.
+- PTT can be enabled/disabled from UI. Completed through the main assistant
+  voice mode selector: `Wake word`, `PTT hold`, `PTT toggle` and `Manual`.
+- Hold mode uses pointer down to start capture and pointer up to commit the
+  turn; pointer capture keeps release handling deterministic.
+- Toggle mode uses click semantics: first click starts capture, second click
+  commits the input and starts the response flow.
+- Wake-word and manual modes show disabled/off PTT button state; manual remains
+  a debug/manual boundary and does not change the wake-word-first product
+  default.
+- PTT cancel/reset is available through the fake-first assistant shell API and
+  closes the bounded session without leaving idle Realtime connected.
+- PTT listening/responding/error states sync into `StatusModel`, the main
+  assistant headless/fake shell view and the activity feed/error surface.
+- Voice mode preference is persisted through `SettingsController` without
+  storing API keys or secrets, and runtime config is updated for the active
+  orchestrator/PTT controller.
+- Fake-first tests cover hold/toggle/off/manual UI state, cancel, response
+  error surfacing, settings persistence and headless/fake pywebview callbacks.
 
 ### 21E - Controlled Browser and App Actions
+
+Status: Next.
 
 - Define typed command schemas for app/browser actions.
 - Expand safe adapters incrementally:
@@ -241,5 +258,5 @@ Acceptance:
 - Phase 20 release QA docs remain valid evidence artifacts.
 - Phase 21 changes the product roadmap, not the secret policy.
 - v1.0 should not be called complete until wake-word-first real usage, modern
-  UI, optional PTT and first safe controlled app/browser actions are tested on
-  the target Windows machine.
+  UI, Phase 21D PTT UX and first safe controlled app/browser actions are tested
+  on the target Windows machine.

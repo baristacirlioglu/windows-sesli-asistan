@@ -66,6 +66,12 @@ class PushToTalkController:
             PushToTalkState.AWAITING_RESPONSE,
         }
 
+    def set_state_listener(
+        self,
+        listener: Callable[[PushToTalkState], None] | None,
+    ) -> None:
+        self._state_listener = listener
+
     def handle_button_down(self) -> PushToTalkActionResult:
         if self.mode == "push_to_talk_toggle":
             return self.toggle()
@@ -126,6 +132,7 @@ class PushToTalkController:
             return
         if event.is_error:
             self._set_state(PushToTalkState.ERROR)
+            self.orchestrator.record_push_to_talk_error(event)
             self.orchestrator.cancel_push_to_talk()
             return
         if event.type == RealtimeEventType.RESPONSE_DONE and not event.is_tool_call:

@@ -37,8 +37,8 @@ VOICE_INPUT_MODES: tuple[str, ...] = (
 )
 VOICE_INPUT_MODE_LABELS: dict[str, str] = {
     "wake_word": "Wake word",
-    "push_to_talk_hold": "Push to talk hold",
-    "push_to_talk_toggle": "Push to talk toggle",
+    "push_to_talk_hold": "PTT hold",
+    "push_to_talk_toggle": "PTT toggle",
     "manual": "Manual",
 }
 VOICE_INPUT_MODE_OPTIONS: tuple[tuple[str, str], ...] = tuple(

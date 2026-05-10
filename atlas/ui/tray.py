@@ -68,6 +68,9 @@ class TrayApp:
     )
     shell_adapter: DesktopShellAdapter = field(default_factory=HeadlessDesktopShellAdapter)
     diagnostic_export_plans: list[DiagnosticExportPlan] = field(default_factory=list)
+    settings_saved_listeners: list[Callable[[SettingsSaveResult], None]] = field(
+        default_factory=list
+    )
 
     def __post_init__(self) -> None:
         binder = getattr(self.shell_adapter, "bind_quick_action_handler", None)
@@ -192,9 +195,18 @@ class TrayApp:
             self.shell_adapter.sync_status(self.status)
             if getattr(self.shell_adapter, "settings_window_open", True):
                 self.shell_adapter.show_settings(result.view)
+            for listener in list(self.settings_saved_listeners):
+                listener(result)
         else:
             self.status_message = "Settings validation failed"
         return result
+
+    def add_settings_saved_listener(
+        self,
+        listener: Callable[[SettingsSaveResult], None],
+    ) -> None:
+        if listener not in self.settings_saved_listeners:
+            self.settings_saved_listeners.append(listener)
 
     def select_assistant_model_preset(self, preset: str) -> SettingsSaveResult:
         return self.save_settings({"model_preset": preset})
@@ -227,10 +239,11 @@ class TrayApp:
         *,
         on_down: Callable[[], object],
         on_up: Callable[[], object],
+        on_cancel: Callable[[], object] | None = None,
     ) -> None:
         binder = getattr(self.shell_adapter, "bind_assistant_push_to_talk_handlers", None)
         if callable(binder):
-            binder(on_down=on_down, on_up=on_up)
+            binder(on_down=on_down, on_up=on_up, on_cancel=on_cancel)
 
     def bind_assistant_retry_handler(self, handler: Callable[[], object]) -> None:
         binder = getattr(self.shell_adapter, "bind_assistant_retry_handler", None)
@@ -440,6 +453,7 @@ class TrayApp:
         lifecycle: AtlasLifecycle,
         config: AtlasConfig,
         *,
+        config_provider: Callable[[], AtlasConfig] | None = None,
         realtime_connected: Callable[[], bool] | None = None,
         wake_word_listening: Callable[[], bool] | None = None,
         push_to_talk_state: Callable[[], str] | None = None,
@@ -448,9 +462,10 @@ class TrayApp:
         realtime_latency: Callable[[], object] | None = None,
     ) -> Callable[[AtlasState], None]:
         def sync(state: AtlasState) -> None:
+            active_config = config_provider() if config_provider else config
             self.sync_from_runtime(
                 state=state,
-                config=config,
+                config=active_config,
                 realtime_connected=realtime_connected() if realtime_connected else False,
                 wake_word_listening=wake_word_listening() if wake_word_listening else False,
                 push_to_talk_state=push_to_talk_state() if push_to_talk_state else "idle",

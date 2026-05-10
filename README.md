@@ -35,7 +35,12 @@ typed browser URL/web search/YouTube search akisleri default veya whitelisted
 browser hedeflerine gider; typed app actions whitelisted app launch ve VS Code
 proje klasoru acma davranisini fake-first adapter sinirinda sunar. Raw
 screen/keyboard/mouse automation hala kapali ve future HIGH risk confirmation
-sinirinda kalir.
+sinirinda kalir. Phase 22 ile bilgisayar ve populer app kontrolu baslatildi:
+ses arttir/azalt/set/mute, Bluetooth settings/status ve confirmed Bluetooth
+on/off; aktif pencere icin confirmation-gated click/type/hotkey/close tab;
+Chrome, WhatsApp ve Spotify icin semantic desktop action ceviricileri eklendi.
+Daha derin Chrome DOM/sekme state'i ve WhatsApp/Spotify element-level kontrolu
+future extension veya Windows UI Automation adapterleriyle ele alinacak.
 
 Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
 denenir. Real desktop shell varsayilan degildir;
@@ -1093,6 +1098,8 @@ Phase 20, Phase 19 runbook'unu release kararina baglayan takip katmanidir:
 
 Phase 21 aktif urun yonudur. Ayrintili plan:
 `docs/phase21_wake_word_ui_control_plan.md`.
+Phase 22 bilgisayar/app kontrol plani:
+`docs/phase22_controlled_computer_app_actions_plan.md`.
 
 Hedefler:
 
@@ -1171,6 +1178,19 @@ Guvenlik sinirlari:
   davranisini dogrular.
 - Raw screen/keyboard/mouse automation hala kapali ve future HIGH risk
   confirmation/allowlist/audit sinirinda kalir.
+
+22 sonucu:
+
+- `system.control`, ses arttir/azalt/set/mute, Bluetooth settings/status ve
+  confirmed Bluetooth on/off aksiyonlarini typed allowlist ile sunar.
+- `desktop.automation`, aktif pencere click/type/key/hotkey, close tab/window
+  ve media key aksiyonlarini HIGH risk confirmation arkasina alir.
+- `app.desktop_action`, Chrome tab/search/navigation, WhatsApp chat search/new
+  chat ve Spotify play/pause/next/previous semantic aksiyonlarini fake-first
+  adapterlerle dogrular.
+- Daha derin Chrome DOM click/tab enumeration ve WhatsApp/Spotify element-level
+  kontrolu future extension/DevTools veya Windows UI Automation adapter
+  kapsamindadir.
 
 ## Historical Phase 9 Windows Paketleme ve Startup
 
@@ -1294,6 +1314,12 @@ Fake-first/test stratejisi:
 - `app.controlled_action`: Typed `open_app` ve `open_vscode_project`
   aksiyonlari; whitelisted app alias'lari ve workspace/home altindaki mevcut
   VS Code proje klasorleri.
+- `system.control`: Ses arttir/azalt/set/mute, Bluetooth ayarlari/status ve
+  confirmed Bluetooth on/off allowlist aksiyonlari.
+- `desktop.automation`: HIGH risk confirmation arkasinda aktif pencere
+  click/type/key/hotkey, close tab/window ve media key aksiyonlari.
+- `app.desktop_action`: Chrome, WhatsApp, Spotify ve active window icin
+  semantic hotkey/text/media aksiyonlari.
 - `youtube.search`: YouTube search veya canonical video watch URL akisi.
 - `filesystem.open_folder`: User-home altindaki mevcut klasoru acma; dosya
   silme/tasima/yazma yok.
@@ -1305,8 +1331,10 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Phase 21E controlled browser/app action manual QA: default URL/web search,
-   Chrome'da YouTube arama, whitelisted app launch ve VS Code'da bu projeyi ac
-   akislarini target Windows ortaminda kaydet.
-2. Phase 20 manual QA artifact'lerini release kaniti olarak koru ve real
+1. Phase 22 controlled computer/app action manual QA: ses, Bluetooth,
+   Chrome tab/search, WhatsApp chat search, Spotify media ve active-window
+   click/type/hotkey akislarini target Windows ortaminda kaydet.
+2. Chrome extension/DevTools veya Windows UI Automation adapterleriyle
+   element-level app kontrolunu ekle.
+3. Phase 20 manual QA artifact'lerini release kaniti olarak koru ve real
    API/audio/desktop/startup adimlarini explicit manual QA disinda calistirma.

@@ -1009,6 +1009,7 @@ Son sonuc:
 | 19 - Release Candidate QA | Tamamlandi | fake-first readiness + manual runbook hazir |
 | 20 - Real Windows QA Kaydi | Tamamlandi | QA artifact + v1.0 checklist/handoff hazir |
 | 21 - Wake-Word UI ve Kontrollu Aksiyonlar | Devam ediyor | 21E ilk controlled browser/app action dilimi tamamlandi; real Windows manual QA sirada |
+| 22 - Controlled Computer/App Actions | Devam ediyor | system control + confirmed desktop/app action source slice eklendi |
 
 ## Calisma Kurallari
 
@@ -1025,7 +1026,7 @@ Son sonuc:
 
 ## Kesin Sonraki Adim
 
-Phase 21E controlled action dilimini real Windows manual QA ile dogrula:
-default URL/web search, Chrome'da YouTube arama, whitelisted app launch ve VS
-Code'da bu projeyi ac akislarini kaydet. Phase 20 manual QA artifact'leri
-release kaniti olarak korunur.
+Phase 22 controlled computer/app action manual QA ile dogrula: ses, Bluetooth,
+Chrome tab/search, WhatsApp chat search, Spotify media ve active-window
+click/type/hotkey akislarini kaydet. Sonraki teknik derinlesme Chrome
+extension/DevTools ve Windows UI Automation adapterleridir.

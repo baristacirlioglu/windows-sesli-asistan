@@ -35,11 +35,13 @@ from atlas.safety.policies import SafetyPolicy
 from atlas.tools.app_launcher import AppLauncherTool
 from atlas.tools.browser import BrowserTool
 from atlas.tools.controlled_actions import ControlledAppActionTool, ControlledBrowserActionTool
+from atlas.tools.desktop_automation import AppDesktopActionTool, DesktopAutomationTool
 from atlas.tools.filesystem import FileSystemTool
 from atlas.tools.memory import MemoryTool
 from atlas.tools.powershell import PowerShellTool
 from atlas.tools.registry import ToolRegistry
 from atlas.tools.screen import ScreenTool
+from atlas.tools.system_control import SystemControlTool
 from atlas.tools.whatsapp import WhatsAppTool
 from atlas.tools.youtube import YouTubeTool
 from atlas.ui.assistant import activity_items_from_records
@@ -79,6 +81,9 @@ def build_default_registry(
         BrowserTool(),
         ControlledBrowserActionTool(),
         ControlledAppActionTool(),
+        SystemControlTool(),
+        DesktopAutomationTool(),
+        AppDesktopActionTool(),
         YouTubeTool(),
         WhatsAppTool(),
         FileSystemTool(),

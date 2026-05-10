@@ -1,6 +1,6 @@
 # AtlasPlanTracer
 
-Son guncelleme: 2026-05-10 (Phase 21E controlled browser/app actions tamamlandi)
+Son guncelleme: 2026-05-10 (Phase 22 controlled computer/app actions baslatildi)
 
 Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 `CurrentState.md` ve `FullAtlasImplementationPlan.md` ile durum dogrulanmalidir.
@@ -36,6 +36,11 @@ tamamlandi: `browser.controlled_action` typed URL/web search/YouTube search
 akislarini default veya whitelisted browser hedefleriyle calistirir;
 `app.controlled_action` whitelisted app launch ve VS Code workspace/home proje
 acma davranisini fake-first launcher sinirinda sunar.
+2026-05-10 Phase 22 controlled computer/app action dilimi baslatildi:
+`system.control` ses ve Bluetooth allowlist akislarini, `desktop.automation`
+confirmed aktif pencere click/type/hotkey/close tab akislarini ve
+`app.desktop_action` Chrome/WhatsApp/Spotify semantic hotkey/media aksiyonlarini
+ekler.
 
 Phase 9 tamamlandi. Proje artik Phase 1-8'deki tum sinirlar ve Phase 9
 PyInstaller paketleme, Startup folder shortcut yonetimi, release smoke testi
@@ -347,14 +352,15 @@ mock/dev guvenli moddur.
 
 Tarihsel Phase 9 tamamlandi. Guncel aktif durumda Phase 20 tamamlandi, Phase 21
 planlandi, Phase 21B wake-word-first runtime hardening, Phase 21C modern ana
-UI, Phase 21D push-to-talk product UX ve Phase 21E ilk controlled browser/app
-action dilimi tamamlandi. Release
+UI, Phase 21D push-to-talk product UX, Phase 21E ilk controlled browser/app
+action dilimi ve Phase 22 ilk controlled computer/app action source slice'i
+tamamlandi. Release
 adayinda source/frozen smoke'a ve fake-first readiness komutuna ek olarak manual
-real Windows QA sonuc artifact'i hazirdir; aktif sonraki is Phase 21E
-controlled action manual QA ve release gate kanitidir.
+real Windows QA sonuc artifact'i hazirdir; aktif sonraki is Phase 22 controlled
+computer/app action manual QA ve release gate kanitidir.
 
 - `python -m ruff check .` basarili.
-- `python -m pytest -q` basarili; 257 test gecti.
+- `python -m pytest -q` basarili; 265 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili; exit code 0.
   Kaynak ortamda real Realtime/audio ayarlari inspect edildi ama network veya
@@ -494,15 +500,15 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 21E controlled action dilimini target Windows uzerinde manual QA ile
-dogrula: default URL/web search, Chrome'da YouTube arama, whitelisted app
-launch ve VS Code'da bu projeyi ac akislarini kaydet. Phase 20 manual QA
-artifact'leri release kaniti olarak korunur; real API/audio/desktop mutation
-adimlari explicit manual QA disinda calistirilmaz.
+Phase 22 controlled computer/app action dilimini target Windows uzerinde manual
+QA ile dogrula: ses, Bluetooth, Chrome tab/search, WhatsApp chat search,
+Spotify media ve active-window click/type/hotkey akislarini kaydet. Phase 20
+manual QA artifact'leri release kaniti olarak korunur; real API/audio/desktop
+mutation adimlari explicit manual QA disinda calistirilmaz.
 
 Siradaki net adimlar:
 
-1. 21E controlled action manual QA sonucunu `docs/v1_release_checklist.md`
+1. 22 controlled computer/app action manual QA sonucunu `docs/v1_release_checklist.md`
    gate notlariyla birlikte kaydet.
 
 ## Karar Kaydi
@@ -663,10 +669,10 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 21E controlled action manual QA kanitlarini
-   kaydet; 21B wake-word-first runtime hardening, 21C modern ana UI, 21D
-   push-to-talk product UX ve 21E ilk controlled action implementasyonu
-   tamamlanmis durumdadir.
+6. Aktif sonraki is olarak Phase 22 controlled computer/app action manual QA
+   kanitlarini kaydet; 21B wake-word-first runtime hardening, 21C modern ana
+   UI, 21D push-to-talk product UX, 21E ilk controlled action implementasyonu
+   ve 22 ilk source slice tamamlanmis durumdadir.
 
 ## Acik Sorular
 

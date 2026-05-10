@@ -236,6 +236,12 @@ def build_desktop_shell_adapter(
             extra={"backend": requested_backend, "missing_modules": tuple(missing_modules)},
         )
         return HeadlessDesktopShellAdapter()
+    if requested_backend == DesktopShellBackend.PYSTRAY_PYWEBVIEW.value and isinstance(
+        adapter, OptionalWindowsDesktopShellAdapter
+    ):
+        adapter.defer_webview_start = config.assistant_window_on_start
+        if config.assistant_window_on_start:
+            adapter.start_webview_threaded = False
     return adapter
 
 
@@ -678,6 +684,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             },
         )
 
+        if (
+            config.assistant_window_on_start
+            and tray_app.shell_adapter.backend_id != DesktopShellBackend.HEADLESS.value
+        ):
+            tray_app.show_assistant_window(
+                activity_items=activity_items_from_records(orchestrator.history)
+            )
+
         if _should_preconnect_realtime(args, config):
             orchestrator.preconnect_realtime()
 
@@ -733,11 +747,30 @@ def main(argv: Sequence[str] | None = None) -> int:
                 active_wake_provider=active_wake_provider,
             )
             print("Atlas is running. Press Ctrl+C to stop.", flush=True)
-            run_runtime_loop(
-                orchestrator,
-                lifecycle,
-                idle_sleep_seconds=args.runtime_idle_sleep_seconds,
-            )
+            run_webview_event_loop = getattr(tray_app.shell_adapter, "run_webview_event_loop", None)
+            if (
+                config.assistant_window_on_start
+                and tray_app.shell_adapter.backend_id != DesktopShellBackend.HEADLESS.value
+                and callable(run_webview_event_loop)
+            ):
+                runtime_thread = threading.Thread(
+                    target=run_runtime_loop,
+                    args=(orchestrator, lifecycle),
+                    kwargs={"idle_sleep_seconds": args.runtime_idle_sleep_seconds},
+                    daemon=True,
+                )
+                runtime_thread.start()
+                try:
+                    run_webview_event_loop()
+                finally:
+                    lifecycle.shutdown()
+                    runtime_thread.join(timeout=2.0)
+            else:
+                run_runtime_loop(
+                    orchestrator,
+                    lifecycle,
+                    idle_sleep_seconds=args.runtime_idle_sleep_seconds,
+                )
 
     finally:
         push_to_talk_controller.stop()

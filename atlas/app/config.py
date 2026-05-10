@@ -86,6 +86,7 @@ class AtlasConfig:
     telemetry_max_file_bytes: int = 262144
     desktop_shell_backend: str = "headless"
     desktop_shell_fallback_to_headless: bool = True
+    assistant_window_on_start: bool = False
 
 
 def load_config(env_file: str | Path | None = None) -> AtlasConfig:
@@ -336,6 +337,10 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
         desktop_shell_fallback_to_headless=_parse_bool(
             _get_value("ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS", file_values, settings_values),
             default=True,
+        ),
+        assistant_window_on_start=_parse_bool(
+            _get_value("ATLAS_ASSISTANT_WINDOW_ON_START", file_values, settings_values),
+            default=False,
         ),
     )
 

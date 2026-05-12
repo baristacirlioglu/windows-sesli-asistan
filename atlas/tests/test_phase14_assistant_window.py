@@ -17,6 +17,7 @@ from atlas.ui.settings import HeadlessSettingsUI, SettingsController
 from atlas.ui.shell import HeadlessDesktopShellAdapter, OptionalWindowsDesktopShellAdapter
 from atlas.ui.status import TrayQuickAction, build_status_model
 from atlas.ui.tray import TrayApp
+from atlas.vision.context import ScreenContextObserver, ScreenContextSettings
 
 
 def make_config(settings_path: str = "atlas_settings.json") -> AtlasConfig:
@@ -275,6 +276,40 @@ def test_assistant_window_exposes_ptt_off_toggle_manual_and_error_states() -> No
     assert error_status.message == "Push to talk needs attention"
 
 
+def test_screen_context_indicator_reaches_status_tray_and_assistant_view() -> None:
+    status = build_status_model(
+        state=AtlasState.IDLE,
+        wake_word="hey atlas",
+        screen_context_enabled=True,
+        screen_context_paused=True,
+        screen_capture_provider="fake",
+        screen_observe_interval_ms=750,
+    )
+    shell = HeadlessDesktopShellAdapter()
+    tray = TrayApp(shell_adapter=shell)
+
+    tray.sync_status(status)
+    view = tray.show_assistant_window()
+    html = render_assistant_window_html(view)
+    actions = {action.action_id: action for action in tray.available_quick_actions()}
+
+    assert tray.status.screen_context_label == "Screen context: paused"
+    assert tray.status.screen_context_runtime_state == "paused"
+    assert tray.status.screen_capture_provider == "fake"
+    assert tray.status.screen_observe_interval_ms == 750
+    assert actions[TrayQuickAction.PAUSE_SCREEN_CONTEXT.value].enabled is False
+    assert actions[TrayQuickAction.RESUME_SCREEN_CONTEXT.value].enabled is True
+    assert view.screen_context_label == "Screen context: paused"
+    assert view.screen_context_runtime_state == "paused"
+    assert view.screen_context_resume_enabled is True
+    assert "Screen Context" in html
+    assert "Screen context: paused" in html
+    assert "Provider: fake;" in html
+    assert "interval: 750 ms" in html
+    assert 'id="screen-pause" type="button" disabled' in html
+    assert 'id="screen-resume" type="button"' in html
+
+
 def test_headless_assistant_window_opens_and_receives_status_sync() -> None:
     config = make_config()
     shell = HeadlessDesktopShellAdapter()
@@ -315,6 +350,7 @@ def test_pywebview_assistant_window_is_single_window_and_forwards_callbacks() ->
         start_webview_threaded=False,
     )
     ptt_events = []
+    screen_events = []
     shortcut_events = []
     retry_events = []
     saved_updates = []
@@ -341,6 +377,10 @@ def test_pywebview_assistant_window_is_single_window_and_forwards_callbacks() ->
         lambda action_id: shortcut_events.append(action_id) or {"accepted": True}
     )
     adapter.bind_assistant_retry_handler(lambda: retry_events.append("retry") or {"success": True})
+    adapter.bind_assistant_screen_context_handlers(
+        on_pause=lambda: screen_events.append("pause") or {"success": True},
+        on_resume=lambda: screen_events.append("resume") or {"success": True},
+    )
 
     adapter.start()
     adapter.show_assistant_window(view)
@@ -352,6 +392,8 @@ def test_pywebview_assistant_window_is_single_window_and_forwards_callbacks() ->
     cancel = window.js_api.ptt_cancel()
     model = window.js_api.select_model_preset("gpt_1_5")
     voice = window.js_api.select_voice_mode("push_to_talk_toggle")
+    screen_pause = window.js_api.pause_screen_context()
+    screen_resume = window.js_api.resume_screen_context()
     shortcut = window.js_api.open_shortcut(TrayQuickAction.OPEN_SETTINGS.value)
     retry = window.js_api.retry_recovery()
     adapter.sync_status(
@@ -373,6 +415,9 @@ def test_pywebview_assistant_window_is_single_window_and_forwards_callbacks() ->
     assert ptt_events == ["down", "up", "cancel"]
     assert model["success"] is True
     assert voice["success"] is True
+    assert screen_pause["success"] is True
+    assert screen_resume["success"] is True
+    assert screen_events == ["pause", "resume"]
     assert saved_updates == [
         {"model_preset": "gpt_1_5"},
         {"voice_input_mode": "push_to_talk_toggle", "push_to_talk_toggle": True},
@@ -491,6 +536,7 @@ def test_main_assistant_runtime_binding_connects_ptt_and_retry_to_runtime() -> N
     tray = TrayApp(shell_adapter=shell)
     orchestrator = FakeOrchestrator()
     ptt = FakePushToTalkController()
+    screen_observer = ScreenContextObserver(settings=ScreenContextSettings(enabled=True))
     tray.sync_from_runtime(
         state=AtlasState.ACTIVE,
         config=config,
@@ -503,11 +549,15 @@ def test_main_assistant_runtime_binding_connects_ptt_and_retry_to_runtime() -> N
         config=config,
         orchestrator=orchestrator,
         push_to_talk_controller=ptt,
+        screen_context_observer=screen_observer,
     )
 
     down = shell.assistant_ptt_down_handler()
     up = shell.assistant_ptt_up_handler()
     cancel = shell.assistant_ptt_cancel_handler()
+    screen_pause = shell.assistant_screen_pause_handler()
+    paused_after_action = screen_observer.paused
+    screen_resume = shell.assistant_screen_resume_handler()
     retry = shell.assistant_retry_handler()
     tray.show_assistant_window()
     ptt.emit_state(PushToTalkState.ERROR)
@@ -515,6 +565,10 @@ def test_main_assistant_runtime_binding_connects_ptt_and_retry_to_runtime() -> N
     assert down["accepted"] is True
     assert up["accepted"] is True
     assert cancel["accepted"] is True
+    assert screen_pause["success"] is True
+    assert paused_after_action is True
+    assert screen_observer.paused is False
+    assert screen_resume["success"] is True
     assert ptt.down_count == 1
     assert ptt.up_count == 1
     assert ptt.cancel_count == 1

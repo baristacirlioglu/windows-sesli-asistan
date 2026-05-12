@@ -1,6 +1,6 @@
 # AtlasPlanTracer
 
-Son guncelleme: 2026-05-12 (Phase 23 live screen context foundation ilk source slice)
+Son guncelleme: 2026-05-12 (Phase 23 live screen context foundation ikinci source slice)
 
 Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 `CurrentState.md` ve `FullAtlasImplementationPlan.md` ile durum dogrulanmalidir.
@@ -53,6 +53,16 @@ default registry'ye baglandi. Screen context kapaliyken provider cagrilmaz;
 acikken fake provider screenshot metadata, active-window summary ve masked text
 preview dondurur. Unit testlerde gercek ekran, mouse, klavye, API, audio veya
 app mutation yoktur.
+2026-05-12 Phase 23 live screen context foundation ikinci source slice eklendi:
+screen context status modeli enabled/off/paused/running state'ini, capture
+provider'i ve observe interval'i tasir; settings persistence
+`ATLAS_SCREEN_CONTEXT_ENABLED`, `ATLAS_SCREEN_CAPTURE_PROVIDER`,
+`ATLAS_SCREEN_OBSERVE_INTERVAL_MS` ve mevcut max frame/text/metadata
+limitlerini okuyup yazar. Ana assistant UI, tray quick action modeli ve
+headless shell indicator'u "Screen context: off/on/paused" gorunumunu tasir.
+Pause/resume runtime-only kalir; paused modda `screen.observe` provider
+cagirmadan durur, resume sonrasi config enabled ise fake provider observe
+tekrar calisir.
 
 Phase 9 tamamlandi. Proje artik Phase 1-8'deki tum sinirlar ve Phase 9
 PyInstaller paketleme, Startup folder shortcut yonetimi, release smoke testi
@@ -361,16 +371,16 @@ planlandi, Phase 21B wake-word-first runtime hardening, Phase 21C modern ana
 UI, Phase 21D push-to-talk product UX, Phase 21E ilk controlled browser/app
 action dilimi ve Phase 22 ilk controlled computer/app action source slice'i
 tamamlandi. 2026-05-12 itibariyla Phase 23+ live screen ve agentic app control
-plani eklendi ve Phase 23 foundation'in ilk source slice'i tamamlandi. Release
+plani eklendi ve Phase 23 foundation'in ikinci source slice'i tamamlandi. Release
 adayinda source/frozen smoke'a ve fake-first readiness komutuna ek olarak
 manual real Windows QA sonuc artifact'i hazirdir; aktif sonraki urun yonu
-screen context UI indicator/pause dilimini tamamlayip Phase 24 UIA/OCR scene
-modeline gecmektir. Phase 22 manual QA kaniti korunur, fakat teknik derinlesme
+Phase 24 UIA/OCR scene modeline gecmektir. Phase 22 manual QA kaniti korunur,
+fakat teknik derinlesme
 artik Atlas'in ekrani goren ve tool olmayan app'lerde AI/vision fallback ile
 islem yapabilen personal assistant katmanidir.
 
 - `python -m ruff check .` basarili.
-- `python -m pytest -q` basarili; 273 test gecti.
+- `python -m pytest -q` basarili; 276 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili; exit code 0.
   Kaynak ortamda real Realtime/audio ayarlari inspect edildi ama network veya
@@ -473,6 +483,27 @@ degisen/eklenen dosyalar:
 - `FullAtlasImplementationPlan.md`
 - `AtlasPlanTracer.md`
 
+Phase 23 live screen context foundation ikinci source slice kapsaminda
+degisen dosyalar:
+
+- `atlas/vision/context.py`
+- `atlas/tools/screen_observe.py`
+- `atlas/app/main.py`
+- `atlas/app/settings.py`
+- `atlas/ui/status.py`
+- `atlas/ui/tray.py`
+- `atlas/ui/assistant.py`
+- `atlas/ui/shell.py`
+- `atlas/ui/settings.py`
+- `atlas/tests/test_phase23_live_screen_context.py`
+- `atlas/tests/test_phase8_tray_settings.py`
+- `atlas/tests/test_phase14_assistant_window.py`
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+
 Phase 20 kapsaminda degisen/eklenen dosyalar:
 
 - `docs/phase20_real_windows_qa_results.md` (yeni)
@@ -540,16 +571,15 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 23 foundation'i tamamlayacak sonraki dilim: screen context on/off UI
-indicator ve pause/resume control'u ana/tray yuzeyine bagla. Ardindan Phase 24
-UIA/OCR scene modeline ve `ui.inspect` tool'una gec. Phase 22 manual QA
-artifact'leri release kaniti olarak korunur; real API/audio/desktop/screen
-mutation adimlari explicit manual QA disinda calistirilmaz.
+Phase 24 UIA/OCR scene modeline ve `ui.inspect` tool'una gec. Phase 23 screen
+context foundation fake-first, gorunur ve durdurulabilir durumda kalir. Phase
+22 manual QA artifact'leri release kaniti olarak korunur; real API/audio/
+desktop/screen mutation adimlari explicit manual QA disinda calistirilmaz.
 
 Siradaki net adimlar:
 
-1. Phase 23 UI dilimini tamamla: screen context indicator, pause/resume ayari
-   ve runtime status yuzeyi.
+1. Phase 24 UIA/OCR element targeting dilimini baslat: `ScreenScene`,
+   `ui.inspect`, fake UIA/OCR fixture'lari ve confidence policy.
 2. Phase 22 controlled computer/app action manual QA sonucunu
    `docs/v1_release_checklist.md` gate notlariyla birlikte kaydetmeyi release
    kaniti olarak surdur.
@@ -613,11 +643,12 @@ Siradaki net adimlar:
   structured args ve audit log ile dusunulecek; su anda
   enabled command id yoktur.
 - Screen stratejisi: Phase 5'te passive/control risk modeli placeholder olarak
-  tutuldu. Phase 23 ilk source slice ile `screen.observe` fake-first ve masked
-  gozlem tool'u olarak eklendi; default kapali kalir, full screenshot bytes
-  veya recording dondurmez. Sonraki adim UIA/OCR scene model ve
-  observe-act-observe agentic loop'u izinli, gorunur ve fake-first testli
-  eklemektir.
+  tutuldu. Phase 23 ile `screen.observe` fake-first ve masked gozlem tool'u
+  olarak eklendi; default kapali kalir, paused modda provider cagirmaz, full
+  screenshot bytes veya recording dondurmez. UI/status/settings yuzeyinde
+  screen context off/on/paused gorunur ve runtime-only pause/resume edilebilir.
+  Sonraki adim UIA/OCR scene model ve observe-act-observe agentic loop'u izinli,
+  gorunur ve fake-first testli eklemektir.
 - Real API, real audio ve real desktop automation isleri adapter sinirlari,
   explicit typed allowlist ve manual QA olmadan genisletilmeyecek; product
   runtime onay prompt'u kullanmaz.
@@ -717,8 +748,7 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 23 screen context UI indicator/pause dilimini
-   tamamla ve Phase 24 UIA/OCR scene modeline hazirlan;
+6. Aktif sonraki is olarak Phase 24 UIA/OCR scene modelini baslat;
    21B wake-word-first runtime hardening, 21C modern ana UI, 21D push-to-talk
    product UX, 21E ilk controlled action implementasyonu ve 22 ilk source
    slice tamamlanmis durumdadir. Phase 22 manual QA kanitlari release artifact

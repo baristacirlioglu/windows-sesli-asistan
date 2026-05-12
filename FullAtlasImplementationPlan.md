@@ -1,6 +1,6 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-12 (Phase 23 live screen context foundation ilk source slice)
+Son guncelleme: 2026-05-12 (Phase 23 live screen context foundation ikinci source slice)
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
@@ -864,8 +864,8 @@ Kabul sinirlari:
 
 ## Phase 23+ - Live Screen ve Agentic App Control
 
-Durum: Devam ediyor; Phase 23 live screen context foundation ilk source slice
-tamamlandi.
+Durum: Devam ediyor; Phase 23 live screen context foundation ikinci source
+slice tamamlandi.
 
 Ayrintili plan artifact'i:
 
@@ -940,7 +940,7 @@ Kabul sinirlari:
   tool'u olmasa bile ekrandaki search alanini bulur, sarki adini yazar, sonucu
   acar ve playback durumunu verify eder.
 
-Tamamlanan ilk source slice ciktilari:
+Tamamlanan source slice ciktilari:
 
 - `atlas/vision` altinda fake-first screen context foundation kuruldu:
   active-window metadata modeli, bounds modeli, screenshot metadata modeli,
@@ -956,6 +956,15 @@ Tamamlanan ilk source slice ciktilari:
 - Unit testler gercek ekran, mouse, klavye, API, audio veya app mutation
   kullanmadan disabled-mode, fake provider, masking, metadata-only screenshot
   ve registry schema davranisini dogrular.
+- Settings persistence screen context alanlarini secret yazmadan baglar:
+  `ATLAS_SCREEN_CONTEXT_ENABLED`, `ATLAS_SCREEN_CAPTURE_PROVIDER`,
+  `ATLAS_SCREEN_OBSERVE_INTERVAL_MS` ve frame/text/metadata limitleri.
+- Status, tray quick action modeli ve ana assistant UI screen context
+  indicator'unu tasir: off/on/paused, disabled/running/paused, capture
+  provider ve observe interval gorunur.
+- Pause/resume runtime-only kontroldur. Paused modda `screen.observe` fake
+  screenshot/window/text provider'larini cagirmadan durur; resume sonrasi
+  config enabled ise fake observe tekrar calisir.
 
 ## Surekli Handoff Kurali
 

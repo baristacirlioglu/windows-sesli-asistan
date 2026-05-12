@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-12 (Phase 23 live screen context foundation ilk source slice)
+Son guncelleme: 2026-05-12 (Phase 23 live screen context foundation ikinci source slice)
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -104,7 +104,13 @@ Phase 23 ilk source slice'i ile `atlas/vision` altinda fake-first screen
 context modelleri, fake screenshot/window/text provider sozlesmeleri, active
 window metadata modeli, config adaylari ve masked `screen.observe` tool'u
 eklendi. Default kapali kalir, unit testlerde gercek ekran goruntusu alinmaz ve
-tool full screenshot bytes veya kalici ekran kaydi dondurmez.
+tool full screenshot bytes veya kalici ekran kaydi dondurmez. Phase 23 ikinci
+source slice'i ile screen context enabled/off/paused/running state'i status,
+tray ve ana assistant UI yuzeyine baglandi; settings persistence
+`ATLAS_SCREEN_CONTEXT_*` alanlarini ve mevcut frame/text/metadata limitlerini
+okuyup yazabilir hale geldi. Pause/resume runtime-only kontrol olarak kalir:
+paused modda `screen.observe` provider cagirmadan durur, resume sonrasi config
+izinliyse fake provider ile masked observe tekrar calisir.
 
 ## Mevcut Mimari
 
@@ -564,9 +570,9 @@ tool full screenshot bytes veya kalici ekran kaydi dondurmez.
 - Tool'larin tehlikeli bolumleri guvenlik nedeniyle disabled durumda:
   WhatsApp send ve arbitrary PowerShell execution gercek calismaz. Legacy
   `screen.placeholder` hala gercek screenshot/OCR yapmaz. Yeni `screen.observe`
-  screen context acikken fake provider uzerinden masked aktif pencere/text
-  ozeti dondurur; real capture, UIA/OCR ve agentic action loop sonraki
-  dilimlerde kalir.
+  screen context acik ve paused degilken fake provider uzerinden masked aktif
+  pencere/text ozeti dondurur; kapali veya paused modda provider cagirmaz.
+  Real capture, UIA/OCR ve agentic action loop sonraki dilimlerde kalir.
 - Memory store uygulama akisina, settings/memory privacy callback sinirina ve
   pywebview result/detail gorunumune baglandi.
 - Paketleme `--onedir` olarak build/smoke/readiness edilebilir durumdadir; son
@@ -700,6 +706,27 @@ degisen/eklenen ana dosyalar:
 - `atlas/app/main.py`
 - `atlas/tests/test_phase23_live_screen_context.py` (yeni)
 - `.env.example`
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+
+Phase 23 live screen context foundation ikinci source slice kapsaminda
+degisen ana dosyalar:
+
+- `atlas/vision/context.py`
+- `atlas/tools/screen_observe.py`
+- `atlas/app/main.py`
+- `atlas/app/settings.py`
+- `atlas/ui/status.py`
+- `atlas/ui/tray.py`
+- `atlas/ui/assistant.py`
+- `atlas/ui/shell.py`
+- `atlas/ui/settings.py`
+- `atlas/tests/test_phase23_live_screen_context.py`
+- `atlas/tests/test_phase8_tray_settings.py`
+- `atlas/tests/test_phase14_assistant_window.py`
 - `README.md`
 - `CurrentState.md`
 - `AtlasPerfectAssistantTracer.md`
@@ -860,16 +887,15 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-12 tarihinde Phase 23 live screen context foundation ilk source
+2026-05-12 tarihinde Phase 23 live screen context foundation ikinci source
 slice'i tamamlandiktan sonra:
 
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest -q` basarili oldu; 273 test gecti.
+- `python -m pytest -q` basarili oldu; 276 test gecti.
 
 ## Kesin Sonraki Asama
 
-Phase 23 foundation'i tamamlayacak sonraki dilim: screen context on/off UI
-indicator ve pause/resume control'u ana/tray yuzeyine bagla, ardindan Phase 24
-UIA/OCR scene modeline gec. Phase 22 manual QA artifact'leri release kaniti
-olarak korunur; real API/audio/desktop/screen mutation adimlari explicit manual
-QA kapsaminda kalir.
+Phase 24 UIA/OCR scene modeline ve `ui.inspect` tool'una gec. Phase 23 screen
+context foundation fake-first, gorunur ve durdurulabilir durumdadir. Phase 22
+manual QA artifact'leri release kaniti olarak korunur; real API/audio/desktop/
+screen mutation adimlari explicit manual QA kapsaminda kalir.

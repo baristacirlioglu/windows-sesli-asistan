@@ -1,6 +1,6 @@
 # AtlasPerfectAssistantTracer
 
-Son guncelleme: 2026-05-12 (Phase 23 live screen context foundation ilk source slice)
+Son guncelleme: 2026-05-12 (Phase 23 live screen context foundation ikinci source slice)
 
 Bu dosya Atlas'i hizli, az hatali, realtime calisan ve gercek bir sesli
 asistan hissi veren urun haline getirmek icin yeni aktif plan/tracer dosyasidir.
@@ -1006,8 +1006,8 @@ Son sonuc:
 
 ## Phase 23+ - Live Screen ve Agentic App Control
 
-Durum: Devam ediyor; Phase 23 live screen context foundation ilk source slice
-tamamlandi. Ayrintili plan:
+Durum: Devam ediyor; Phase 23 live screen context foundation ikinci source
+slice tamamlandi. Ayrintili plan:
 `docs/phase23_live_screen_agentic_app_control_plan.md`.
 
 Yeni hedef:
@@ -1030,8 +1030,8 @@ Fazlar:
 
 - Phase 23: Live screen context foundation. Screen capture adapter, active
   window metadata, masked `screen.observe`, UI indicator, pause/resume ve fake
-  screenshot tests. Ilk source slice fake-first adapter/model/tool/config
-  katmani tamamlandi; UI indicator ve pause/resume sonraki dilimde.
+  screenshot tests. Fake-first adapter/model/tool/config katmani ve
+  UI/status/settings pause/resume kontrol dilimi tamamlandi.
 - Phase 24: UIA/OCR ve element targeting. `ScreenScene`, `ui.inspect`,
   element finder, confidence policy ve fake UIA/OCR fixtures.
 - Phase 25: Vision-guided action loop. `TaskPlan`, `ActionStep`,
@@ -1060,7 +1060,7 @@ Kabul sinirlari:
   degisikligi ve gizli veri okuma gibi akislar explicit user intent ve policy
   gate disinda otomatik tamamlanmayacak.
 
-Ilk source slice ciktilari:
+Source slice ciktilari:
 
 - `atlas/vision` paketi eklendi: `Bounds`, `ActiveWindowMetadata`,
   `ScreenCaptureMetadata`, `TextBlock`, fake screen capture provider, fake
@@ -1076,6 +1076,15 @@ Ilk source slice ciktilari:
 - Unit testler disabled-mode, fake screenshot provider, fake window metadata
   provider, masking, max text block limiti, unsupported provider ve registry
   schema davranisini gercek ekran/mouse/klavye/API kullanmadan dogrular.
+- Screen context status modeli enabled/off/paused/running state'ini, capture
+  provider'i ve observe interval'i tasir; tray quick action modeli ve ana
+  assistant UI "Screen context: off/on/paused" indicator'unu gosterir.
+- Settings persistence `ATLAS_SCREEN_CONTEXT_ENABLED`,
+  `ATLAS_SCREEN_CAPTURE_PROVIDER`, `ATLAS_SCREEN_OBSERVE_INTERVAL_MS` ve
+  mevcut frame/text/metadata limitlerini secret yazmadan okuyup yazar.
+- Pause/resume runtime-only kalir. Paused modda `screen.observe` fake provider,
+  window provider veya text provider cagirmadan durur; resume sonrasi config
+  enabled ise fake provider observe tekrar calisir.
 
 Dogrulama:
 
@@ -1087,7 +1096,7 @@ python -m pytest -q
 Son sonuc:
 
 - `python -m ruff check .` basarili.
-- `python -m pytest -q` basarili: 273 passed.
+- `python -m pytest -q` basarili: 276 passed.
 
 ## Phase Takip Tablosu
 
@@ -1105,7 +1114,7 @@ Son sonuc:
 | 20 - Real Windows QA Kaydi | Tamamlandi | QA artifact + v1.0 checklist/handoff hazir |
 | 21 - Wake-Word UI ve Kontrollu Aksiyonlar | Source tamamlandi | 21E ilk controlled browser/app action dilimi tamamlandi; real Windows manual QA sirada |
 | 22 - Controlled Computer/App Actions | Devam ediyor | system control + onaysiz desktop/app action source slice eklendi |
-| 23 - Live Screen Context | Devam ediyor | Ilk fake-first screen.observe source slice tamamlandi; UI indicator/pause sirada |
+| 23 - Live Screen Context | Devam ediyor | Fake-first screen.observe ve UI indicator/pause source foundation tamamlandi |
 | 24 - UIA/OCR Element Targeting | Planlandi | UIA/OCR scene model ve confidence-based element finder |
 | 25 - Vision-Guided Action Loop | Planlandi | observe-act-observe agentic app control, bounded ve cancel edilebilir |
 | 26 - Common App Packs | Planlandi | Spotify/Chrome/WhatsApp/File Explorer/VS Code app pack fixtures |
@@ -1129,6 +1138,5 @@ Son sonuc:
 
 ## Kesin Sonraki Adim
 
-Phase 23 foundation'i tamamlayacak sonraki dilim: screen context on/off UI
-indicator ve pause/resume control'u ana/tray yuzeyine bagla; sonra Phase 24
-UIA/OCR scene modeline ve `ui.inspect` tool'una gec.
+Phase 24 UIA/OCR scene modeline ve `ui.inspect` tool'una gec. Phase 23 screen
+context foundation fake-first, gorunur ve durdurulabilir durumda kalir.

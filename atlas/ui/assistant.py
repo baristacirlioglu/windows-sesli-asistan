@@ -61,6 +61,14 @@ class AssistantWindowViewModel:
     selected_voice_mode: str
     selected_model_preset: str | None
     selected_model_label: str
+    screen_context_label: str
+    screen_context_state: str
+    screen_context_runtime_state: str
+    screen_context_enabled: bool
+    screen_context_pause_enabled: bool
+    screen_context_resume_enabled: bool
+    screen_capture_provider: str
+    screen_observe_interval_label: str
     voice_mode_options: tuple[AssistantVoiceModeOption, ...] = tuple(
         AssistantVoiceModeOption(mode_id, label) for mode_id, label in VOICE_INPUT_MODE_OPTIONS
     )
@@ -103,6 +111,18 @@ def build_assistant_window_view(
         selected_voice_mode=status.voice_input_mode,
         selected_model_preset=status.selected_model_preset,
         selected_model_label=status.selected_model_label,
+        screen_context_label=status.screen_context_label,
+        screen_context_state=status.screen_context_state,
+        screen_context_runtime_state=status.screen_context_runtime_state,
+        screen_context_enabled=status.screen_context_enabled,
+        screen_context_pause_enabled=(
+            status.screen_context_enabled and not status.screen_context_paused
+        ),
+        screen_context_resume_enabled=(
+            status.screen_context_enabled and status.screen_context_paused
+        ),
+        screen_capture_provider=status.screen_capture_provider,
+        screen_observe_interval_label=f"{status.screen_observe_interval_ms} ms",
         connection_label=_connection_label(status),
         preconnect_label=_preconnect_label(status),
         audio_label=_audio_label(status.audio_summary),
@@ -153,6 +173,8 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
     ptt_enabled_json = json.dumps(view.ptt_enabled)
     ptt_mode_json = json.dumps(view.ptt_interaction_mode)
     ptt_cancel_disabled = " disabled" if not view.ptt_cancel_enabled else ""
+    screen_pause_disabled = " disabled" if not view.screen_context_pause_enabled else ""
+    screen_resume_disabled = " disabled" if not view.screen_context_resume_enabled else ""
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -323,6 +345,16 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
       font-size: 14px;
       margin-bottom: 2px;
     }}
+    .context-line {{
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+    }}
+    .context-line strong {{
+      color: var(--ink);
+    }}
     .latency {{
       display: grid;
       grid-template-columns: repeat(5, minmax(84px, 1fr));
@@ -433,6 +465,21 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
           <p><strong>Preconnect</strong>{_escape(view.preconnect_label)}</p>
         </div>
       </section>
+      <section aria-label="Screen context">
+        <h2>Screen Context</h2>
+        <p class="context-line">
+          <strong>{_escape(view.screen_context_label)}</strong>
+          <span>{_escape(view.screen_context_runtime_state)}</span>
+        </p>
+        <p class="small-detail">
+          Provider: {_escape(view.screen_capture_provider)};
+          interval: {_escape(view.screen_observe_interval_label)}
+        </p>
+        <div class="ptt-actions">
+          <button id="screen-pause" type="button"{screen_pause_disabled}>Pause</button>
+          <button id="screen-resume" type="button"{screen_resume_disabled}>Resume</button>
+        </div>
+      </section>
       <section aria-label="Audio">
         <h2>Audio</h2>
         <p class="mode">{_escape(view.audio_label)}</p>
@@ -515,6 +562,19 @@ def render_assistant_window_html(view: AssistantWindowViewModel) -> str:
     if (pttCancel) {{
       pttCancel.addEventListener("click", async () => {{
         await callAtlasApi("ptt_cancel");
+      }});
+    }}
+
+    const screenPause = document.getElementById("screen-pause");
+    const screenResume = document.getElementById("screen-resume");
+    if (screenPause) {{
+      screenPause.addEventListener("click", async () => {{
+        await callAtlasApi("pause_screen_context");
+      }});
+    }}
+    if (screenResume) {{
+      screenResume.addEventListener("click", async () => {{
+        await callAtlasApi("resume_screen_context");
       }});
     }}
 

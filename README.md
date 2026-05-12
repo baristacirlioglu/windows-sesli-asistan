@@ -47,7 +47,10 @@ olmayan durumlarda observe-act-observe dongusuyle kullanici hedefini
 tamamlayabilecektir. Phase 23 ilk source slice'i ile `atlas/vision` altinda
 fake-first screen context modelleri, fake screenshot/window/text provider
 sozlesmeleri, config adaylari ve masked `screen.observe` tool'u eklendi; default
-kapali kalir ve unit testlerde gercek ekran goruntusu almaz.
+kapali kalir ve unit testlerde gercek ekran goruntusu almaz. Phase 23 ikinci
+source slice'i ile screen context status/assistant/tray indicator'u,
+settings persistence ve runtime-only pause/resume kontrolu tamamlandi; paused
+modda `screen.observe` provider cagirmadan durur.
 
 Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
 denenir. Real desktop shell varsayilan degildir;
@@ -264,10 +267,13 @@ yerine preview + length formatinda tutulur. `ATLAS_TELEMETRY_ENABLED=false`
 yeni metric event yazimini kapatir.
 
 Screen context default kapali gelir. `ATLAS_SCREEN_CONTEXT_ENABLED=true`
-yapildiginda bu ilk dilimde yalnizca `fake` provider desteklenir; `screen.observe`
-aktif pencere ozetini, screenshot metadata'sini ve masked text preview'larini
-dondurur. Full screenshot bytes, kalici ekran kaydi, mouse/klavye veya desktop
-mutation yoktur.
+yapildiginda Phase 23'te yalnizca `fake` provider desteklenir. Ana assistant,
+tray ve headless status yuzeyi `Screen context: off/on/paused` durumunu,
+capture provider'i ve observe interval'i gosterir. Pause/resume runtime-only
+kontroldur; paused modda `screen.observe` fake screenshot/window/text
+provider'larini cagirmadan durur, resume sonrasi config enabled ise fake
+provider masked observe dondurur. Full screenshot bytes, kalici ekran kaydi,
+mouse/klavye veya desktop mutation yoktur.
 
 Desktop shell secenekleri:
 
@@ -1217,8 +1223,9 @@ Phase 23+ hedefi Atlas'i ekrani anlayarak uygulama icinde islem yapabilen
 guclu bir kisisel asistana donusturmektir. Atlas, kullanici izniyle canli ekran
 baglami okuyacak; aktif pencere, UI Automation/accessibility tree, OCR metni ve
 gorsel sahne bilgisini birlestirerek app-specific tool olmayan durumlarda bile
-islem yapabilecektir. Ilk source slice tamamlandi: `screen.observe`, config
-adaylari ve fake-first `atlas/vision` provider sozlesmeleri artik vardir.
+islem yapabilecektir. Phase 23 foundation source dilimleri tamamlandi:
+`screen.observe`, config/settings persistence, fake-first `atlas/vision`
+provider sozlesmeleri, UI indicator ve pause/resume kontrolu artik vardir.
 
 Modern calisma modeli:
 
@@ -1231,9 +1238,8 @@ Modern calisma modeli:
 Planlanan fazlar:
 
 - Phase 23: Live screen context foundation, masked `screen.observe`, active
-  window metadata, screen context UI indicator ve pause/resume. Ilk source
-  slice fake provider ve unit testlerle tamamlandi; UI indicator/pause sonraki
-  dilimdedir.
+  window metadata, screen context UI indicator ve pause/resume. Fake provider,
+  settings persistence ve unit testlerle tamamlandi.
 - Phase 24: UIA/OCR scene model, `ui.inspect`, element targeting ve confidence
   policy.
 - Phase 25: Vision-guided action loop, `TaskPlan`, bounded/cancel edilebilir
@@ -1380,9 +1386,10 @@ Fake-first/test stratejisi:
   ve media key aksiyonlari; onay istemez.
 - `app.desktop_action`: Chrome, WhatsApp, Spotify ve active window icin
   semantic hotkey/text/media aksiyonlari.
-- `screen.observe`: Screen context acikken fake provider uzerinden aktif pencere
-  metadata'si, screenshot metadata'si ve masked visible text preview dondurur;
-  full screenshot dump veya kayit yoktur.
+- `screen.observe`: Screen context acik ve paused degilken fake provider
+  uzerinden aktif pencere metadata'si, screenshot metadata'si ve masked visible
+  text preview dondurur; kapali/paused modda provider cagirmaz, full screenshot
+  dump veya kayit yoktur.
 - `youtube.search`: YouTube search veya canonical video watch URL akisi.
 - `filesystem.open_folder`: User-home altindaki mevcut klasoru acma; dosya
   silme/tasima/yazma yok.
@@ -1395,10 +1402,9 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Phase 23 live screen context foundation'i tamamla: screen context UI
-   indicator, pause/resume control ve future real Windows capture adapter
-   kararini fake-first siniri bozmadan ekle.
-2. Phase 24/25 ile UIA/OCR element targeting ve observe-act-observe agentic
+1. Phase 24 ile UIA/OCR element targeting'i baslat: `ScreenScene`,
+   `ui.inspect`, fake UIA/OCR fixture'lari ve confidence policy.
+2. Phase 25 ile observe-act-observe agentic
    action loop'u ekle; Spotify search/play akisini referans acceptance olarak
    kullan.
 3. Phase 22 controlled computer/app action manual QA sonucunu release kaniti

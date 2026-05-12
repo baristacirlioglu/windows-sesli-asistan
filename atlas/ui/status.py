@@ -32,6 +32,8 @@ class TrayQuickAction(StrEnum):
     OPEN_ASSISTANT = "open_assistant"
     OPEN_SETTINGS = "open_settings"
     SHOW_MEMORY = "show_memory"
+    PAUSE_SCREEN_CONTEXT = "pause_screen_context"
+    RESUME_SCREEN_CONTEXT = "resume_screen_context"
     SLEEP = "sleep"
     WAKE = "wake"
     EXPORT_DIAGNOSTICS = "export_diagnostics"
@@ -77,6 +79,13 @@ class StatusModel:
     wake_word_setup_label: str = "Mock wake word active"
     wake_word_setup_hint: str = ""
     wake_word_mock_fallback_active: bool = False
+    screen_context_enabled: bool = False
+    screen_context_paused: bool = False
+    screen_context_state: str = "off"
+    screen_context_runtime_state: str = "disabled"
+    screen_context_label: str = "Screen context: off"
+    screen_capture_provider: str = "fake"
+    screen_observe_interval_ms: int = 1000
     quick_actions: list[QuickActionViewModel] = field(default_factory=list)
 
 
@@ -101,11 +110,23 @@ def build_status_model(
     audio_summary: Mapping[str, Any] | object | None = None,
     wake_word_provider: str = "mock",
     wake_word_setup: Mapping[str, Any] | object | None = None,
+    screen_context_enabled: bool = False,
+    screen_context_paused: bool = False,
+    screen_capture_provider: str = "fake",
+    screen_observe_interval_ms: int = 1000,
 ) -> StatusModel:
     indicator = _indicator_for_state(state, last_error=last_error)
     normalized_voice_mode = normalize_voice_input_mode(voice_input_mode)
     normalized_push_to_talk_state = _normalize_push_to_talk_state(push_to_talk_state)
     user_error = user_facing_error_message(last_error)
+    screen_state = _screen_context_state(
+        enabled=screen_context_enabled,
+        paused=screen_context_paused,
+    )
+    screen_runtime_state = _screen_context_runtime_state(
+        enabled=screen_context_enabled,
+        paused=screen_context_paused,
+    )
     wake_setup = _wake_word_setup_payload(
         wake_word_setup,
         fallback_provider=wake_word_provider,
@@ -123,7 +144,12 @@ def build_status_model(
         voice_input_mode=normalized_voice_mode,
         push_to_talk_state=normalized_push_to_talk_state,
     )
-    quick_actions = _quick_actions_for_indicator(indicator, memory_enabled=memory_enabled)
+    quick_actions = _quick_actions_for_indicator(
+        indicator,
+        memory_enabled=memory_enabled,
+        screen_context_enabled=screen_context_enabled,
+        screen_context_paused=screen_context_paused,
+    )
     return StatusModel(
         state=state,
         indicator=indicator,
@@ -154,6 +180,13 @@ def build_status_model(
         wake_word_setup_label=str(wake_setup.get("user_message") or "Mock wake word active"),
         wake_word_setup_hint=str(wake_setup.get("setup_hint") or ""),
         wake_word_mock_fallback_active=bool(wake_setup.get("mock_fallback_active")),
+        screen_context_enabled=bool(screen_context_enabled),
+        screen_context_paused=bool(screen_context_enabled and screen_context_paused),
+        screen_context_state=screen_state,
+        screen_context_runtime_state=screen_runtime_state,
+        screen_context_label=f"Screen context: {screen_state}",
+        screen_capture_provider=str(screen_capture_provider or "fake").strip().casefold(),
+        screen_observe_interval_ms=_safe_int(screen_observe_interval_ms, default=1000),
         quick_actions=quick_actions,
     )
 
@@ -214,6 +247,22 @@ def _is_push_to_talk_active(state: str) -> bool:
     return state in {"listening", "awaiting_response"}
 
 
+def _screen_context_state(*, enabled: bool, paused: bool) -> str:
+    if not enabled:
+        return "off"
+    if paused:
+        return "paused"
+    return "on"
+
+
+def _screen_context_runtime_state(*, enabled: bool, paused: bool) -> str:
+    if not enabled:
+        return "disabled"
+    if paused:
+        return "paused"
+    return "running"
+
+
 def _realtime_latency_payload(value: Mapping[str, Any] | object | None) -> dict[str, Any]:
     return _simple_payload(value)
 
@@ -231,6 +280,13 @@ def _simple_payload(value: Mapping[str, Any] | object | None) -> dict[str, Any]:
         return {key: item for key, item in vars(value).items() if not key.startswith("_")}
     except TypeError:
         return {"value": value}
+
+
+def _safe_int(value: Any, *, default: int) -> int:
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return default
 
 
 def _wake_word_setup_payload(
@@ -257,10 +313,14 @@ def _quick_actions_for_indicator(
     indicator: TrayIndicator,
     *,
     memory_enabled: bool,
+    screen_context_enabled: bool,
+    screen_context_paused: bool,
 ) -> list[QuickActionViewModel]:
     is_shutting_down = indicator is TrayIndicator.SHUTTING_DOWN
     is_active_or_listening = indicator in {TrayIndicator.ACTIVE, TrayIndicator.LISTENING}
     can_wake = indicator in {TrayIndicator.IDLE, TrayIndicator.SLEEPING, TrayIndicator.ERROR}
+    can_pause_screen = screen_context_enabled and not screen_context_paused and not is_shutting_down
+    can_resume_screen = screen_context_enabled and screen_context_paused and not is_shutting_down
 
     return [
         QuickActionViewModel(
@@ -280,6 +340,18 @@ def _quick_actions_for_indicator(
             label="Memory",
             enabled=memory_enabled and not is_shutting_down,
             description="Open memory privacy controls.",
+        ),
+        QuickActionViewModel(
+            action_id=TrayQuickAction.PAUSE_SCREEN_CONTEXT.value,
+            label="Pause Screen Context",
+            enabled=can_pause_screen,
+            description="Pause screen context observation without changing the desktop.",
+        ),
+        QuickActionViewModel(
+            action_id=TrayQuickAction.RESUME_SCREEN_CONTEXT.value,
+            label="Resume Screen Context",
+            enabled=can_resume_screen,
+            description="Resume screen context observation when enabled in settings.",
         ),
         QuickActionViewModel(
             action_id=TrayQuickAction.SLEEP.value,

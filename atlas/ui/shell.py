@@ -26,6 +26,7 @@ MemoryActionHandler = Callable[[str, dict[str, Any]], object]
 ConfirmationActionHandler = Callable[[str, str], object]
 AssistantPttHandler = Callable[[], object]
 AssistantRetryHandler = Callable[[], object]
+AssistantScreenContextHandler = Callable[[], object]
 
 
 class DesktopShellBackend(StrEnum):
@@ -111,6 +112,14 @@ class DesktopShellAdapter(Protocol):
     def bind_assistant_retry_handler(self, handler: AssistantRetryHandler) -> None:
         raise NotImplementedError
 
+    def bind_assistant_screen_context_handlers(
+        self,
+        *,
+        on_pause: AssistantScreenContextHandler,
+        on_resume: AssistantScreenContextHandler,
+    ) -> None:
+        raise NotImplementedError
+
 
 @dataclass
 class HeadlessDesktopShellAdapter:
@@ -126,6 +135,8 @@ class HeadlessDesktopShellAdapter:
     assistant_ptt_up_handler: AssistantPttHandler | None = None
     assistant_ptt_cancel_handler: AssistantPttHandler | None = None
     assistant_retry_handler: AssistantRetryHandler | None = None
+    assistant_screen_pause_handler: AssistantScreenContextHandler | None = None
+    assistant_screen_resume_handler: AssistantScreenContextHandler | None = None
 
     @property
     def backend_id(self) -> str:
@@ -178,6 +189,15 @@ class HeadlessDesktopShellAdapter:
     def bind_assistant_retry_handler(self, handler: AssistantRetryHandler) -> None:
         self.assistant_retry_handler = handler
 
+    def bind_assistant_screen_context_handlers(
+        self,
+        *,
+        on_pause: AssistantScreenContextHandler,
+        on_resume: AssistantScreenContextHandler,
+    ) -> None:
+        self.assistant_screen_pause_handler = on_pause
+        self.assistant_screen_resume_handler = on_resume
+
 
 @dataclass
 class OptionalWindowsDesktopShellAdapter:
@@ -190,6 +210,8 @@ class OptionalWindowsDesktopShellAdapter:
     assistant_ptt_up_handler: AssistantPttHandler | None = None
     assistant_ptt_cancel_handler: AssistantPttHandler | None = None
     assistant_retry_handler: AssistantRetryHandler | None = None
+    assistant_screen_pause_handler: AssistantScreenContextHandler | None = None
+    assistant_screen_resume_handler: AssistantScreenContextHandler | None = None
     pystray_module: object | None = field(default=None, repr=False)
     webview_module: object | None = field(default=None, repr=False)
     icon_image_factory: Callable[[StatusModel | None], object | None] | None = field(
@@ -455,6 +477,15 @@ class OptionalWindowsDesktopShellAdapter:
     def bind_assistant_retry_handler(self, handler: AssistantRetryHandler) -> None:
         self.assistant_retry_handler = handler
 
+    def bind_assistant_screen_context_handlers(
+        self,
+        *,
+        on_pause: AssistantScreenContextHandler,
+        on_resume: AssistantScreenContextHandler,
+    ) -> None:
+        self.assistant_screen_pause_handler = on_pause
+        self.assistant_screen_resume_handler = on_resume
+
     def _handle_settings_save(self, updates: dict[str, Any]) -> dict[str, Any]:
         if self.settings_save_handler is None:
             return {
@@ -547,6 +578,20 @@ class OptionalWindowsDesktopShellAdapter:
             return {"success": False, "error": str(exc)}
         return _action_result_payload(result)
 
+    def _handle_assistant_screen_context(self, action: str) -> dict[str, Any]:
+        handlers = {
+            "pause": self.assistant_screen_pause_handler,
+            "resume": self.assistant_screen_resume_handler,
+        }
+        handler = handlers.get(action)
+        if handler is None:
+            return {"success": False, "error": "screen context handler is not available"}
+        try:
+            result = handler()
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+        return _action_result_payload(result)
+
     def _pystray(self) -> object:
         if self.pystray_module is None:
             self.pystray_module = __import__("pystray")
@@ -579,6 +624,8 @@ class OptionalWindowsDesktopShellAdapter:
             item_class(self._status_title(), self._noop, enabled=False),
         ]
         status = self._latest_status
+        if status is not None:
+            items.append(item_class(status.screen_context_label, self._noop, enabled=False))
         actions = status.quick_actions if status else ()
         for action in actions:
             items.append(
@@ -730,6 +777,12 @@ class _AssistantWindowApi:
 
     def retry_recovery(self) -> dict[str, Any]:
         return self.adapter._handle_assistant_retry()
+
+    def pause_screen_context(self) -> dict[str, Any]:
+        return self.adapter._handle_assistant_screen_context("pause")
+
+    def resume_screen_context(self) -> dict[str, Any]:
+        return self.adapter._handle_assistant_screen_context("resume")
 
 
 @dataclass

@@ -73,6 +73,14 @@ class ScreenObserveTool(BaseTool):
                 data=data,
             )
 
+        if observation.paused:
+            return ToolResult(
+                success=False,
+                message="Screen context is paused. No screenshot or observation was taken.",
+                error="Screen context is paused.",
+                data=data,
+            )
+
         if observation.error:
             return ToolResult(
                 success=False,

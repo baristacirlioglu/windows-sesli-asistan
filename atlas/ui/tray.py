@@ -142,6 +142,7 @@ class TrayApp:
         push_to_talk_state: str = "idle",
         last_error: str | None = None,
         realtime_latency: object | None = None,
+        screen_context_paused: bool = False,
     ) -> StatusModel:
         status = build_status_model(
             state=state,
@@ -167,6 +168,10 @@ class TrayApp:
             audio_summary=build_live_audio_checklist(config).to_status_summary(),
             wake_word_provider=config.wake_word_provider,
             wake_word_setup=describe_wake_word_setup(config),
+            screen_context_enabled=config.screen_context_enabled,
+            screen_context_paused=screen_context_paused,
+            screen_capture_provider=config.screen_capture_provider,
+            screen_observe_interval_ms=config.screen_observe_interval_ms,
         )
         self.sync_status(status)
         return status
@@ -248,6 +253,16 @@ class TrayApp:
         binder = getattr(self.shell_adapter, "bind_assistant_retry_handler", None)
         if callable(binder):
             binder(handler)
+
+    def bind_assistant_screen_context_handlers(
+        self,
+        *,
+        on_pause: Callable[[], object],
+        on_resume: Callable[[], object],
+    ) -> None:
+        binder = getattr(self.shell_adapter, "bind_assistant_screen_context_handlers", None)
+        if callable(binder):
+            binder(on_pause=on_pause, on_resume=on_resume)
 
     def handle_memory_privacy_action(
         self,
@@ -431,6 +446,7 @@ class TrayApp:
         memory_enabled: Callable[[], bool] | None = None,
         last_error: Callable[[], str | None] | None = None,
         realtime_latency: Callable[[], object] | None = None,
+        screen_context_paused: Callable[[], bool] | None = None,
     ) -> Callable[[AtlasState], None]:
         def sync(state: AtlasState) -> None:
             active_config = config_provider() if config_provider else config
@@ -443,6 +459,7 @@ class TrayApp:
                 memory_enabled=memory_enabled() if memory_enabled else None,
                 last_error=last_error() if last_error else None,
                 realtime_latency=realtime_latency() if realtime_latency else None,
+                screen_context_paused=screen_context_paused() if screen_context_paused else False,
             )
 
         lifecycle.add_state_listener(sync)
@@ -552,6 +569,29 @@ def _apply_settings_view_to_status(
         status.push_to_talk_active = False
     if "memory_enabled" in saved_fields:
         status.memory_enabled = view.memory_enabled
+    if "screen_context_enabled" in saved_fields:
+        status.screen_context_enabled = view.screen_context_enabled
+    if "screen_capture_provider" in saved_fields:
+        status.screen_capture_provider = view.screen_capture_provider
+    if "screen_observe_interval_ms" in saved_fields:
+        status.screen_observe_interval_ms = view.screen_observe_interval_ms
+    if {
+        "screen_context_enabled",
+        "screen_capture_provider",
+        "screen_observe_interval_ms",
+    } & set(saved_fields):
+        paused = status.screen_context_paused if status.screen_context_enabled else False
+        if not status.screen_context_enabled:
+            status.screen_context_state = "off"
+            status.screen_context_runtime_state = "disabled"
+        elif paused:
+            status.screen_context_state = "paused"
+            status.screen_context_runtime_state = "paused"
+        else:
+            status.screen_context_state = "on"
+            status.screen_context_runtime_state = "running"
+        status.screen_context_paused = paused
+        status.screen_context_label = f"Screen context: {status.screen_context_state}"
 
 
 def _realtime_ready_from_config(config: AtlasConfig, realtime_connected: bool) -> bool:

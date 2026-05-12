@@ -63,6 +63,7 @@ class ScreenContextSettings:
 @dataclass(frozen=True)
 class ScreenObservation:
     enabled: bool
+    paused: bool
     observe_attempted: bool
     capture_provider: str
     observe_interval_ms: int
@@ -79,8 +80,12 @@ class ScreenObservation:
         max_metadata_items: int,
     ) -> dict[str, Any]:
         visible_text = tuple(self.text_blocks[: max(0, max_text_blocks)])
+        runtime_state = _runtime_state(enabled=self.enabled, paused=self.paused)
         return {
             "screen_context_enabled": self.enabled,
+            "screen_context_paused": self.paused,
+            "screen_context_state": _indicator_state(enabled=self.enabled, paused=self.paused),
+            "runtime_state": runtime_state,
             "observe_attempted": self.observe_attempted,
             "capture_provider": sanitize_text(self.capture_provider),
             "provider_available": self.provider_available,
@@ -120,6 +125,17 @@ class ScreenContextObserver:
         self.window_provider = window_provider or FakeWindowMetadataProvider()
         self.text_provider = text_provider or FakeScreenTextProvider()
         self.provider_available = provider_available
+        self._paused = False
+
+    @property
+    def paused(self) -> bool:
+        return self._paused
+
+    def pause(self) -> None:
+        self._paused = True
+
+    def resume(self) -> None:
+        self._paused = False
 
     def observe(
         self,
@@ -131,15 +147,28 @@ class ScreenContextObserver:
         if not self.settings.enabled:
             return ScreenObservation(
                 enabled=False,
+                paused=False,
                 observe_attempted=False,
                 capture_provider=self.settings.capture_provider,
                 observe_interval_ms=self.settings.observe_interval_ms,
                 provider_available=self.provider_available,
             )
 
+        if self._paused:
+            return ScreenObservation(
+                enabled=True,
+                paused=True,
+                observe_attempted=False,
+                capture_provider=self.settings.capture_provider,
+                observe_interval_ms=self.settings.observe_interval_ms,
+                provider_available=self.provider_available,
+                error="Screen context is paused.",
+            )
+
         if not self.provider_available:
             return ScreenObservation(
                 enabled=True,
+                paused=False,
                 observe_attempted=False,
                 capture_provider=self.settings.capture_provider,
                 observe_interval_ms=self.settings.observe_interval_ms,
@@ -157,6 +186,7 @@ class ScreenContextObserver:
         except ScreenCaptureError as exc:
             return ScreenObservation(
                 enabled=True,
+                paused=False,
                 observe_attempted=True,
                 capture_provider=self.settings.capture_provider,
                 observe_interval_ms=self.settings.observe_interval_ms,
@@ -167,6 +197,7 @@ class ScreenContextObserver:
         if frame and frame.byte_size > self.settings.max_frame_bytes:
             return ScreenObservation(
                 enabled=True,
+                paused=False,
                 observe_attempted=True,
                 capture_provider=self.settings.capture_provider,
                 observe_interval_ms=self.settings.observe_interval_ms,
@@ -185,6 +216,7 @@ class ScreenContextObserver:
 
         return ScreenObservation(
             enabled=True,
+            paused=False,
             observe_attempted=True,
             capture_provider=self.settings.capture_provider,
             observe_interval_ms=self.settings.observe_interval_ms,
@@ -212,3 +244,19 @@ def _bounded_int(value: Any, *, default: int, minimum: int, maximum: int) -> int
     except (TypeError, ValueError):
         return default
     return max(minimum, min(maximum, parsed))
+
+
+def _indicator_state(*, enabled: bool, paused: bool) -> str:
+    if not enabled:
+        return "off"
+    if paused:
+        return "paused"
+    return "on"
+
+
+def _runtime_state(*, enabled: bool, paused: bool) -> str:
+    if not enabled:
+        return "disabled"
+    if paused:
+        return "paused"
+    return "running"

@@ -27,11 +27,52 @@ def test_screen_observe_disabled_never_calls_capture_or_window_provider() -> Non
     assert not result.success
     assert result.error == "ATLAS_SCREEN_CONTEXT_ENABLED is false."
     assert result.data["screen_context_enabled"] is False
+    assert result.data["screen_context_state"] == "off"
+    assert result.data["runtime_state"] == "disabled"
     assert result.data["observe_attempted"] is False
     assert result.data["screenshot"]["captured"] is False
     assert capture.calls == 0
     assert window.calls == 0
     assert text.calls == 0
+
+
+def test_screen_observe_pause_and_resume_controls_provider_calls() -> None:
+    capture = FakeScreenCaptureProvider()
+    window = FakeWindowMetadataProvider()
+    text = FakeScreenTextProvider()
+    observer = ScreenContextObserver(
+        settings=ScreenContextSettings(enabled=True),
+        capture_provider=capture,
+        window_provider=window,
+        text_provider=text,
+    )
+    tool = ScreenObserveTool(observer=observer)
+
+    observer.pause()
+    paused = tool.run({})
+
+    assert not paused.success
+    assert paused.error == "Screen context is paused."
+    assert paused.data["screen_context_enabled"] is True
+    assert paused.data["screen_context_paused"] is True
+    assert paused.data["screen_context_state"] == "paused"
+    assert paused.data["runtime_state"] == "paused"
+    assert paused.data["observe_attempted"] is False
+    assert capture.calls == 0
+    assert window.calls == 0
+    assert text.calls == 0
+
+    observer.resume()
+    resumed = tool.run({})
+
+    assert resumed.success
+    assert resumed.data["screen_context_paused"] is False
+    assert resumed.data["screen_context_state"] == "on"
+    assert resumed.data["runtime_state"] == "running"
+    assert resumed.data["observe_attempted"] is True
+    assert capture.calls == 1
+    assert window.calls == 1
+    assert text.calls == 1
 
 
 def test_screen_observe_fake_provider_returns_masked_window_and_text_metadata() -> None:

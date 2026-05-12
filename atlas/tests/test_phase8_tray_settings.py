@@ -185,6 +185,12 @@ def test_persisted_settings_override_dotenv_but_not_process_env(tmp_path, monkey
             "memory_enabled": False,
             "audio_input_device": "Settings Mic",
             "confirmation_timeout_seconds": 45,
+            "screen_context_enabled": True,
+            "screen_capture_provider": "fake",
+            "screen_observe_interval_ms": 750,
+            "screen_max_frame_bytes": 4096,
+            "screen_max_text_blocks": 7,
+            "screen_max_metadata_items": 12,
         },
     )
 
@@ -195,6 +201,12 @@ def test_persisted_settings_override_dotenv_but_not_process_env(tmp_path, monkey
     assert config.memory_enabled is False
     assert config.audio_input_device == "Settings Mic"
     assert config.confirmation_timeout_seconds == 45
+    assert config.screen_context_enabled is True
+    assert config.screen_capture_provider == "fake"
+    assert config.screen_observe_interval_ms == 750
+    assert config.screen_max_frame_bytes == 4096
+    assert config.screen_max_text_blocks == 7
+    assert config.screen_max_metadata_items == 12
 
     monkeypatch.setenv("ATLAS_MODEL", "process-model")
 
@@ -266,6 +278,12 @@ def test_settings_controller_saves_supported_non_secret_settings(tmp_path) -> No
             "confirm_high_risk": False,
             "confirmation_timeout_seconds": 60,
             "diagnostic_max_total_bytes": 4096,
+            "screen_context_enabled": True,
+            "screen_capture_provider": "fake",
+            "screen_observe_interval_ms": 750,
+            "screen_max_frame_bytes": 8192,
+            "screen_max_text_blocks": 8,
+            "screen_max_metadata_items": 16,
             "desktop_shell_backend": "pystray_pywebview",
         }
     )
@@ -278,6 +296,12 @@ def test_settings_controller_saves_supported_non_secret_settings(tmp_path) -> No
     assert ui.latest_view.voice_input_mode == "push_to_talk_toggle"
     assert ui.latest_view.push_to_talk_toggle is True
     assert ui.latest_view.wake_word_provider == "openwakeword"
+    assert ui.latest_view.screen_context_enabled is True
+    assert ui.latest_view.screen_capture_provider == "fake"
+    assert ui.latest_view.screen_observe_interval_ms == 750
+    assert ui.latest_view.screen_max_frame_bytes == 8192
+    assert ui.latest_view.screen_max_text_blocks == 8
+    assert ui.latest_view.screen_max_metadata_items == 16
     assert document["schema_version"] == SETTINGS_SCHEMA_VERSION
     assert "OPENAI_API_KEY" not in json.dumps(document)
     assert document["settings"]["model_preset"] == "gpt_1_5"
@@ -286,6 +310,12 @@ def test_settings_controller_saves_supported_non_secret_settings(tmp_path) -> No
     assert document["settings"]["push_to_talk_toggle"] is True
     assert document["settings"]["memory_enabled"] is False
     assert document["settings"]["confirm_high_risk"] is False
+    assert document["settings"]["screen_context_enabled"] is True
+    assert document["settings"]["screen_capture_provider"] == "fake"
+    assert document["settings"]["screen_observe_interval_ms"] == 750
+    assert document["settings"]["screen_max_frame_bytes"] == 8192
+    assert document["settings"]["screen_max_text_blocks"] == 8
+    assert document["settings"]["screen_max_metadata_items"] == 16
     assert document["settings"]["desktop_shell_backend"] == "pystray_pywebview"
 
 
@@ -355,6 +385,7 @@ def test_settings_shell_layout_exposes_devices_and_memory_privacy_tabs(tmp_path)
         "general",
         "devices",
         "memory_privacy",
+        "screen_context",
         "diagnostics",
     ]
     assert general_controls["model_preset"].control_type == "select"
@@ -365,6 +396,10 @@ def test_settings_shell_layout_exposes_devices_and_memory_privacy_tabs(tmp_path)
     assert "Studio Mic" in html
     assert "Desk Speakers" in html
     assert 'data-tab-panel="memory_privacy"' in html
+    assert 'data-tab-panel="screen_context"' in html
+    assert 'name="screen_context_enabled"' in html
+    assert 'name="screen_capture_provider"' in html
+    assert "Fake provider only in Phase 23." in html
     assert "View Snapshot" in html
     assert "Delete All Memory" in html
     assert "Confirm high risk actions" not in html
@@ -440,6 +475,38 @@ def test_tray_status_tracks_lifecycle_and_exposes_quick_actions() -> None:
     assert tray.status.last_error == "Fake transport failed"
 
 
+def test_tray_status_exposes_screen_context_indicator_and_controls() -> None:
+    config = AtlasConfig(
+        openai_api_key=None,
+        model="gpt-realtime-mini",
+        wake_word="hey atlas",
+        wake_word_provider="mock",
+        wake_word_cooldown_seconds=2.0,
+        wake_word_confidence_threshold=0.5,
+        log_level="INFO",
+        screen_context_enabled=True,
+        screen_capture_provider="fake",
+        screen_observe_interval_ms=750,
+    )
+    tray = TrayApp()
+
+    tray.sync_from_runtime(state=AtlasState.IDLE, config=config, screen_context_paused=False)
+    running_actions = {action.action_id: action for action in tray.available_quick_actions()}
+
+    assert tray.status.screen_context_label == "Screen context: on"
+    assert tray.status.screen_context_runtime_state == "running"
+    assert running_actions[TrayQuickAction.PAUSE_SCREEN_CONTEXT.value].enabled is True
+    assert running_actions[TrayQuickAction.RESUME_SCREEN_CONTEXT.value].enabled is False
+
+    tray.sync_from_runtime(state=AtlasState.IDLE, config=config, screen_context_paused=True)
+    paused_actions = {action.action_id: action for action in tray.available_quick_actions()}
+
+    assert tray.status.screen_context_label == "Screen context: paused"
+    assert tray.status.screen_context_runtime_state == "paused"
+    assert paused_actions[TrayQuickAction.PAUSE_SCREEN_CONTEXT.value].enabled is False
+    assert paused_actions[TrayQuickAction.RESUME_SCREEN_CONTEXT.value].enabled is True
+
+
 def test_desktop_shell_boundary_stays_headless_until_optional_windows_adapter() -> None:
     shell = create_desktop_shell_adapter()
     assert isinstance(shell, HeadlessDesktopShellAdapter)
@@ -508,9 +575,11 @@ def test_optional_windows_adapter_syncs_status_and_quick_action_menu() -> None:
 
     sleep_item = next(item for item in icon.menu if item.text == "Sleep")
     wake_item = next(item for item in icon.menu if item.text == "Wake")
+    screen_item = next(item for item in icon.menu if item.text == "Screen context: off")
 
     assert sleep_item.enabled is True
     assert wake_item.enabled is False
+    assert screen_item.enabled is False
 
     sleep_item.action(icon, sleep_item)
 

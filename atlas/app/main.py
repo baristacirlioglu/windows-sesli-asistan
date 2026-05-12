@@ -58,6 +58,11 @@ from atlas.ui.shell import (
 )
 from atlas.ui.status import TrayQuickAction
 from atlas.ui.tray import TrayApp
+from atlas.vision.context import (
+    ScreenContextObserver,
+    ScreenContextSettings,
+    build_screen_context_observer_from_config,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +81,7 @@ def build_default_registry(
     config: AtlasConfig | None = None,
     memory: AtlasMemory | None = None,
     memory_ui: HeadlessMemoryUI | None = None,
+    screen_context_observer: ScreenContextObserver | None = None,
 ) -> ToolRegistry:
     registry = ToolRegistry()
     for tool in (
@@ -91,7 +97,7 @@ def build_default_registry(
         FileSystemTool(),
         PowerShellTool(),
         ScreenTool(),
-        ScreenObserveTool(config=config),
+        ScreenObserveTool(observer=screen_context_observer, config=config),
     ):
         registry.register(tool)
     if memory:
@@ -314,10 +320,31 @@ def _bind_tray_runtime_actions(
     config: AtlasConfig,
     orchestrator: AtlasConversationOrchestrator,
     tool_bridge: ToolBridge,
+    screen_context_observer: ScreenContextObserver | None = None,
+    config_provider: Callable[[], AtlasConfig] | None = None,
+    push_to_talk_state: Callable[[], str] | None = None,
 ) -> None:
     binder = getattr(tray_app.shell_adapter, "bind_quick_action_handler", None)
     if not callable(binder):
         return
+
+    def active_config() -> AtlasConfig:
+        return config_provider() if config_provider else config
+
+    def sync_runtime_status() -> None:
+        current_config = active_config()
+        tray_app.sync_from_runtime(
+            state=orchestrator.lifecycle.state,
+            config=current_config,
+            realtime_connected=orchestrator.realtime_client.connected,
+            wake_word_listening=orchestrator.wake_word_listener.is_running,
+            push_to_talk_state=push_to_talk_state() if push_to_talk_state else "idle",
+            last_error=orchestrator.last_error,
+            realtime_latency=orchestrator.latency_snapshot,
+            screen_context_paused=(
+                screen_context_observer.paused if screen_context_observer else False
+            ),
+        )
 
     def dispatch(action_id: str) -> object:
         if action_id == TrayQuickAction.OPEN_ASSISTANT.value:
@@ -330,13 +357,21 @@ def _bind_tray_runtime_actions(
 
         event = tray_app.handle_quick_action(
             action_id,
-            config=config,
+            config=active_config(),
             confirmation_manager=tool_bridge.confirmation_manager,
             on_shutdown_confirmed=orchestrator.shutdown,
         )
         if not event.accepted:
             return event
-        if action_id == TrayQuickAction.SLEEP.value:
+        if action_id == TrayQuickAction.PAUSE_SCREEN_CONTEXT.value:
+            if screen_context_observer is not None:
+                screen_context_observer.pause()
+            sync_runtime_status()
+        elif action_id == TrayQuickAction.RESUME_SCREEN_CONTEXT.value:
+            if screen_context_observer is not None:
+                screen_context_observer.resume()
+            sync_runtime_status()
+        elif action_id == TrayQuickAction.SLEEP.value:
             orchestrator.enter_sleep_mode()
         elif action_id == TrayQuickAction.WAKE.value:
             orchestrator.start()
@@ -357,6 +392,7 @@ def _bind_assistant_runtime_actions(
     orchestrator: AtlasConversationOrchestrator,
     push_to_talk_controller: PushToTalkController,
     config_provider: Callable[[], AtlasConfig] | None = None,
+    screen_context_observer: ScreenContextObserver | None = None,
 ) -> None:
     def active_config() -> AtlasConfig:
         return config_provider() if config_provider else config
@@ -371,6 +407,9 @@ def _bind_assistant_runtime_actions(
             push_to_talk_state=push_to_talk_controller.state.value,
             last_error=orchestrator.last_error,
             realtime_latency=orchestrator.latency_snapshot,
+            screen_context_paused=(
+                screen_context_observer.paused if screen_context_observer else False
+            ),
         )
 
     set_ptt_state_listener = getattr(push_to_talk_controller, "set_state_listener", None)
@@ -396,6 +435,45 @@ def _bind_assistant_runtime_actions(
         on_down=handle_ptt_down,
         on_up=handle_ptt_up,
         on_cancel=handle_ptt_cancel,
+    )
+
+    def pause_screen_context() -> dict[str, object]:
+        current_config = active_config()
+        if screen_context_observer is None:
+            return {
+                "success": False,
+                "message": "Screen context runtime is not configured.",
+            }
+        screen_context_observer.pause()
+        sync_assistant_status()
+        return {
+            "success": True,
+            "message": "Screen context paused.",
+            "screen_context_enabled": current_config.screen_context_enabled,
+            "screen_context_state": "paused" if current_config.screen_context_enabled else "off",
+        }
+
+    def resume_screen_context() -> dict[str, object]:
+        current_config = active_config()
+        if screen_context_observer is None:
+            return {
+                "success": False,
+                "message": "Screen context runtime is not configured.",
+            }
+        screen_context_observer.resume()
+        sync_assistant_status()
+        return {
+            "success": True,
+            "message": "Screen context resumed."
+            if current_config.screen_context_enabled
+            else "Screen context is disabled in settings.",
+            "screen_context_enabled": current_config.screen_context_enabled,
+            "screen_context_state": "on" if current_config.screen_context_enabled else "off",
+        }
+
+    tray_app.bind_assistant_screen_context_handlers(
+        on_pause=pause_screen_context,
+        on_resume=resume_screen_context,
     )
 
     def retry_recovery() -> dict[str, object]:
@@ -582,7 +660,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         memory.close()
         return 1
 
-    registry = build_default_registry(config=config, memory=memory, memory_ui=tray_app.memory_ui)
+    screen_context_observer = build_screen_context_observer_from_config(config)
+    registry = build_default_registry(
+        config=config,
+        memory=memory,
+        memory_ui=tray_app.memory_ui,
+        screen_context_observer=screen_context_observer,
+    )
     tool_bridge = build_tool_bridge(
         registry=registry,
         config=config,
@@ -623,6 +707,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         orchestrator.realtime_client.config = next_config
         orchestrator.wake_word_listener.config = next_config
         push_to_talk_controller.config = next_config
+        screen_context_observer.settings = ScreenContextSettings.from_config(next_config)
         if tray_app.settings_controller is not None:
             tray_app.settings_controller.config = next_config
         if previous_mode != next_mode:
@@ -641,6 +726,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             memory_enabled=memory.effective_enabled,
             last_error=orchestrator.last_error,
             realtime_latency=orchestrator.latency_snapshot,
+            screen_context_paused=screen_context_observer.paused,
         )
 
     tray_app.add_settings_saved_listener(handle_settings_saved)
@@ -649,6 +735,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         config=config,
         orchestrator=orchestrator,
         tool_bridge=tool_bridge,
+        screen_context_observer=screen_context_observer,
+        config_provider=current_config,
+        push_to_talk_state=lambda: push_to_talk_controller.state.value,
     )
     _bind_assistant_runtime_actions(
         tray_app,
@@ -656,6 +745,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         orchestrator=orchestrator,
         push_to_talk_controller=push_to_talk_controller,
         config_provider=current_config,
+        screen_context_observer=screen_context_observer,
     )
     tray_app.bind_lifecycle(
         lifecycle,
@@ -667,6 +757,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         memory_enabled=lambda: memory.effective_enabled,
         last_error=lambda: orchestrator.last_error,
         realtime_latency=lambda: orchestrator.latency_snapshot,
+        screen_context_paused=lambda: screen_context_observer.paused,
     )
     try:
         live_wake_word_detected = threading.Event()

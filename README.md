@@ -40,6 +40,14 @@ onaysiz click/type/hotkey/close tab;
 Chrome, WhatsApp ve Spotify icin semantic desktop action ceviricileri eklendi.
 Daha derin Chrome DOM/sekme state'i ve WhatsApp/Spotify element-level kontrolu
 future extension veya Windows UI Automation adapterleriyle ele alinacak.
+Phase 23+ plani ile sonraki urun hedefi canli ekran baglami ve agentic app
+control'dur: Atlas kullanici izniyle aktif ekran/pencereyi okuyacak, UIA/OCR
+ve gorsel muhakeme ile uygulama ekranini anlayacak, Spotify gibi hazir tool'u
+olmayan durumlarda observe-act-observe dongusuyle kullanici hedefini
+tamamlayabilecektir. Phase 23 ilk source slice'i ile `atlas/vision` altinda
+fake-first screen context modelleri, fake screenshot/window/text provider
+sozlesmeleri, config adaylari ve masked `screen.observe` tool'u eklendi; default
+kapali kalir ve unit testlerde gercek ekran goruntusu almaz.
 
 Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
 denenir. Real desktop shell varsayilan degildir;
@@ -63,6 +71,8 @@ Yeni bir calismaya baslamadan once su dosyalari oku:
 - `CurrentState.md`: projenin guncel ozeti.
 - `FullAtlasImplementationPlan.md`: tam Atlas implementation plani.
 - `AtlasPlanTracer.md`: son yapilan is, mevcut asama ve kesin sonraki adim.
+- `docs/phase23_live_screen_agentic_app_control_plan.md`: canli ekran gorusu
+  ve agentic app control icin Phase 23-30 yol haritasi.
 
 ## Mimari
 
@@ -72,6 +82,10 @@ Yeni bir calismaya baslamadan once su dosyalari oku:
   adapterleri.
 - `atlas/realtime`: OpenAI Realtime API icin client/session/event/tool bridge skeletonlari.
 - `atlas/tools`: BaseTool, ToolRegistry ve ilk guvenli tool implementasyonlari.
+- `atlas/vision` ve `atlas/agent`: Phase 23+ icin canli ekran algilama, UI
+  scene model, element targeting ve observe-act-observe agentic action loop
+  katmanlari. `atlas/vision` ilk dilimde fake-first active-window metadata,
+  screenshot metadata ve masked text preview modellerini tasir.
 - `atlas/safety`: risk seviyeleri, safety policy, legacy confirmation yonetimi,
   audit eventleri ve masking. Product runtime HIGH risk aksiyonlarda onay
   istemez.
@@ -118,7 +132,8 @@ Mevcut tool'lar ve guvenlik sinirlari:
 - `filesystem.open_folder`: User-home-only safe path policy. Dosya silme, tasima, yazma yoktur. MEDIUM risk.
 - `whatsapp.message`: draft_message guvenli draft olarak kalir. send_message disabled kalir. HIGH risk.
 - `powershell.disabled`: Default disabled. Arbitrary execution yoktur. HIGH risk.
-- `screen.placeholder`: Gercek ekran erisimi yoktur. Passive MEDIUM, control HIGH risk.
+- `screen.placeholder`: Legacy placeholder olarak gercek ekran erisimi yoktur.
+  Phase 23+ yeni `screen.observe`/UIA/OCR/agentic action planina tasinir.
 - `memory.manage`: Delete/clear/disable HIGH risk; set_preference MEDIUM risk.
 
 ## Guvenlik Modeli
@@ -229,6 +244,12 @@ ATLAS_TELEMETRY_ENABLED=true
 ATLAS_TELEMETRY_PATH=atlas_telemetry.jsonl
 ATLAS_TELEMETRY_MAX_EVENTS=1000
 ATLAS_TELEMETRY_MAX_FILE_BYTES=262144
+ATLAS_SCREEN_CONTEXT_ENABLED=false
+ATLAS_SCREEN_CAPTURE_PROVIDER=fake
+ATLAS_SCREEN_OBSERVE_INTERVAL_MS=1000
+ATLAS_SCREEN_MAX_FRAME_BYTES=262144
+ATLAS_SCREEN_MAX_TEXT_BLOCKS=20
+ATLAS_SCREEN_MAX_METADATA_ITEMS=50
 ATLAS_DESKTOP_SHELL_BACKEND=headless
 ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS=true
 ```
@@ -241,6 +262,12 @@ Telemetry yalnizca local JSONL dosyasina yazilir; internet'e gonderilmez.
 Secret degerleri maskelenir, kullanici metni/komut benzeri alanlar full metin
 yerine preview + length formatinda tutulur. `ATLAS_TELEMETRY_ENABLED=false`
 yeni metric event yazimini kapatir.
+
+Screen context default kapali gelir. `ATLAS_SCREEN_CONTEXT_ENABLED=true`
+yapildiginda bu ilk dilimde yalnizca `fake` provider desteklenir; `screen.observe`
+aktif pencere ozetini, screenshot metadata'sini ve masked text preview'larini
+dondurur. Full screenshot bytes, kalici ekran kaydi, mouse/klavye veya desktop
+mutation yoktur.
 
 Desktop shell secenekleri:
 
@@ -1089,6 +1116,8 @@ Phase 21 aktif urun yonudur. Ayrintili plan:
 `docs/phase21_wake_word_ui_control_plan.md`.
 Phase 22 bilgisayar/app kontrol plani:
 `docs/phase22_controlled_computer_app_actions_plan.md`.
+Phase 23+ live screen ve agentic app control plani:
+`docs/phase23_live_screen_agentic_app_control_plan.md`.
 
 Hedefler:
 
@@ -1181,6 +1210,47 @@ Guvenlik sinirlari:
 - Daha derin Chrome DOM click/tab enumeration ve WhatsApp/Spotify element-level
   kontrolu future extension/DevTools veya Windows UI Automation adapter
   kapsamindadir.
+
+## Phase 23+ Live Screen ve Agentic App Control Plani
+
+Phase 23+ hedefi Atlas'i ekrani anlayarak uygulama icinde islem yapabilen
+guclu bir kisisel asistana donusturmektir. Atlas, kullanici izniyle canli ekran
+baglami okuyacak; aktif pencere, UI Automation/accessibility tree, OCR metni ve
+gorsel sahne bilgisini birlestirerek app-specific tool olmayan durumlarda bile
+islem yapabilecektir. Ilk source slice tamamlandi: `screen.observe`, config
+adaylari ve fake-first `atlas/vision` provider sozlesmeleri artik vardir.
+
+Modern calisma modeli:
+
+1. Once semantic tool veya app-specific adapter kullan.
+2. Yoksa Windows UI Automation/accessibility element'lerini kullan.
+3. Yetmezse OCR/vision ile ekrandaki hedefi bul.
+4. Son care olarak active-window scoped coordinate action kullan.
+5. Her adimdan sonra ekrani tekrar oku ve sonucu verify et.
+
+Planlanan fazlar:
+
+- Phase 23: Live screen context foundation, masked `screen.observe`, active
+  window metadata, screen context UI indicator ve pause/resume. Ilk source
+  slice fake provider ve unit testlerle tamamlandi; UI indicator/pause sonraki
+  dilimdedir.
+- Phase 24: UIA/OCR scene model, `ui.inspect`, element targeting ve confidence
+  policy.
+- Phase 25: Vision-guided action loop, `TaskPlan`, bounded/cancel edilebilir
+  observe-act-observe executor.
+- Phase 26: Spotify, Chrome/Edge, WhatsApp, File Explorer, VS Code ve web/media
+  common app packs.
+- Phase 27: Workflow memory ve secret saklamayan routine'ler.
+- Phase 28: App automation benchmark, sensitive-screen QA ve release artifact.
+- Phase 29: Event-driven sampling, model routing, latency/CPU budget ve crash
+  recovery.
+- Phase 30: Gunluk bilgisayar islerini verified agentic control ile tamamlayan
+  guclu Atlas release'i.
+
+Referans acceptance ornegi: Atlas'in Spotify search tool'u olmasa bile
+"Spotify'da Daft Punk Get Lucky ara ve cal" isteginde Spotify'i acmasi, ekranda
+arama alanini bulmasi, metni yazmasi, sonucu acmasi ve playback durumunu verify
+etmesi.
 
 ## Historical Phase 9 Windows Paketleme ve Startup
 
@@ -1310,21 +1380,27 @@ Fake-first/test stratejisi:
   ve media key aksiyonlari; onay istemez.
 - `app.desktop_action`: Chrome, WhatsApp, Spotify ve active window icin
   semantic hotkey/text/media aksiyonlari.
+- `screen.observe`: Screen context acikken fake provider uzerinden aktif pencere
+  metadata'si, screenshot metadata'si ve masked visible text preview dondurur;
+  full screenshot dump veya kayit yoktur.
 - `youtube.search`: YouTube search veya canonical video watch URL akisi.
 - `filesystem.open_folder`: User-home altindaki mevcut klasoru acma; dosya
   silme/tasima/yazma yok.
 - `whatsapp.message`: Manuel draft bilgisi hazirlar; gercek send disabled ve HIGH risk.
 - `powershell.disabled`: Allowlist adapter plani var, execution yok.
-- `screen.placeholder`: Passive/control action risk modeli var, screen access yok.
+- `screen.placeholder`: Legacy passive/control risk modeli var, screen access
+  yok; Phase 23+ yeni live screen context ve agentic action planina tasinir.
 - `memory.manage`: SQLite memory status/view, allowlist'li preference yazma,
   command history/summary snapshot'i, delete/clear ve enable/disable kontrolleri.
 
 ## Sonraki Branch Plani
 
-1. Phase 22 controlled computer/app action manual QA: ses, Bluetooth,
-   Chrome tab/search, WhatsApp chat search, Spotify media ve active-window
-   click/type/hotkey akislarini target Windows ortaminda kaydet.
-2. Chrome extension/DevTools veya Windows UI Automation adapterleriyle
-   element-level app kontrolunu ekle.
-3. Phase 20 manual QA artifact'lerini release kaniti olarak koru ve real
-   API/audio/desktop/startup adimlarini explicit manual QA disinda calistirma.
+1. Phase 23 live screen context foundation'i tamamla: screen context UI
+   indicator, pause/resume control ve future real Windows capture adapter
+   kararini fake-first siniri bozmadan ekle.
+2. Phase 24/25 ile UIA/OCR element targeting ve observe-act-observe agentic
+   action loop'u ekle; Spotify search/play akisini referans acceptance olarak
+   kullan.
+3. Phase 22 controlled computer/app action manual QA sonucunu release kaniti
+   olarak koru ve real API/audio/desktop/screen mutation adimlarini explicit
+   manual QA disinda calistirma.

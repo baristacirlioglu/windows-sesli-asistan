@@ -1,8 +1,10 @@
 # v1.0 Release Checklist And Handoff
 
 Status: Automated gates passed through Phase 21E source scope; Phase 22
-computer/app control source scope is in progress. Not ready for release until
-real wake/UI/PTT/controlled action usage is manually verified.
+computer/app control source scope is in progress. Phase 23+ live screen and
+agentic app control is planned as the next major capability track. Not ready
+for release until real wake/UI/PTT/controlled action usage is manually
+verified.
 
 This checklist is the v1.0 release handoff. It consumes the Phase 19 runbook and
 the Phase 20 result artifact:
@@ -11,6 +13,7 @@ the Phase 20 result artifact:
 - QA results: `docs/phase20_real_windows_qa_results.md`
 - Phase 21 scope: `docs/phase21_wake_word_ui_control_plan.md`
 - Phase 22 scope: `docs/phase22_controlled_computer_app_actions_plan.md`
+- Phase 23+ scope: `docs/phase23_live_screen_agentic_app_control_plan.md`
 
 ## Release Gate
 
@@ -36,6 +39,7 @@ the Phase 20 result artifact:
 | UI push-to-talk | Phase 21 21D acceptance | PASS (source) | Off/hold/toggle/manual preference and fake-first callbacks |
 | Controlled browser/app actions | Phase 21 21E acceptance | PASS (source) | Typed, whitelisted, fake-first; real browser/app QA pending |
 | Controlled computer/app actions | Phase 22 acceptance | PASS (source slice) | System controls and direct active-window/app actions; no confirmation prompts; real desktop QA pending |
+| Live screen/agentic app control | Phase 23+ plan | PLANNED | Post-v1 capability track unless explicitly promoted; starts with safe `screen.observe` foundation |
 
 ## Known Issues And Handoff
 
@@ -46,7 +50,7 @@ the Phase 20 result artifact:
 | V1-KI-003 | Medium | Desktop shell | Open | Release owner | Accept if fallback behavior passes | `desktop` extra is optional; missing `pystray`/`pywebview` falls back to headless unless fallback is disabled. |
 | V1-KI-004 | Medium | Audio | Open | Release owner | Accept only with device QA evidence | Real microphone/speaker behavior depends on target hardware and remains manual. |
 | V1-KI-005 | Low | Startup | Open | Release owner | Accept only with manual install/remove evidence | Startup shortcut mutation is not automated and must be verified per user. |
-| V1-KI-006 | Medium | Tool capability | By design | Product owner | Accepted for v1.0 | WhatsApp send, PowerShell execution and legacy screen placeholder remain disabled; Atlas no longer asks for confirmation before actions. |
+| V1-KI-006 | Medium | Tool capability | By design | Product owner | Accepted for v1.0 | WhatsApp send, arbitrary PowerShell execution and legacy screen placeholder remain disabled; Phase 23+ plans safe live screen context and agentic app control. Atlas no longer asks for confirmation before actions. |
 | V1-KI-007 | Low | Telemetry | Open | Release owner | Accept if diagnostics review passes | Telemetry is local-only and diagnostics include summary, not raw JSONL. |
 | P20-KI-001 | Medium | First-run voice UX | Mitigated | Atlas | Accept with setup guidance | Frozen exe without `%LOCALAPPDATA%\Atlas\.env` starts in safe defaults and will not answer; runtime now prints setup hints, and user must add a rotated local key plus real audio/wake/realtime flags or use `--live-realtime-now`. |
 | P20-KI-002 | Medium | Wake word | Open | Atlas | Accept only with workaround documented | Windows speech recognizer may be missing on target Windows installs; configure Vosk/openWakeWord/Windows speech or use `--live-realtime-now` for wake-word-free live QA. |
@@ -75,6 +79,8 @@ the Phase 20 result artifact:
   do not require API key, real devices or desktop dependencies.
 - Real Windows QA is opt-in and manual because it can touch local devices,
   optional UI dependencies, OpenAI network and Startup shortcuts.
+- Phase 23+ screen observation and agentic app control must stay visible,
+  pausable, bounded, masked and fake-first in automated tests.
 - Diagnostics evidence should be referenced by local path or summary only; do
   not commit generated diagnostic bundles.
 - After Phase 20 manual QA and Phase 21E manual QA are completed, update the

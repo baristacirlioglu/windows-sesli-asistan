@@ -1,6 +1,6 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-10 (Phase 22 controlled computer/app actions)
+Son guncelleme: 2026-05-12 (Phase 23 live screen context foundation ilk source slice)
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
@@ -15,7 +15,11 @@ audit, telemetry ve diagnostics pathlerinin bundle/repo yerine
 
 Atlas; Windows'ta calisan, `Hey Atlas` ile uyanan, OpenAI Realtime uzerinden
 sesli konusan, yerel bilgisayar islemlerini guvenli tool'larla yapan ve
-kullanici tercihlerini hatirlayan masaustu asistanidir.
+kullanici tercihlerini hatirlayan masaustu asistanidir. Uzun vadeli hedefte
+Atlas, canli ekran baglamini izinli sekilde okuyabilen, sik kullanilan Windows
+uygulamalarinda hazir tool olmasa bile UI Automation, OCR ve vision-guided
+observe-act-observe dongusuyle kullanici hedefini tamamlayabilen guclu bir
+kisisel bilgisayar asistani olacaktir.
 
 ## Temel Ilkeler
 
@@ -27,6 +31,9 @@ kullanici tercihlerini hatirlayan masaustu asistanidir.
 - Lokal gelistirme ve CI mikrofon, ses cihazi veya gercek API zorunlulugu
   olmadan calisabilmelidir.
 - Her asama sonunda test ve tracer guncellenmelidir.
+- Screen/vision tabanli kontrol, kullaniciya gorunur ve durdurulabilir
+  olmalidir; kalici ekran kaydi varsayilan olmamali, diagnostics bounded ve
+  masked kalmalidir.
 
 ## Phase 0 - Isimlendirme ve Mimari Iskelet
 
@@ -854,6 +861,101 @@ Kabul sinirlari:
 - Daha derin Chrome DOM/sekme state'i ve WhatsApp/Spotify element-level
   kontrolu future Chrome extension/DevTools ve Windows UI Automation
   adapterlerine birakildi.
+
+## Phase 23+ - Live Screen ve Agentic App Control
+
+Durum: Devam ediyor; Phase 23 live screen context foundation ilk source slice
+tamamlandi.
+
+Ayrintili plan artifact'i:
+
+- `docs/phase23_live_screen_agentic_app_control_plan.md`
+
+Amac:
+
+- Atlas'in calisirken kullanici izniyle canli ekran baglami gorebilmesi.
+- Aktif pencere, uygulama, UI elementleri, OCR metinleri ve accessibility
+  tree'yi birlestirerek ekran durumunu anlayabilmesi.
+- Hazir Spotify/WhatsApp/Chrome tool'u olmadiginda bile AI/vision muhakemesi
+  ve controlled desktop action loop ile kullanici hedefini tamamlayabilmesi.
+- Her adimi ekrani tekrar okuyarak verify eden, durdurulabilir ve bounded bir
+  personal computer-use agent katmani kurmak.
+
+Fazlar:
+
+- Phase 23 Live Screen Context Foundation:
+  - screen capture adapter contract'i,
+  - foreground window metadata,
+  - masked `screen.observe` tool'u,
+  - screen context on/off UI indicator,
+  - pause/resume control,
+  - fake screenshot/window tests.
+- Phase 24 UIA/OCR Element Targeting:
+  - Windows UI Automation adapter contract'i,
+  - OCR provider contract'i,
+  - `ScreenScene` modeli,
+  - `ui.inspect` tool'u,
+  - confidence-based element finder.
+- Phase 25 Vision-Guided Action Loop:
+  - `TaskPlan` ve `ActionStep` modelleri,
+  - `app.agentic_action` veya `computer.use` tool'u,
+  - semantic tool -> app adapter -> UIA -> OCR/vision -> coordinate fallback
+    karar sirasi,
+  - observe-act-observe verify dongusu,
+  - max step/duration, wrong-window, low-confidence ve cancel guard'lari.
+- Phase 26 Common App Packs:
+  - Spotify search/play ve playback verify,
+  - Chrome/Edge tab/search/page element flows,
+  - WhatsApp chat search/draft/read-visible-summary,
+  - File Explorer search/open,
+  - VS Code project/file/terminal focus,
+  - YouTube/web media ve chat/media uygulamalari.
+- Phase 27 Workflow Memory:
+  - app tercihleri,
+  - favori playlist/klasor/contact alias'lari,
+  - secret saklamayan routine modelleri.
+- Phase 28 Reliability/Safety/Evaluation:
+  - app automation benchmark,
+  - sensitive-screen matrix,
+  - multi-monitor ve DPI QA,
+  - release artifact'leri.
+- Phase 29 Production Hardening:
+  - event-driven sampling,
+  - model routing,
+  - latency/CPU budget,
+  - crash recovery.
+- Phase 30 Powerful Personal Assistant Release:
+  - gunluk bilgisayar islerinde verified, ekran-goruslu, tool-less fallback
+    yapabilen Atlas release'i.
+
+Kabul sinirlari:
+
+- Unit testler gercek ekran, mouse, keyboard veya app mutation yapmaz.
+- Screen context kullaniciya gorunur ve tek aksiyonla durdurulabilir olur.
+- Full-screen recording varsayilan olarak tutulmaz; diagnostics masked kalir.
+- Odeme, satin alma, dosya silme, mesaj gonderme, admin/system mutation ve
+  gizli veri okuma explicit user intent ve policy gate disinda otomatik
+  tamamlanmaz.
+- Spotify ornegi referans acceptance flow'dur: Atlas, direct Spotify search
+  tool'u olmasa bile ekrandaki search alanini bulur, sarki adini yazar, sonucu
+  acar ve playback durumunu verify eder.
+
+Tamamlanan ilk source slice ciktilari:
+
+- `atlas/vision` altinda fake-first screen context foundation kuruldu:
+  active-window metadata modeli, bounds modeli, screenshot metadata modeli,
+  masked text block modeli, fake screenshot provider, fake foreground window
+  provider, fake visible text provider ve `ScreenContextObserver`.
+- `screen.observe` tool'u default registry'ye eklendi. Screen context kapaliyken
+  provider cagirmadan reddeder; acikken fake provider uzerinden active window
+  summary, screenshot metadata ve masked visible text preview dondurur.
+- Config adaylari eklendi:
+  `ATLAS_SCREEN_CONTEXT_ENABLED`, `ATLAS_SCREEN_CAPTURE_PROVIDER`,
+  `ATLAS_SCREEN_OBSERVE_INTERVAL_MS`, `ATLAS_SCREEN_MAX_FRAME_BYTES`,
+  `ATLAS_SCREEN_MAX_TEXT_BLOCKS`, `ATLAS_SCREEN_MAX_METADATA_ITEMS`.
+- Unit testler gercek ekran, mouse, klavye, API, audio veya app mutation
+  kullanmadan disabled-mode, fake provider, masking, metadata-only screenshot
+  ve registry schema davranisini dogrular.
 
 ## Surekli Handoff Kurali
 

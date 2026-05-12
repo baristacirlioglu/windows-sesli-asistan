@@ -3,7 +3,7 @@
 Status: Source slice implemented; confirmation gating removed by product decision
 Owner: Atlas
 Created: 2026-05-10
-Updated: 2026-05-10
+Updated: 2026-05-12
 
 ## Product Intent
 
@@ -109,9 +109,11 @@ Rules:
 
 1. Add manual QA evidence for volume, Bluetooth status/settings, active tab
    close and common app hotkeys on the target Windows machine.
-2. Add a Chrome-controlled profile or extension for tab list, close tab by
+2. Start Phase 23 live screen context foundation:
+   `docs/phase23_live_screen_agentic_app_control_plan.md`.
+3. Add a Chrome-controlled profile or extension for tab list, close tab by
    title, click element by accessible text and page state readback.
-3. Add Windows UI Automation app adapters for WhatsApp and Spotify with
+4. Add Windows UI Automation app adapters for WhatsApp and Spotify with
    explicit app focus/status checks.
-4. Add visual/screen readback before allowing broader coordinate-based click
+5. Add visual/screen readback before allowing broader coordinate-based click
    suggestions.

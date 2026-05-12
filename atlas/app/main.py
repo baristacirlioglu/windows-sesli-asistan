@@ -41,6 +41,7 @@ from atlas.tools.memory import MemoryTool
 from atlas.tools.powershell import PowerShellTool
 from atlas.tools.registry import ToolRegistry
 from atlas.tools.screen import ScreenTool
+from atlas.tools.screen_observe import ScreenObserveTool
 from atlas.tools.system_control import SystemControlTool
 from atlas.tools.whatsapp import WhatsAppTool
 from atlas.tools.youtube import YouTubeTool
@@ -72,6 +73,7 @@ def build_memory_service(config: AtlasConfig) -> AtlasMemory:
 
 def build_default_registry(
     *,
+    config: AtlasConfig | None = None,
     memory: AtlasMemory | None = None,
     memory_ui: HeadlessMemoryUI | None = None,
 ) -> ToolRegistry:
@@ -89,6 +91,7 @@ def build_default_registry(
         FileSystemTool(),
         PowerShellTool(),
         ScreenTool(),
+        ScreenObserveTool(config=config),
     ):
         registry.register(tool)
     if memory:
@@ -107,7 +110,7 @@ def build_tool_bridge(
         JsonlAuditSink(active_config.audit_log_path) if active_config.audit_log_path else None
     )
     return ToolBridge(
-        registry=registry or build_default_registry(),
+        registry=registry or build_default_registry(config=active_config),
         safety_policy=SafetyPolicy(
             confirm_high_risk=active_config.confirm_high_risk,
             high_risk_confirmation_timeout_seconds=active_config.confirmation_timeout_seconds,
@@ -130,8 +133,8 @@ def build_realtime_client(
     confirmation_ui: ConfirmationUI | None = None,
     telemetry: object | None = None,
 ) -> RealtimeClient:
-    active_registry = registry or build_default_registry(memory=memory)
     active_config = config or load_config()
+    active_registry = registry or build_default_registry(config=active_config, memory=memory)
     return RealtimeClient(
         config=active_config,
         registry=active_registry,
@@ -579,7 +582,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         memory.close()
         return 1
 
-    registry = build_default_registry(memory=memory, memory_ui=tray_app.memory_ui)
+    registry = build_default_registry(config=config, memory=memory, memory_ui=tray_app.memory_ui)
     tool_bridge = build_tool_bridge(
         registry=registry,
         config=config,

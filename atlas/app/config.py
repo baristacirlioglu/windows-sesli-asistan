@@ -84,6 +84,12 @@ class AtlasConfig:
     telemetry_path: str = DEFAULT_TELEMETRY_PATH
     telemetry_max_events: int = 1000
     telemetry_max_file_bytes: int = 262144
+    screen_context_enabled: bool = False
+    screen_capture_provider: str = "fake"
+    screen_observe_interval_ms: int = 1000
+    screen_max_frame_bytes: int = 262144
+    screen_max_text_blocks: int = 20
+    screen_max_metadata_items: int = 50
     desktop_shell_backend: str = "headless"
     desktop_shell_fallback_to_headless: bool = True
     assistant_window_on_start: bool = False
@@ -330,6 +336,29 @@ def load_config(env_file: str | Path | None = None) -> AtlasConfig:
         telemetry_max_file_bytes=_parse_int(
             _get_value("ATLAS_TELEMETRY_MAX_FILE_BYTES", file_values, settings_values),
             default=262144,
+        ),
+        screen_context_enabled=_parse_bool(
+            _get_value("ATLAS_SCREEN_CONTEXT_ENABLED", file_values, settings_values),
+            default=False,
+        ),
+        screen_capture_provider=(
+            _get_value("ATLAS_SCREEN_CAPTURE_PROVIDER", file_values, settings_values) or "fake"
+        ).casefold(),
+        screen_observe_interval_ms=_parse_int(
+            _get_value("ATLAS_SCREEN_OBSERVE_INTERVAL_MS", file_values, settings_values),
+            default=1000,
+        ),
+        screen_max_frame_bytes=_parse_int(
+            _get_value("ATLAS_SCREEN_MAX_FRAME_BYTES", file_values, settings_values),
+            default=262144,
+        ),
+        screen_max_text_blocks=_parse_int(
+            _get_value("ATLAS_SCREEN_MAX_TEXT_BLOCKS", file_values, settings_values),
+            default=20,
+        ),
+        screen_max_metadata_items=_parse_int(
+            _get_value("ATLAS_SCREEN_MAX_METADATA_ITEMS", file_values, settings_values),
+            default=50,
         ),
         desktop_shell_backend=(
             _get_value("ATLAS_DESKTOP_SHELL_BACKEND", file_values, settings_values) or "headless"

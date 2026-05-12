@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-10 (Phase 22 controlled computer/app actions baslatildi)
+Son guncelleme: 2026-05-12 (Phase 23 live screen context foundation ilk source slice)
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -95,7 +95,16 @@ aksiyonlarini onay istemeden, audit'li ve fake-first sinirda calistirir;
 Chrome, WhatsApp ve Spotify gibi sik kullanilan uygulamalar icin semantic
 hotkey/text/media aksiyonlari saglar. Daha derin Chrome DOM tiklama, tab
 listeleme ve WhatsApp/Spotify element-level kontrol future extension/UI
-Automation adapter kapsamina birakildi.
+Automation adapter kapsamina birakildi. 2026-05-12 itibariyla Phase 23+
+plani eklendi: Atlas'in calisirken kullanici izniyle canli ekran baglami
+okuyabilmesi, aktif pencere/UIA/OCR/gorsel sahne bilgisini birlestirebilmesi
+ve hazir tool olmayan durumlarda observe-act-observe agentic action loop ile
+Spotify gibi uygulamalarin icinde islem yapabilmesi yeni aktif urun yonudur.
+Phase 23 ilk source slice'i ile `atlas/vision` altinda fake-first screen
+context modelleri, fake screenshot/window/text provider sozlesmeleri, active
+window metadata modeli, config adaylari ve masked `screen.observe` tool'u
+eklendi. Default kapali kalir, unit testlerde gercek ekran goruntusu alinmaz ve
+tool full screenshot bytes veya kalici ekran kaydi dondurmez.
 
 ## Mevcut Mimari
 
@@ -106,6 +115,11 @@ Automation adapter kapsamina birakildi.
 - `atlas/realtime`: Realtime WebSocket/fake transport, client/session/event,
   instructions ve tool bridge katmani.
 - `atlas/tools`: BaseTool, ToolRegistry, tool schema ve ilk tool implementasyonlari.
+- `atlas/vision` ve `atlas/agent`: Phase 23+ icin canli ekran algilama, UI
+  scene model, element targeting ve agentic action loop katmanlari.
+  `atlas/vision` ilk dilimde fake-first active-window metadata, screenshot
+  metadata ve masked visible text preview modellerini tasir; UIA/OCR scene ve
+  agentic loop sonraki fazlardadir.
 - `atlas/safety`: risk seviyeleri, safety policy, legacy confirmation yonetimi,
   audit eventleri ve masking. Runtime policy HIGH risk aksiyonlari onay
   istemeden calistirir.
@@ -548,7 +562,11 @@ Automation adapter kapsamina birakildi.
   secimine baglandi; yine de default shell headless kalir ve desktop
   dependency'leri default kuruluma alinmadi.
 - Tool'larin tehlikeli bolumleri guvenlik nedeniyle disabled durumda:
-  WhatsApp send, PowerShell execution ve screen control gercek calismaz.
+  WhatsApp send ve arbitrary PowerShell execution gercek calismaz. Legacy
+  `screen.placeholder` hala gercek screenshot/OCR yapmaz. Yeni `screen.observe`
+  screen context acikken fake provider uzerinden masked aktif pencere/text
+  ozeti dondurur; real capture, UIA/OCR ve agentic action loop sonraki
+  dilimlerde kalir.
 - Memory store uygulama akisina, settings/memory privacy callback sinirina ve
   pywebview result/detail gorunumune baglandi.
 - Paketleme `--onedir` olarak build/smoke/readiness edilebilir durumdadir; son
@@ -575,7 +593,10 @@ Automation adapter kapsamina birakildi.
   uygulamalari icinde spesifik ama whitelisted/typed islemler yapabilmelidir.
   Wake-word-first runtime kismi Phase 21B ile, modern ana UI kismi Phase 21C
   ile ve product PTT UX kismi Phase 21D ile tamamlandi; controlled
-  browser/app action dilimi siradadir.
+  browser/app action dilimi Phase 21E ile, ilk computer/app source slice'i
+  Phase 22 ile tamamlandi. Yeni aktif hedef Phase 23+ ile Atlas'in canli ekran
+  baglamini anlayip app-specific tool olmayan durumlarda da AI/vision fallback
+  ile islem yapabilmesidir.
 
 ## Dogrulama Komutlari
 
@@ -654,6 +675,36 @@ Phase 21D kapsaminda degisen/eklenen ana dosyalar:
 - `AtlasPlanTracer.md`
 - `docs/phase21_wake_word_ui_control_plan.md`
 - `docs/v1_release_checklist.md`
+
+Phase 23+ planlama kapsaminda degisen/eklenen ana dosyalar:
+
+- `docs/phase23_live_screen_agentic_app_control_plan.md` (yeni)
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+- `docs/v1_release_checklist.md`
+
+Phase 23 live screen context foundation ilk source slice kapsaminda
+degisen/eklenen ana dosyalar:
+
+- `atlas/vision/__init__.py` (yeni)
+- `atlas/vision/models.py` (yeni)
+- `atlas/vision/screen_capture.py` (yeni)
+- `atlas/vision/window_context.py` (yeni)
+- `atlas/vision/ocr.py` (yeni)
+- `atlas/vision/context.py` (yeni)
+- `atlas/tools/screen_observe.py` (yeni)
+- `atlas/app/config.py`
+- `atlas/app/main.py`
+- `atlas/tests/test_phase23_live_screen_context.py` (yeni)
+- `.env.example`
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
 
 Phase 20 kapsaminda degisen/eklenen ana dosyalar:
 
@@ -809,24 +860,16 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-10 tarihinde Phase 22 ilk source slice tamamlandiktan sonra:
+2026-05-12 tarihinde Phase 23 live screen context foundation ilk source
+slice'i tamamlandiktan sonra:
 
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest -q` basarili oldu; 265 test gecti.
-- `python -m atlas.app.main --release-smoke` basarili oldu; exit code 0.
-- `python -m atlas.app.main --release-readiness` basarili oldu; exit code 0.
-  Kaynak ortamda real Realtime/audio ayarlari secili gorundu, ancak readiness
-  sadece inspect/report yapti; network veya audio stream acilmadi.
-- `python scripts/build.py` basarili oldu; ruff format check, ruff lint,
-  pytest, PyInstaller build ve build icindeki frozen smoke gecti.
-  Build icindeki frozen smoke basarili oldu.
+- `python -m pytest -q` basarili oldu; 273 test gecti.
 
 ## Kesin Sonraki Asama
 
-Phase 22 controlled computer/app action dilimini target Windows uzerinde manual
-QA ile dogrula: ses arttir/azalt/set/mute, Bluetooth settings/status/on/off,
-Chrome tab/search, WhatsApp chat search, Spotify media ve active-window
-click/type/hotkey akislarini kaydet. Sonraki teknik derinlesme Chrome
-extension/DevTools ve Windows UI Automation adapterleriyle element-level app
-kontroludur. Phase 20 manual QA artifact'leri release kaniti olarak korunur;
-real API/audio/desktop mutation adimlari explicit manual QA kapsaminda kalir.
+Phase 23 foundation'i tamamlayacak sonraki dilim: screen context on/off UI
+indicator ve pause/resume control'u ana/tray yuzeyine bagla, ardindan Phase 24
+UIA/OCR scene modeline gec. Phase 22 manual QA artifact'leri release kaniti
+olarak korunur; real API/audio/desktop/screen mutation adimlari explicit manual
+QA kapsaminda kalir.

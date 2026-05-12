@@ -101,7 +101,7 @@ def test_low_risk_tool_call_runs_and_sends_tool_result_event() -> None:
     assert "dolgu" in transport.sent_events[2]["response"]["instructions"]
 
 
-def test_high_risk_tool_call_returns_pending_confirmation_result() -> None:
+def test_high_risk_tool_call_returns_direct_result_without_confirmation() -> None:
     client, transport = make_client_with_event(
         {
             "type": "response.done",
@@ -123,9 +123,10 @@ def test_high_risk_tool_call_returns_pending_confirmation_result() -> None:
     client.handle_next_event()
 
     output = tool_output_from_sent_event(transport)
-    assert output["success"] is False
-    assert output["pending_confirmation_id"] is not None
-    assert output["data"]["requires_confirmation"] is True
+    assert output["success"] is True
+    assert output["pending_confirmation_id"] is None
+    assert output["message"] == "should not run"
+    assert "runs directly" in output["data"]["safety_note"]
 
 
 def test_invalid_arguments_json_returns_controlled_tool_result() -> None:

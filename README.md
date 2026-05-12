@@ -7,7 +7,7 @@ Bu branch varsayilan olarak gercek Realtime API baglantisi, gercek wake word
 model dosyasi, gercek audio cihaz zorunlulugu, WhatsApp gonderimi, PowerShell
 komut calistirma ve ekran kontrolu yapmaz. Phase 1-8 ile Realtime adapter,
 fake-first audio, wake word, orchestration, tool guvenlik sinirlari,
-confirmation/audit/masking, SQLite memory, persisted settings ve desktop shell
+legacy confirmation/audit/masking, SQLite memory, persisted settings ve desktop shell
 adapter sinirlari eklendi. Phase 17 itibariyla PyInstaller `--onedir`
 paketleme, Windows Startup folder shortcut yonetimi, AppData/user-data path
 resolution, first-run guvenli varsayimlari ve genisletilmis release smoke testi
@@ -33,14 +33,21 @@ assistant view ile senkron kalir ve tercih non-secret settings'e yazilir.
 Phase 21E ile controlled browser/app actions'in ilk guvenli dilimi tamamlandi:
 typed browser URL/web search/YouTube search akisleri default veya whitelisted
 browser hedeflerine gider; typed app actions whitelisted app launch ve VS Code
-proje klasoru acma davranisini fake-first adapter sinirinda sunar. Raw
-screen/keyboard/mouse automation hala kapali ve future HIGH risk confirmation
-sinirinda kalir. Phase 22 ile bilgisayar ve populer app kontrolu baslatildi:
-ses arttir/azalt/set/mute, Bluetooth settings/status ve confirmed Bluetooth
-on/off; aktif pencere icin confirmation-gated click/type/hotkey/close tab;
+proje klasoru acma davranisini fake-first adapter sinirinda sunar. Phase 22 ile
+bilgisayar ve populer app kontrolu baslatildi: ses arttir/azalt/set/mute,
+Bluetooth settings/status ve onaysiz Bluetooth on/off; aktif pencere icin
+onaysiz click/type/hotkey/close tab;
 Chrome, WhatsApp ve Spotify icin semantic desktop action ceviricileri eklendi.
 Daha derin Chrome DOM/sekme state'i ve WhatsApp/Spotify element-level kontrolu
 future extension veya Windows UI Automation adapterleriyle ele alinacak.
+Phase 23+ plani ile sonraki urun hedefi canli ekran baglami ve agentic app
+control'dur: Atlas kullanici izniyle aktif ekran/pencereyi okuyacak, UIA/OCR
+ve gorsel muhakeme ile uygulama ekranini anlayacak, Spotify gibi hazir tool'u
+olmayan durumlarda observe-act-observe dongusuyle kullanici hedefini
+tamamlayabilecektir. Phase 23 ilk source slice'i ile `atlas/vision` altinda
+fake-first screen context modelleri, fake screenshot/window/text provider
+sozlesmeleri, config adaylari ve masked `screen.observe` tool'u eklendi; default
+kapali kalir ve unit testlerde gercek ekran goruntusu almaz.
 
 Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
 denenir. Real desktop shell varsayilan degildir;
@@ -64,6 +71,8 @@ Yeni bir calismaya baslamadan once su dosyalari oku:
 - `CurrentState.md`: projenin guncel ozeti.
 - `FullAtlasImplementationPlan.md`: tam Atlas implementation plani.
 - `AtlasPlanTracer.md`: son yapilan is, mevcut asama ve kesin sonraki adim.
+- `docs/phase23_live_screen_agentic_app_control_plan.md`: canli ekran gorusu
+  ve agentic app control icin Phase 23-30 yol haritasi.
 
 ## Mimari
 
@@ -73,11 +82,16 @@ Yeni bir calismaya baslamadan once su dosyalari oku:
   adapterleri.
 - `atlas/realtime`: OpenAI Realtime API icin client/session/event/tool bridge skeletonlari.
 - `atlas/tools`: BaseTool, ToolRegistry ve ilk guvenli tool implementasyonlari.
-- `atlas/safety`: risk seviyeleri, safety policy, confirmation yonetimi, audit
-  eventleri ve masking.
+- `atlas/vision` ve `atlas/agent`: Phase 23+ icin canli ekran algilama, UI
+  scene model, element targeting ve observe-act-observe agentic action loop
+  katmanlari. `atlas/vision` ilk dilimde fake-first active-window metadata,
+  screenshot metadata ve masked text preview modellerini tasir.
+- `atlas/safety`: risk seviyeleri, safety policy, legacy confirmation yonetimi,
+  audit eventleri ve masking. Product runtime HIGH risk aksiyonlarda onay
+  istemez.
 - `atlas/memory`: SQLite migration'li memory store, preferences, command history
   ve conversation summary servisleri.
-- `atlas/ui`: tray/status, settings, diagnostics, confirmation ve memory UI
+- `atlas/ui`: tray/status, settings, diagnostics, legacy confirmation ve memory UI
   placeholder modulleri.
 - `atlas/packaging`: PyInstaller bundle path resolution, Windows Startup
   shortcut yonetimi, release smoke testi ve release readiness kontrolleri.
@@ -118,7 +132,8 @@ Mevcut tool'lar ve guvenlik sinirlari:
 - `filesystem.open_folder`: User-home-only safe path policy. Dosya silme, tasima, yazma yoktur. MEDIUM risk.
 - `whatsapp.message`: draft_message guvenli draft olarak kalir. send_message disabled kalir. HIGH risk.
 - `powershell.disabled`: Default disabled. Arbitrary execution yoktur. HIGH risk.
-- `screen.placeholder`: Gercek ekran erisimi yoktur. Passive MEDIUM, control HIGH risk.
+- `screen.placeholder`: Legacy placeholder olarak gercek ekran erisimi yoktur.
+  Phase 23+ yeni `screen.observe`/UIA/OCR/agentic action planina tasinir.
 - `memory.manage`: Delete/clear/disable HIGH risk; set_preference MEDIUM risk.
 
 ## Guvenlik Modeli
@@ -127,33 +142,31 @@ Risk seviyeleri:
 
 - `LOW`: direkt calisabilir.
 - `MEDIUM`: calisabilir, loglanir ve kullaniciya aciklama tasir.
-- `HIGH`: confirmation olmadan calismaz.
+- `HIGH`: dogrudan calisir, audit/masking notu tasir ve Atlas kullanicidan onay istemez.
 
-`ConfirmationManager`, pending action olusturur ve lifecycle'i deterministik
-tutar:
+`ConfirmationManager` legacy/test adapter sinirinda durur. Product runtime
+`ToolBridge` tarafinda pending action olusturmaz:
 
-- `pending`: HIGH risk tool cagrisi UI state'ine eklenir, tool calismaz.
-- `approved`: sadece pending id onaylanirsa tool execution sinirina gecilir.
-- `cancelled`: pending id kapatilir, tool calismaz.
-- `timed_out`: timeout dolduysa pending id kapatilir, sonradan approve calismaz.
+- HIGH risk tool cagrisi direkt execution sinirina gecer.
+- `confirm_high_risk` ve confirmation timeout ayarlari legacy/no-op uyumluluk
+  sinirinda kalir; settings shell artik bu onay kontrollerini gostermez.
+- Audit eventleri ve hassas veri masking davranisi korunur.
 
 `atlas/ui/confirmation.py` icindeki `HeadlessConfirmationUI` test ve default
-dev akisi icin pending confirmation state'i tutar. `atlas/ui/tray.py` ayni
-sozlesmeyi uygulayan minimal tray placeholder olarak derinlestirildi; lifecycle
-status, quick action eventleri ve settings view state'i fake-first sekilde
-tutulur. Real Windows shell adapteri opsiyonel `desktop` dependency grubundadir
-ve default headless davranisi bozmaz. High risk islem onaylansa bile WhatsApp
-send, PowerShell execution ve screen control gibi tehlikeli gercek
-implementasyonlar aktif degildir.
+dev akisi icin legacy pending confirmation state'i tutar. `atlas/ui/tray.py`
+ayni sozlesmeyi uygulayan minimal tray placeholder olarak derinlestirildi;
+lifecycle status, quick action eventleri ve settings view state'i fake-first
+sekilde tutulur. Real Windows shell adapteri opsiyonel `desktop` dependency
+grubundadir ve default headless davranisi bozmaz. WhatsApp send, PowerShell
+execution ve legacy screen placeholder gibi gercek implementasyonlar hala
+aktif degildir.
 
 Memory tarafinda `memory.manage` tool'u kullanilir. Memory view/status LOW risk
 kalir; preference yazma ve memory enable MEDIUM risk olarak loglanir; memory
-delete/clear/disable HIGH risk olup confirmation lifecycle'ina girer. Tool
-result ve audit payload'lari Phase 6 masking katmanindan gecmeye devam eder.
-Real shell modunda pywebview confirmation penceresi pending HIGH risk
-action'lari liste halinde gosterir; approve/cancel callback'i yine confirmation
-manager ve ToolBridge sinirindan gecer, kapandiktan sonra result/closed state
-daha acik gosterilir.
+delete/clear/disable HIGH risk olup onay istemeden uygulanir. Tool result ve
+audit payload'lari Phase 6 masking katmanindan gecmeye devam eder. Real shell
+modunda memory ve shutdown aksiyonlari confirmation penceresi acmadan callback
+sinirindan calisir.
 
 ## Kurulum
 
@@ -213,8 +226,8 @@ ATLAS_MEMORY_RECORD_CONVERSATION_SUMMARIES=true
 
 `ATLAS_MEMORY_PATH` altindaki SQLite dosyalari `.gitignore` ile takip disidir.
 `ATLAS_MEMORY_ENABLED=false` yazma davranisini devre disi birakir; mevcut store
-silinmez. Silme/clear islemleri `memory.manage` uzerinden HIGH risk confirmation
-sinirindan gecer.
+silinmez. Silme/clear islemleri `memory.manage` uzerinden HIGH risk olarak
+loglanir ve onay istemeden uygulanir.
 
 Phase 8 tray/settings ve diagnostics ayarlari:
 
@@ -231,6 +244,12 @@ ATLAS_TELEMETRY_ENABLED=true
 ATLAS_TELEMETRY_PATH=atlas_telemetry.jsonl
 ATLAS_TELEMETRY_MAX_EVENTS=1000
 ATLAS_TELEMETRY_MAX_FILE_BYTES=262144
+ATLAS_SCREEN_CONTEXT_ENABLED=false
+ATLAS_SCREEN_CAPTURE_PROVIDER=fake
+ATLAS_SCREEN_OBSERVE_INTERVAL_MS=1000
+ATLAS_SCREEN_MAX_FRAME_BYTES=262144
+ATLAS_SCREEN_MAX_TEXT_BLOCKS=20
+ATLAS_SCREEN_MAX_METADATA_ITEMS=50
 ATLAS_DESKTOP_SHELL_BACKEND=headless
 ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS=true
 ```
@@ -243,6 +262,12 @@ Telemetry yalnizca local JSONL dosyasina yazilir; internet'e gonderilmez.
 Secret degerleri maskelenir, kullanici metni/komut benzeri alanlar full metin
 yerine preview + length formatinda tutulur. `ATLAS_TELEMETRY_ENABLED=false`
 yeni metric event yazimini kapatir.
+
+Screen context default kapali gelir. `ATLAS_SCREEN_CONTEXT_ENABLED=true`
+yapildiginda bu ilk dilimde yalnizca `fake` provider desteklenir; `screen.observe`
+aktif pencere ozetini, screenshot metadata'sini ve masked text preview'larini
+dondurur. Full screenshot bytes, kalici ekran kaydi, mouse/klavye veya desktop
+mutation yoktur.
 
 Desktop shell secenekleri:
 
@@ -337,8 +362,8 @@ deterministik olarak calisir.
 
 Session update icinde Atlas instructions ve `ToolRegistry.realtime_schemas()`
 sonucu tools listesi gonderilir. Gelen function/tool call eventleri
-`ToolBridge` uzerinden calisir; HIGH risk tool'lar confirmation olmadan
-calismaz ve pending result modele `function_call_output` olarak bildirilir.
+`ToolBridge` uzerinden calisir; HIGH risk tool'lar onay istemeden calisir ve
+masked/direct result modele `function_call_output` olarak bildirilir.
 
 Testlerde `FakeRealtimeTransport` kullanilir. Bu sayede `session.created`,
 `session.updated`, function call, invalid JSON ve unknown tool senaryolari
@@ -563,9 +588,8 @@ python -m atlas.app.main --shell-backend pystray_pywebview
 python -m atlas.app.main --live-realtime-now --live-realtime-max-duration-seconds 180
 ```
 
-HIGH risk tool istekleri hem confirmation UI'da hem de sesli sonuc metninde
-"Bu islem icin onay gerekiyor. Atlas penceresindeki onayi bekliyorum." olarak
-gorunur. Onay gelmeden HIGH risk mutasyon calismaz.
+HIGH risk tool istekleri kullanicidan onay istemeden execution sinirina gecer;
+sonuc ve audit payload'lari maskelenir.
 
 ## Phase 4 Conversation Orchestration
 
@@ -619,7 +643,7 @@ asagida tool implementasyon sinirlarini derinlestirir.
 ## Phase 5 Tool Implementasyon Mimarisi
 
 Phase 5, tool'lari gercek desktop automation'a gecmeden derinlestirir. Ortak
-ilke: allowlist, validation, home-sandbox ve confirmation davranisi adapter
+ilke: allowlist, validation, home-sandbox ve audit davranisi adapter
 sinirinda deterministik olur; testlerde gercek uygulama, tarayici, Explorer,
 WhatsApp, PowerShell veya ekran kontrolu kullanilmaz.
 
@@ -644,8 +668,7 @@ Tool davranis sinirlari:
   home disi path ve destructive filesystem islemleri reddedilir.
 - `whatsapp.message`: `draft_message` sadece manuel inceleme icin draft bilgisi
   ve mesaji query icinde tasimayan safe draft URL'si hazirlar; mesaj gondermez.
-  `send_message` HIGH risk olarak
-  confirmation ister ve onaydan sonra bile bu branch'te disabled result doner.
+  `send_message` HIGH risk olarak onay istemeden disabled result doner.
 - `powershell.disabled`: Gercek PowerShell execution yoktur. Tool HIGH risk
   kalir; gelecekteki adapter icin `command_id`/structured `arguments`
   alanlari vardir, ancak enable edilmis command id listesi bostur.
@@ -658,8 +681,8 @@ Fake-first/test stratejisi:
 - App launch, browser, YouTube ve folder opener davranislari injected fake
   callable'larla dogrulanir.
 - Filesystem testleri `tmp_path` altinda user-home benzeri sandbox kurar.
-- WhatsApp send, PowerShell ve screen control icin confirmation/disabled akislari
-  `ToolBridge`, `SafetyPolicy` ve `ConfirmationManager` ile test edilir.
+- WhatsApp send, PowerShell ve screen control icin disabled/direct-run akislari
+  `ToolBridge` ve `SafetyPolicy` ile test edilir.
 - Tool schema, dynamic risk level, `ToolResult` data alanlari ve failure
   mesajlari deterministic pytest testleriyle kapsanir.
 
@@ -667,25 +690,22 @@ Gercek desktop automation, gercek WhatsApp gonderimi, gercek PowerShell
 execution, gercek screen control, gercek API, gercek mikrofon/speaker ve gercek
 wake word modeli bu phase'te kapsam disidir.
 
-## Phase 6 Safety, Audit ve Confirmation UI
+## Phase 6 Safety, Audit ve Legacy Confirmation UI
 
-Phase 6, HIGH risk tool cagrilarinin calisma oncesi UI/manager onayina
-baglanmasini, audit-friendly event formatini ve hassas veri maskelemesini
-kurar.
+Phase 6, audit-friendly event formatini, hassas veri maskelemesini ve legacy
+confirmation UI adapter sinirini kurdu. Product runtime bugunku kararla HIGH
+risk tool cagrilarini onay istemeden calistirir.
 
-Confirmation akisi:
+Guncel HIGH risk tool akisi:
 
 1. `ToolBridge` Realtime veya test eventinden tool adini ve argumentleri
    normalize eder.
 2. `SafetyPolicy` risk seviyesini degerlendirir. LOW/MEDIUM tool'lar mevcut
-   policy ile calisir; HIGH tool'lar `pending` doner.
-3. `ConfirmationManager`, timeout'lu `PendingAction` olusturur ve
-   `ConfirmationUI.show_confirmation(...)` ile headless/tray UI state'ine
-   ekler.
-4. `confirm_pending(id)` sadece pending ve timeout dolmamis action'i calistirir.
-   `cancel_pending(id)` ve `timeout_pending(id)` tool'u calistirmadan kapatir.
-5. Timeout sonrasi approve denemesi deterministic olarak `timed_out` result
-   doner.
+   policy ile calisir; HIGH tool'lar da direkt calisir.
+3. `ToolBridge`, result icine safety note ekler ve masked `tool_call.result`
+   audit event'i yazar.
+4. `ConfirmationManager` API'leri legacy/fake adapter icin korunur; normal
+   runtime path'i pending confirmation uretmez.
 
 Audit log formati `atlas.audit.v1` JSON object olarak tanimlidir. Her event su
 alanlari tasir: `schema_version`, `event_id`, `timestamp_utc`, `event_type`,
@@ -699,10 +719,8 @@ Kaydedilen event tipleri:
 - `tool_call.invalid`
 - `tool_call.blocked`
 - `tool_call.result`
-- `confirmation.pending`
-- `confirmation.approved`
-- `confirmation.cancelled`
-- `confirmation.timed_out`
+- Legacy adapter path'inde `confirmation.pending`, `confirmation.approved`,
+  `confirmation.cancelled`, `confirmation.timed_out`
 
 Masking stratejisi:
 
@@ -724,7 +742,8 @@ Fake-first/test stratejisi:
   tray dependency'si gerekmez.
 - Audit testleri `InMemoryAuditSink`, fake clock ve fake id factory ile
   deterministic calisir.
-- HIGH risk approve/cancel/timeout senaryolari fake tool ile dogrulanir.
+- HIGH risk direct-run ve legacy missing-confirmation senaryolari fake tool ile
+  dogrulanir.
 - Realtime tool result eventleri `FakeRealtimeTransport` ile serilestirilir ve
   hicbir test gercek OpenAI API, mikrofon, speaker, wake word modeli veya
   desktop automation kullanmaz.
@@ -778,8 +797,8 @@ Memory privacy ve kullanici kontrolleri:
   - `disable` ve `enable`: store seviyesinde memory yazma durumunu degistirir.
 - View result'lari full free-text yerine preview + length + truncated formatini
   kullanir.
-- Delete/clear/disable HIGH risk oldugu icin Realtime tool call akisi
-  confirmation olmadan store'u degistirmez.
+- Delete/clear/disable HIGH risk oldugu icin audit notu tasir ve onay
+  istemeden store'a uygulanir.
 - `HeadlessMemoryUI`, Phase 8 gercek tray/settings UI icin memory view,
   enable/disable ve delete event state sozlesmesini tutar; bu phase'te gercek
   Windows UI dependency'si eklenmedi.
@@ -790,9 +809,9 @@ Fake-first/test stratejisi:
   `tmp_path` ve deterministic clock ile dogrular.
 - Memory write/read/delete/disable testleri `:memory:` veya temp SQLite store
   kullanir.
-- `memory.manage` tests, `ToolBridge`, `SafetyPolicy`, `ConfirmationManager`,
-  `InMemoryAuditSink` ve `HeadlessMemoryUI` ile HIGH risk confirmation ve audit
-  masking davranisini dogrular.
+- `memory.manage` tests, `ToolBridge`, `SafetyPolicy`, `InMemoryAuditSink` ve
+  `HeadlessMemoryUI` ile HIGH risk direct-run ve audit masking davranisini
+  dogrular.
 - Realtime personalization testi `FakeRealtimeTransport` kullanir; session
   update instructions icinde preference context'i gorulur ama gercek network
   yoktur.
@@ -819,8 +838,8 @@ kurar:
 - `AtlasLifecycle.add_state_listener(...)`, tray placeholder'in lifecycle
   degisimlerini otomatik izlemesine izin verir.
 - `SettingsController` ve `HeadlessSettingsUI`; model, wake word provider,
-  audio input/output device, memory, confirmation policy ve diagnostic limit
-  ayarlarini validate edip settings store'a yazar.
+  audio input/output device, memory ve diagnostic limit ayarlarini validate
+  edip settings store'a yazar.
 - `atlas_settings.json`, secrets icermeyen persisted UI settings dosyasidir.
   `OPENAI_API_KEY` bu dosyadan okunmaz. Process env en yuksek onceliktedir,
   sonra settings JSON, sonra `.env`, sonra default degerler gelir.
@@ -851,17 +870,14 @@ kurar:
   status/settings/log kaynaklariyla masked ve bounded bundle uretimine
   baglamaya basladi.
 - Pywebview settings penceresi `SettingsController.save(...)` callback sinirina
-  baglandi; memory privacy action'lari `memory.manage` tool'u ve ToolBridge
-  confirmation lifecycle'i uzerinden gecmeden persistent store'u degistirmez.
+  baglandi; memory privacy action'lari `memory.manage` tool'u uzerinden onay
+  istemeden persistent store'a uygulanir.
 - Memory privacy view action'i ayri pywebview result/detail penceresinde status,
   preference, command history ve summary preview'larini gosterir. Disable,
-  delete_all ve benzeri HIGH risk action'lar confirmation pending olmadan store
-  mutasyonu yapmaz.
-- Pywebview confirmation penceresi memory HIGH risk pendingleri ve shutdown
-  quick action pendinglerini okunur pending action listesiyle gosterir;
-  approve/cancel sonrasi kalan pending varsa pencere onu one alir, yoksa
-  closed state'i netlestirir. Shutdown onay gelmeden lifecycle
-  `shutting_down` durumuna gecmez.
+  delete_all ve benzeri HIGH risk action'lar onay istemeden store'a uygulanir.
+- Pywebview confirmation penceresi legacy adapter sinirinda korunur; product
+  runtime memory ve shutdown akislarinda pending confirmation penceresi acmaz.
+  Shutdown quick action onay istemeden lifecycle `shutting_down` durumuna gecer.
 - Diagnostic result penceresi export path, package location, source count,
   included/missing/truncated source id'leri, source summary ve source-level
   byte/truncation detaylarini gosterir; bounded/masked export davranisi
@@ -1100,6 +1116,8 @@ Phase 21 aktif urun yonudur. Ayrintili plan:
 `docs/phase21_wake_word_ui_control_plan.md`.
 Phase 22 bilgisayar/app kontrol plani:
 `docs/phase22_controlled_computer_app_actions_plan.md`.
+Phase 23+ live screen ve agentic app control plani:
+`docs/phase23_live_screen_agentic_app_control_plan.md`.
 
 Hedefler:
 
@@ -1118,8 +1136,8 @@ Guvenlik sinirlari:
   mutation unit testlere alinmaz.
 - `--live-realtime-now` manual QA/debug bypass olarak kalir; product default
   wake-word-first davranistir.
-- Raw click/type/hotkey veya genel ekran kontrolu HIGH risk confirmation,
-  allowlist ve audit siniri olmadan eklenmez.
+- Raw click/type/hotkey veya genel ekran kontrolu typed allowlist, active-window
+  scope ve audit siniri disinda eklenmez; Atlas onay istemeden calisir.
 
 21B sonucu:
 
@@ -1176,21 +1194,63 @@ Guvenlik sinirlari:
 - Fake-first testler real browser/app acmadan Chrome'da YouTube arama, default
   URL validation, whitelisted app launch ve VS Code proje path policy
   davranisini dogrular.
-- Raw screen/keyboard/mouse automation hala kapali ve future HIGH risk
-  confirmation/allowlist/audit sinirinda kalir.
+- Phase 22 oncesi raw screen/keyboard/mouse automation kapaliydi; Phase 22'de
+  active-window scoped typed desktop automation onay istemeden baslatildi.
 
 22 sonucu:
 
 - `system.control`, ses arttir/azalt/set/mute, Bluetooth settings/status ve
-  confirmed Bluetooth on/off aksiyonlarini typed allowlist ile sunar.
+  onaysiz Bluetooth on/off aksiyonlarini typed allowlist ile sunar.
 - `desktop.automation`, aktif pencere click/type/key/hotkey, close tab/window
-  ve media key aksiyonlarini HIGH risk confirmation arkasina alir.
+  ve media key aksiyonlarini onay istemeden, audit'li ve fake-first sinirda
+  calistirir.
 - `app.desktop_action`, Chrome tab/search/navigation, WhatsApp chat search/new
   chat ve Spotify play/pause/next/previous semantic aksiyonlarini fake-first
   adapterlerle dogrular.
 - Daha derin Chrome DOM click/tab enumeration ve WhatsApp/Spotify element-level
   kontrolu future extension/DevTools veya Windows UI Automation adapter
   kapsamindadir.
+
+## Phase 23+ Live Screen ve Agentic App Control Plani
+
+Phase 23+ hedefi Atlas'i ekrani anlayarak uygulama icinde islem yapabilen
+guclu bir kisisel asistana donusturmektir. Atlas, kullanici izniyle canli ekran
+baglami okuyacak; aktif pencere, UI Automation/accessibility tree, OCR metni ve
+gorsel sahne bilgisini birlestirerek app-specific tool olmayan durumlarda bile
+islem yapabilecektir. Ilk source slice tamamlandi: `screen.observe`, config
+adaylari ve fake-first `atlas/vision` provider sozlesmeleri artik vardir.
+
+Modern calisma modeli:
+
+1. Once semantic tool veya app-specific adapter kullan.
+2. Yoksa Windows UI Automation/accessibility element'lerini kullan.
+3. Yetmezse OCR/vision ile ekrandaki hedefi bul.
+4. Son care olarak active-window scoped coordinate action kullan.
+5. Her adimdan sonra ekrani tekrar oku ve sonucu verify et.
+
+Planlanan fazlar:
+
+- Phase 23: Live screen context foundation, masked `screen.observe`, active
+  window metadata, screen context UI indicator ve pause/resume. Ilk source
+  slice fake provider ve unit testlerle tamamlandi; UI indicator/pause sonraki
+  dilimdedir.
+- Phase 24: UIA/OCR scene model, `ui.inspect`, element targeting ve confidence
+  policy.
+- Phase 25: Vision-guided action loop, `TaskPlan`, bounded/cancel edilebilir
+  observe-act-observe executor.
+- Phase 26: Spotify, Chrome/Edge, WhatsApp, File Explorer, VS Code ve web/media
+  common app packs.
+- Phase 27: Workflow memory ve secret saklamayan routine'ler.
+- Phase 28: App automation benchmark, sensitive-screen QA ve release artifact.
+- Phase 29: Event-driven sampling, model routing, latency/CPU budget ve crash
+  recovery.
+- Phase 30: Gunluk bilgisayar islerini verified agentic control ile tamamlayan
+  guclu Atlas release'i.
+
+Referans acceptance ornegi: Atlas'in Spotify search tool'u olmasa bile
+"Spotify'da Daft Punk Get Lucky ara ve cal" isteginde Spotify'i acmasi, ekranda
+arama alanini bulmasi, metni yazmasi, sonucu acmasi ve playback durumunu verify
+etmesi.
 
 ## Historical Phase 9 Windows Paketleme ve Startup
 
@@ -1315,26 +1375,32 @@ Fake-first/test stratejisi:
   aksiyonlari; whitelisted app alias'lari ve workspace/home altindaki mevcut
   VS Code proje klasorleri.
 - `system.control`: Ses arttir/azalt/set/mute, Bluetooth ayarlari/status ve
-  confirmed Bluetooth on/off allowlist aksiyonlari.
-- `desktop.automation`: HIGH risk confirmation arkasinda aktif pencere
-  click/type/key/hotkey, close tab/window ve media key aksiyonlari.
+  onaysiz Bluetooth on/off allowlist aksiyonlari.
+- `desktop.automation`: Aktif pencere click/type/key/hotkey, close tab/window
+  ve media key aksiyonlari; onay istemez.
 - `app.desktop_action`: Chrome, WhatsApp, Spotify ve active window icin
   semantic hotkey/text/media aksiyonlari.
+- `screen.observe`: Screen context acikken fake provider uzerinden aktif pencere
+  metadata'si, screenshot metadata'si ve masked visible text preview dondurur;
+  full screenshot dump veya kayit yoktur.
 - `youtube.search`: YouTube search veya canonical video watch URL akisi.
 - `filesystem.open_folder`: User-home altindaki mevcut klasoru acma; dosya
   silme/tasima/yazma yok.
 - `whatsapp.message`: Manuel draft bilgisi hazirlar; gercek send disabled ve HIGH risk.
-- `powershell.disabled`: Allowlist/confirmation adapter plani var, execution yok.
-- `screen.placeholder`: Passive/control action risk modeli var, screen access yok.
+- `powershell.disabled`: Allowlist adapter plani var, execution yok.
+- `screen.placeholder`: Legacy passive/control risk modeli var, screen access
+  yok; Phase 23+ yeni live screen context ve agentic action planina tasinir.
 - `memory.manage`: SQLite memory status/view, allowlist'li preference yazma,
   command history/summary snapshot'i, delete/clear ve enable/disable kontrolleri.
 
 ## Sonraki Branch Plani
 
-1. Phase 22 controlled computer/app action manual QA: ses, Bluetooth,
-   Chrome tab/search, WhatsApp chat search, Spotify media ve active-window
-   click/type/hotkey akislarini target Windows ortaminda kaydet.
-2. Chrome extension/DevTools veya Windows UI Automation adapterleriyle
-   element-level app kontrolunu ekle.
-3. Phase 20 manual QA artifact'lerini release kaniti olarak koru ve real
-   API/audio/desktop/startup adimlarini explicit manual QA disinda calistirma.
+1. Phase 23 live screen context foundation'i tamamla: screen context UI
+   indicator, pause/resume control ve future real Windows capture adapter
+   kararini fake-first siniri bozmadan ekle.
+2. Phase 24/25 ile UIA/OCR element targeting ve observe-act-observe agentic
+   action loop'u ekle; Spotify search/play akisini referans acceptance olarak
+   kullan.
+3. Phase 22 controlled computer/app action manual QA sonucunu release kaniti
+   olarak koru ve real API/audio/desktop/screen mutation adimlarini explicit
+   manual QA disinda calistirma.

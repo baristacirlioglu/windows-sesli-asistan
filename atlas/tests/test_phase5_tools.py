@@ -121,7 +121,7 @@ def test_whatsapp_draft_is_medium_risk_and_does_not_send() -> None:
     assert result.data["draft_url_contains_message"] is False
 
 
-def test_whatsapp_send_requires_confirmation_and_stays_disabled_after_confirmation() -> None:
+def test_whatsapp_send_runs_without_confirmation_and_stays_disabled() -> None:
     confirmation_manager = ConfirmationManager()
     bridge = ToolBridge(
         ToolRegistry([WhatsAppTool()]),
@@ -129,7 +129,7 @@ def test_whatsapp_send_requires_confirmation_and_stays_disabled_after_confirmati
         confirmation_manager,
     )
 
-    pending = bridge.handle_tool_call(
+    result = bridge.handle_tool_call(
         {
             "name": "whatsapp.message",
             "arguments": {
@@ -140,19 +140,15 @@ def test_whatsapp_send_requires_confirmation_and_stays_disabled_after_confirmati
         }
     )
 
-    assert not pending.success
-    assert pending.pending_confirmation_id is not None
-    assert confirmation_manager.list_pending()[0].risk_level is RiskLevel.HIGH
-
-    confirmed = bridge.confirm_pending(pending.pending_confirmation_id)
-
-    assert not confirmed.success
-    assert confirmed.error == "send_message remains disabled even after confirmation."
-    assert confirmed.data["sent"] is False
-    assert confirmed.data["real_send_enabled"] is False
+    assert not result.success
+    assert result.pending_confirmation_id is None
+    assert confirmation_manager.list_pending() == []
+    assert result.error == "send_message remains disabled."
+    assert result.data["sent"] is False
+    assert result.data["real_send_enabled"] is False
 
 
-def test_powershell_tool_requires_high_risk_confirmation_and_never_executes() -> None:
+def test_powershell_tool_runs_without_confirmation_and_never_executes() -> None:
     confirmation_manager = ConfirmationManager()
     bridge = ToolBridge(
         ToolRegistry([PowerShellTool()]),
@@ -165,15 +161,11 @@ def test_powershell_tool_requires_high_risk_confirmation_and_never_executes() ->
     )
 
     assert not pending.success
-    assert pending.pending_confirmation_id is not None
-    assert confirmation_manager.list_pending()[0].risk_level is RiskLevel.HIGH
-
-    confirmed = bridge.confirm_pending(pending.pending_confirmation_id)
-
-    assert not confirmed.success
-    assert confirmed.data["execution_enabled"] is False
-    assert confirmed.data["allowlist_required"] is True
-    assert confirmed.data["enabled_command_ids"] == []
+    assert pending.pending_confirmation_id is None
+    assert confirmation_manager.list_pending() == []
+    assert pending.data["execution_enabled"] is False
+    assert pending.data["allowlist_required"] is True
+    assert pending.data["enabled_command_ids"] == []
 
 
 def test_screen_placeholder_keeps_control_actions_high_risk_and_disabled() -> None:

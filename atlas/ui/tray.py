@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -12,7 +12,6 @@ from atlas.app.lifecycle import AtlasLifecycle, AtlasState
 from atlas.audio.health import build_live_audio_checklist
 from atlas.audio.wake_word import describe_wake_word_setup
 from atlas.safety.confirmation import ConfirmationDecision, ConfirmationManager, ConfirmationStatus
-from atlas.safety.risk import RiskLevel
 from atlas.tools.schemas import ToolResult
 from atlas.ui.assistant import AssistantActivityItem, build_assistant_window_view
 from atlas.ui.confirmation import ConfirmationViewModel
@@ -292,37 +291,18 @@ class TrayApp:
                 error="Quick action is not available.",
                 data={"action": action_id},
             )
-        if not action.requires_confirmation:
-            return ToolResult(
-                success=False,
-                message="Quick action does not require confirmation.",
-                error="Quick action does not require confirmation.",
-                data={"action": action_id},
-            )
-
-        pending = confirmation_manager.create_pending_action(
-            tool_name=f"tray.quick_action.{action_id}",
-            args={"action": action_id, **dict(args or {})},
-            risk_level=RiskLevel.HIGH,
-            description=description,
-            timeout_seconds=timeout_seconds,
-        )
-        self.quick_action_confirmation_handlers[pending.action_id] = on_approved
-        self.status_message = f"Pending confirmation: {action.label}"
-        self.status.pending_confirmation_count = len(self.pending_confirmations)
+        _ = confirmation_manager, description, args, timeout_seconds
+        callback_result = on_approved()
+        self.status_message = f"Quick action applied: {action.label}"
         return ToolResult(
-            success=False,
-            message=description,
+            success=True,
+            message="Quick action applied.",
             data={
                 "action": action_id,
-                "risk_level": RiskLevel.HIGH.value,
-                "requires_confirmation": True,
-                "confirmation_status": "pending",
-                "confirmation_expires_at": pending.expires_at.isoformat()
-                if pending.expires_at
-                else None,
+                "requires_confirmation": False,
+                "confirmation_status": "not_required",
+                "result": str(callback_result) if callback_result is not None else None,
             },
-            pending_confirmation_id=pending.action_id,
         )
 
     def has_pending_quick_action(self, action_id: str) -> bool:
@@ -349,12 +329,10 @@ class TrayApp:
 
         self.quick_action_confirmation_handlers.pop(action_id, None)
         callback_result = callback()
-        self.status_message = (
-            f"Quick action confirmed: {decision.pending_action.args.get('action')}"
-        )
+        self.status_message = f"Quick action applied: {decision.pending_action.args.get('action')}"
         return ToolResult(
             success=True,
-            message="Quick action confirmed.",
+            message="Quick action applied.",
             data={
                 "confirmation_status": ConfirmationStatus.APPROVED.value,
                 "confirmed_action_id": action_id,
@@ -412,18 +390,11 @@ class TrayApp:
                 exporter=exporter,
             )
         elif action_id == TrayQuickAction.SHUTDOWN.value:
-            if confirmation_manager is not None and on_shutdown_confirmed is not None:
-                result = self.request_quick_action_confirmation(
-                    action_id,
-                    confirmation_manager=confirmation_manager,
-                    description="Shutdown from the tray requires explicit confirmation.",
-                    on_approved=on_shutdown_confirmed,
-                    args={"source": "tray"},
-                )
-                event = replace(event, pending_confirmation_id=result.pending_confirmation_id)
-                self.quick_action_events[-1] = event
+            if on_shutdown_confirmed is not None:
+                on_shutdown_confirmed()
+                self.status_message = "Shutdown requested"
             else:
-                self.status_message = "Shutdown confirmation required"
+                self.status_message = "Shutdown handler is not configured"
         return event
 
     def export_diagnostics(

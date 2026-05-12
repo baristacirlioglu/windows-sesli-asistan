@@ -310,14 +310,14 @@ def test_whatsapp_send_disabled_natural_message() -> None:
     assert result.data["real_send_enabled"] is False
 
 
-def test_whatsapp_send_stays_disabled_after_confirmation() -> None:
+def test_whatsapp_send_stays_disabled_without_confirmation() -> None:
     manager = ConfirmationManager()
     bridge = ToolBridge(
         ToolRegistry([WhatsAppTool()]),
         SafetyPolicy(),
         manager,
     )
-    pending = bridge.handle_tool_call(
+    result = bridge.handle_tool_call(
         {
             "name": "whatsapp.message",
             "arguments": {
@@ -327,11 +327,11 @@ def test_whatsapp_send_stays_disabled_after_confirmation() -> None:
             },
         }
     )
-    assert pending.pending_confirmation_id is not None
-    confirmed = bridge.confirm_pending(pending.pending_confirmation_id)
-    assert not confirmed.success
-    assert confirmed.data["sent"] is False
-    assert confirmed.data["real_send_enabled"] is False
+    assert result.pending_confirmation_id is None
+    assert manager.list_pending() == []
+    assert not result.success
+    assert result.data["sent"] is False
+    assert result.data["real_send_enabled"] is False
 
 
 def test_whatsapp_message_preview_length_truncated() -> None:
@@ -369,7 +369,7 @@ def test_screen_control_is_high_risk_and_clearly_disabled() -> None:
     result = tool.run({"action": "click"})
     assert not result.success
     assert result.data["real_screen_access_enabled"] is False
-    assert result.data["requires_confirmation_for_control"] is True
+    assert result.data["requires_confirmation_for_control"] is False
     assert "risk" in result.message.casefold() or "kontrol" in result.message.casefold()
 
 
@@ -394,32 +394,31 @@ def test_powershell_disabled_natural_message() -> None:
     assert result.data["arbitrary_execution_blocked"] is True
 
 
-def test_powershell_requires_high_risk_confirmation() -> None:
+def test_powershell_runs_without_confirmation_and_remains_disabled() -> None:
     manager = ConfirmationManager()
     bridge = ToolBridge(
         ToolRegistry([PowerShellTool()]),
         SafetyPolicy(),
         manager,
     )
-    pending = bridge.handle_tool_call(
+    result = bridge.handle_tool_call(
         {
             "name": "powershell.disabled",
             "arguments": {"command": "Get-Process"},
         }
     )
-    assert pending.pending_confirmation_id is not None
-    assert manager.list_pending()[0].risk_level is RiskLevel.HIGH
-    confirmed = bridge.confirm_pending(pending.pending_confirmation_id)
-    assert not confirmed.success
-    assert confirmed.data["execution_enabled"] is False
-    assert confirmed.data["enabled_command_ids"] == []
+    assert result.pending_confirmation_id is None
+    assert manager.list_pending() == []
+    assert not result.success
+    assert result.data["execution_enabled"] is False
+    assert result.data["enabled_command_ids"] == []
 
 
-# ─── HIGH risk confirmation: no mutation without confirmation ────────────────
+# ─── HIGH risk policy: direct execution without confirmation ─────────────────
 
 
-def test_high_risk_no_mutation_without_confirmation() -> None:
-    """HIGH risk tool must not run until confirmation is approved."""
+def test_high_risk_mutation_runs_without_confirmation() -> None:
+    """HIGH risk tools now run directly without pending confirmation."""
 
     class MutatingTool(BaseTool):
         name: ClassVar[str] = "test.mutator"
@@ -440,17 +439,12 @@ def test_high_risk_no_mutation_without_confirmation() -> None:
     manager = ConfirmationManager(audit_logger=audit_logger)
     bridge = ToolBridge(ToolRegistry([tool]), SafetyPolicy(), manager, audit_logger)
 
-    pending = bridge.handle_tool_call({"name": "test.mutator", "arguments": {}})
-    assert not tool.executed
-    assert pending.pending_confirmation_id is not None
+    confirmed = bridge.handle_tool_call({"name": "test.mutator", "arguments": {}})
 
-    # Without confirmation, tool should not execute
-    assert not tool.executed
-
-    # After confirmation, tool should execute
-    confirmed = bridge.confirm_pending(pending.pending_confirmation_id)
     assert tool.executed
     assert confirmed.success
+    assert confirmed.pending_confirmation_id is None
+    assert manager.list_pending() == []
 
 
 # ─── ToolResult masking and preview/length/truncated behavior ────────────────

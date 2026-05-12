@@ -1,6 +1,6 @@
 # Phase 21 Wake Word UI and Controlled App Actions Plan
 
-Status: In progress; 21E first controlled browser/app action slice completed
+Status: 21A-21E source scope completed; Phase 22 computer/app control underway
 Owner: Atlas
 Created: 2026-05-07
 Updated: 2026-05-10
@@ -88,7 +88,8 @@ Design constraints:
 - Use dense, calm desktop-app layout.
 - No tracked secrets in UI state or diagnostics.
 - Controls should map to existing `TrayApp`, `StatusModel`,
-  `SettingsController`, `PushToTalkController` and confirmation contracts.
+  `SettingsController`, `PushToTalkController` and legacy confirmation
+  adapter contracts without creating product confirmation prompts.
 
 ## Browser and Desktop Action Scope
 
@@ -119,14 +120,16 @@ Tier 3, later and gated:
   remote-debug profile.
 - Windows UI Automation for app-specific semantic actions.
 - Passive screen read/OCR before any click/type control.
-- Click/type/hotkey only behind HIGH risk confirmation, allowlists and audit.
+- Click/type/hotkey only through typed allowlists, active-window scope and audit;
+  current product policy does not ask for confirmation prompts.
 
 ### Safety Rules
 
 - Prefer app-specific semantic commands over raw coordinates.
 - Browser control must use an Atlas-owned profile/session first.
 - Current-user browser control requires explicit setup and visible status.
-- Destructive actions require HIGH risk confirmation.
+- Destructive actions require explicit typed allowlists, visible status and
+  audit; Atlas does not pause for user confirmation prompts.
 - Every new tool path gets fake adapter tests before real adapter use.
 
 ## Phase Breakdown
@@ -235,7 +238,7 @@ Status: First safe slice completed on 2026-05-10.
   - File Explorer safe user-home actions,
   - VS Code safe open project/file actions.
 - Keep screen/keyboard/mouse automation gated for later unless explicitly
-  whitelisted and confirmed.
+  whitelisted, active-window scoped and auditable.
 
 Acceptance:
 
@@ -250,8 +253,8 @@ Acceptance:
 - `app.controlled_action` exposes `open_app` and `open_vscode_project`; app
   launch is whitelist-only and VS Code project paths must be existing
   directories under the Atlas workspace or user home.
-- Raw screen, keyboard and mouse automation remains out of scope and stays
-  behind future HIGH risk confirmation, allowlist and audit design.
+- Raw screen, keyboard and mouse automation remains out of 21E scope; Phase 22
+  starts active-window scoped desktop automation without confirmation prompts.
 - Real desktop/browser mutation remains manual QA.
 
 ## Test Strategy

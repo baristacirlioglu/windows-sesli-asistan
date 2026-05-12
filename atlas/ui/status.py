@@ -305,6 +305,6 @@ def _quick_actions_for_indicator(
             enabled=not is_shutting_down,
             description="Request graceful shutdown.",
             destructive=True,
-            requires_confirmation=True,
+            requires_confirmation=False,
         ),
     ]

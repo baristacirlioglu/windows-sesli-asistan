@@ -1,6 +1,6 @@
 # AtlasPlanTracer
 
-Son guncelleme: 2026-05-10 (Phase 22 controlled computer/app actions baslatildi)
+Son guncelleme: 2026-05-12 (Phase 23 live screen context foundation ilk source slice)
 
 Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 `CurrentState.md` ve `FullAtlasImplementationPlan.md` ile durum dogrulanmalidir.
@@ -38,9 +38,21 @@ akislarini default veya whitelisted browser hedefleriyle calistirir;
 acma davranisini fake-first launcher sinirinda sunar.
 2026-05-10 Phase 22 controlled computer/app action dilimi baslatildi:
 `system.control` ses ve Bluetooth allowlist akislarini, `desktop.automation`
-confirmed aktif pencere click/type/hotkey/close tab akislarini ve
+onaysiz aktif pencere click/type/hotkey/close tab akislarini ve
 `app.desktop_action` Chrome/WhatsApp/Spotify semantic hotkey/media aksiyonlarini
 ekler.
+2026-05-12 Phase 23+ live screen ve agentic app control plani eklendi:
+Atlas'in calisirken kullanici izniyle canli ekran baglamini okuyabilmesi,
+UIA/OCR/vision ile uygulama ekranini anlayabilmesi ve hazir tool olmayan
+durumlarda observe-act-observe action loop ile Spotify gibi uygulamalarin
+icinde islem yapabilmesi aktif sonraki urun yonu olarak tanimlandi.
+2026-05-12 Phase 23 live screen context foundation ilk source slice eklendi:
+`atlas/vision` fake-first screen context modelleri ve provider sozlesmeleri,
+active-window metadata, config adaylari ve masked `screen.observe` tool'u
+default registry'ye baglandi. Screen context kapaliyken provider cagrilmaz;
+acikken fake provider screenshot metadata, active-window summary ve masked text
+preview dondurur. Unit testlerde gercek ekran, mouse, klavye, API, audio veya
+app mutation yoktur.
 
 Phase 9 tamamlandi. Proje artik Phase 1-8'deki tum sinirlar ve Phase 9
 PyInstaller paketleme, Startup folder shortcut yonetimi, release smoke testi
@@ -121,8 +133,7 @@ mock/dev guvenli moddur.
   path'ler home altina cozulur, `home`/`desktop`/`documents`/`downloads`
   alias'lari desteklenir, dosya ve home disi path reddedilir.
 - `whatsapp.message`, `draft_message` icin manuel draft result'i uretir;
-  `send_message` HIGH risk confirmation ister ve onaydan sonra bile disabled
-  kalir.
+  `send_message` HIGH risk olarak onay istemeden disabled kalir.
 - `powershell.disabled`, gercek execution eklemeden HIGH risk disabled adapter
   siniri olarak saglamlastirildi; enabled command id listesi bostur.
 - `screen.placeholder`, passive action'lari MEDIUM, control action'lari HIGH risk
@@ -175,8 +186,8 @@ mock/dev guvenli moddur.
   enable/disable action'larini ekledi.
 - Memory view result'lari full free-text yerine preview + length + truncated
   formatini kullanir.
-- Memory delete/clear/disable HIGH risk confirmation sinirindadir; set_preference
-  ve enable MEDIUM risk olarak loglanir.
+- Memory delete/clear/disable HIGH risk olarak audit'lenir ve onay istemeden
+  uygulanir; set_preference ve enable MEDIUM risk olarak loglanir.
 - `HeadlessMemoryUI`, Phase 8 tray/settings UI icin memory view,
   enable/disable ve delete event state sozlesmesini tutar.
 - Phase 7 fake tests SQLite migration, memory write/read/delete/disable,
@@ -246,36 +257,31 @@ mock/dev guvenli moddur.
 - Pywebview settings window `save_settings` callback'i
   `SettingsController.save(...)` uzerinden persisted settings JSON'a baglandi.
 - Memory privacy UI callback'i `memory.manage` tool'u ve ToolBridge uzerinden
-  calisir; delete/disable HIGH risk action'lari confirmation pending olmadan
-  SQLite store'u degistirmez.
+  calisir; delete/disable HIGH risk action'lari onay istemeden SQLite store'a
+  uygulanir.
 - Diagnostic export result modeli source count, included source id ve missing
   source id bilgileriyle genisledi; diagnostics result HTML'i bunlari gosterir.
 - Memory privacy view action'i ayri pywebview result/detail penceresine
   yansitildi; snapshot status, preferences, command history ve summary
   preview'lari kullaniciya gosterilebilir oldu.
-- Memory disable ve delete_all gibi HIGH risk UI action'lari pending
-  confirmation uretir; onay gelmeden store mutasyonu yapmadigi fake pywebview
-  testleriyle dogrulandi.
-- Pywebview confirmation penceresi pending HIGH risk action'lari gosterir ve
-  approve/cancel callback'lerini runtime confirmation handler sinirina iletir.
-- Shutdown quick action explicit confirmation UI sinirina tasindi; confirmation
-  pending olmadan lifecycle shutdown calismaz, onaydan sonra `shutting_down`
-  state'i lifecycle listener'lariyla tray status'a yansir.
+- Memory disable ve delete_all gibi HIGH risk UI action'lari onay istemeden
+  store mutasyonu yapar; fake pywebview testleri bunu dogrular.
+- Pywebview confirmation penceresi legacy adapter sinirinda korunur; product
+  runtime artik pending HIGH risk action uretmez.
+- Shutdown quick action onay istemeden lifecycle shutdown calistirir ve
+  `shutting_down` state'i lifecycle listener'lariyla tray status'a yansir.
 - Diagnostic export result modeli truncated source id'leri ve source-level
   included/missing/truncated/byte detaylariyla genisledi; pywebview result
   HTML'i export path, package location ve source detaylarini gosterir.
-- Pywebview confirmation penceresi birden fazla pending HIGH risk action'i
-  pending action listesiyle gosterir; approve/cancel sonrasi kalan pending
-  varsa pencere onu one alir, yoksa closed state'i netlestirir.
-- Memory privacy result/detail penceresi confirmation pending, success ve failed
-  durumlarini daha okunur banner/status metniyle gosterir; pending result
-  confirmation id'yi korur ve store mutasyonu yapmaz.
+- Pywebview confirmation penceresinin coklu pending liste davranisi legacy fake
+  testlerle korunur; normal runtime bu pencereyi acmaz.
+- Memory privacy result/detail penceresi success ve failed durumlarini daha
+  okunur banner/status metniyle gosterir.
 - Diagnostic result HTML'i source summary, included/missing/truncated kaynak
   gruplari ve okunur source status metinleriyle genisledi; export path, package
   location ve source table bilgileri korunur.
-- Optional Windows adapter start/status/settings/memory/diagnostics/confirmation
-  akislari fake pystray/webview module'leriyle tek smoke test sozlesmesinde
-  dogrulandi.
+- Optional Windows adapter start/status/settings/memory/diagnostics akislari
+  fake pystray/webview module'leriyle tek smoke test sozlesmesinde dogrulandi.
 - Settings shell save sonucu kaydedilen alanlari veya validation hatalarini
   acik result/detail payload'i olarak doner; UI bu sonucu status panelinde
   gosterir.
@@ -354,13 +360,17 @@ Tarihsel Phase 9 tamamlandi. Guncel aktif durumda Phase 20 tamamlandi, Phase 21
 planlandi, Phase 21B wake-word-first runtime hardening, Phase 21C modern ana
 UI, Phase 21D push-to-talk product UX, Phase 21E ilk controlled browser/app
 action dilimi ve Phase 22 ilk controlled computer/app action source slice'i
-tamamlandi. Release
-adayinda source/frozen smoke'a ve fake-first readiness komutuna ek olarak manual
-real Windows QA sonuc artifact'i hazirdir; aktif sonraki is Phase 22 controlled
-computer/app action manual QA ve release gate kanitidir.
+tamamlandi. 2026-05-12 itibariyla Phase 23+ live screen ve agentic app control
+plani eklendi ve Phase 23 foundation'in ilk source slice'i tamamlandi. Release
+adayinda source/frozen smoke'a ve fake-first readiness komutuna ek olarak
+manual real Windows QA sonuc artifact'i hazirdir; aktif sonraki urun yonu
+screen context UI indicator/pause dilimini tamamlayip Phase 24 UIA/OCR scene
+modeline gecmektir. Phase 22 manual QA kaniti korunur, fakat teknik derinlesme
+artik Atlas'in ekrani goren ve tool olmayan app'lerde AI/vision fallback ile
+islem yapabilen personal assistant katmanidir.
 
 - `python -m ruff check .` basarili.
-- `python -m pytest -q` basarili; 265 test gecti.
+- `python -m pytest -q` basarili; 273 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili; exit code 0.
   Kaynak ortamda real Realtime/audio ayarlari inspect edildi ama network veya
@@ -433,6 +443,36 @@ Phase 21D kapsaminda degisen/eklenen dosyalar:
 - `docs/phase21_wake_word_ui_control_plan.md`
 - `docs/v1_release_checklist.md`
 
+Phase 23+ planlama kapsaminda degisen/eklenen dosyalar:
+
+- `docs/phase23_live_screen_agentic_app_control_plan.md` (yeni)
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+- `docs/v1_release_checklist.md`
+
+Phase 23 live screen context foundation ilk source slice kapsaminda
+degisen/eklenen dosyalar:
+
+- `atlas/vision/__init__.py` (yeni)
+- `atlas/vision/models.py` (yeni)
+- `atlas/vision/screen_capture.py` (yeni)
+- `atlas/vision/window_context.py` (yeni)
+- `atlas/vision/ocr.py` (yeni)
+- `atlas/vision/context.py` (yeni)
+- `atlas/tools/screen_observe.py` (yeni)
+- `atlas/tests/test_phase23_live_screen_context.py` (yeni)
+- `atlas/app/config.py`
+- `atlas/app/main.py`
+- `.env.example`
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+
 Phase 20 kapsaminda degisen/eklenen dosyalar:
 
 - `docs/phase20_real_windows_qa_results.md` (yeni)
@@ -500,16 +540,19 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 22 controlled computer/app action dilimini target Windows uzerinde manual
-QA ile dogrula: ses, Bluetooth, Chrome tab/search, WhatsApp chat search,
-Spotify media ve active-window click/type/hotkey akislarini kaydet. Phase 20
-manual QA artifact'leri release kaniti olarak korunur; real API/audio/desktop
+Phase 23 foundation'i tamamlayacak sonraki dilim: screen context on/off UI
+indicator ve pause/resume control'u ana/tray yuzeyine bagla. Ardindan Phase 24
+UIA/OCR scene modeline ve `ui.inspect` tool'una gec. Phase 22 manual QA
+artifact'leri release kaniti olarak korunur; real API/audio/desktop/screen
 mutation adimlari explicit manual QA disinda calistirilmaz.
 
 Siradaki net adimlar:
 
-1. 22 controlled computer/app action manual QA sonucunu `docs/v1_release_checklist.md`
-   gate notlariyla birlikte kaydet.
+1. Phase 23 UI dilimini tamamla: screen context indicator, pause/resume ayari
+   ve runtime status yuzeyi.
+2. Phase 22 controlled computer/app action manual QA sonucunu
+   `docs/v1_release_checklist.md` gate notlariyla birlikte kaydetmeyi release
+   kaniti olarak surdur.
 
 ## Karar Kaydi
 
@@ -563,15 +606,21 @@ Siradaki net adimlar:
   temiz kapatir ve lifecycle'i `shutting_down` state'ine alir.
 - Phase 5 tool stratejisi: URL/app/folder gibi sinirli acma islemleri
   whitelist/validation/home policy ile yapilir; WhatsApp send, PowerShell
-  execution ve screen control gercek calismaz.
+  execution ve legacy screen placeholder gercek calismaz. Phase 22 active-window
+  scoped desktop automation'i baslatti; Phase 23+ live screen context ve
+  agentic app control bunu ekran anlayisi ile derinlestirecek.
 - PowerShell stratejisi: Gelecekte sadece explicit allowlist `command_id`,
-  structured args, HIGH risk confirmation ve audit log ile dusunulecek; su anda
+  structured args ve audit log ile dusunulecek; su anda
   enabled command id yoktur.
-- Screen stratejisi: Passive screen inspection MEDIUM, control actions HIGH risk
-  olarak modellenir; gercek screenshot/OCR/click/type/hotkey adapteri Phase 5'te
-  eklenmedi.
-- Real API, real audio ve real desktop automation isleri adapter sinirlari ve
-  kullanici onayi tamamlanmadan dogrudan eklenmeyecek.
+- Screen stratejisi: Phase 5'te passive/control risk modeli placeholder olarak
+  tutuldu. Phase 23 ilk source slice ile `screen.observe` fake-first ve masked
+  gozlem tool'u olarak eklendi; default kapali kalir, full screenshot bytes
+  veya recording dondurmez. Sonraki adim UIA/OCR scene model ve
+  observe-act-observe agentic loop'u izinli, gorunur ve fake-first testli
+  eklemektir.
+- Real API, real audio ve real desktop automation isleri adapter sinirlari,
+  explicit typed allowlist ve manual QA olmadan genisletilmeyecek; product
+  runtime onay prompt'u kullanmaz.
 - Phase 6 audit formati: `atlas.audit.v1` JSON eventleri; default logger sink,
   opsiyonel `ATLAS_AUDIT_LOG_PATH` JSONL sink.
 - Confirmation timeout default: `ATLAS_CONFIRMATION_TIMEOUT_SECONDS=30`.
@@ -581,7 +630,7 @@ Siradaki net adimlar:
 - Masking stratejisi: secret-like keyler `[REDACTED]`, kullanici metinleri
   preview + length + truncated, URL query content/secret parametreleri masked.
 - WhatsApp draft stratejisi: mesajli URL result icinde tutulmaz; gercek send
-  onaydan sonra bile disabled kalir.
+  disabled kalir.
 - Memory schema stratejisi: `schema_migrations` + `PRAGMA user_version`; Phase 7
   schema version `1`.
 - Memory default path: `ATLAS_MEMORY_PATH=atlas_memory.sqlite3`; SQLite dosyalari
@@ -591,8 +640,9 @@ Siradaki net adimlar:
 - Preference allowlist: `preferred_language`, `response_style`, `user_name`,
   `timezone`, `accessibility_notes`, `favorite_apps`, `favorite_websites`.
 - Preferences, Realtime instructions icinde guvenli personalization context'i
-  olarak kullanilir; safety/audit/confirmation/tool policy degistirmez.
-- Memory delete/clear/disable: HIGH risk confirmation sinirinda.
+  olarak kullanilir; safety/audit/tool policy degistirmez.
+- Memory delete/clear/disable: HIGH risk olarak audit'lenir ve onay istemeden
+  uygulanir.
 - Memory set_preference ve enable: MEDIUM risk, audit/log kapsaminda.
 - Command history ve summary: secret pattern'leri sanitize edilerek SQLite'a
   yazilir; view result'lari preview + length + truncated formatindadir.
@@ -609,8 +659,8 @@ Siradaki net adimlar:
   icin `pywebview`; ikisi de default dependency degil, `desktop` optional
   dependency grubundadir ve `atlas/ui/shell.py` opsiyonel adapter siniridir.
 - Optional shell adapter davranisi: pystray icon/menu status sync ve quick
-  action callback iletimi; pywebview settings/memory/diagnostics/confirmation
-  windows icin tek-window sinirlari; notification/result display masked
+  action callback iletimi; pywebview settings/memory/diagnostics windows ve
+  legacy confirmation window icin tek-window sinirlari; notification/result display masked
   diagnostic bundle sonucunu gostermekle sinirli.
 - Shell backend secimi: default `headless`; real backend
   `pystray_pywebview`, `ATLAS_DESKTOP_SHELL_BACKEND` veya `--shell-backend`
@@ -622,8 +672,8 @@ Siradaki net adimlar:
   `TrayApp.bind_lifecycle(...)` state degisimlerini UI modeline deterministik
   yansitir; error gorunumu orchestrator `last_error` bilgisinden turetilir.
 - Settings UI kapsami: model, wake word provider, wake phrase/threshold/cooldown,
-  audio input/output device, fake audio mode, memory toggles, confirmation
-  timeout/policy ve diagnostic limitler; secret/API key yazimi yoktur.
+  audio input/output device, fake audio mode, memory toggles ve diagnostic
+  limitler; secret/API key yazimi yoktur.
 - Audio device enumeration stratejisi: `AudioDeviceEnumerator` protokolu,
   deterministic `HeadlessAudioDeviceEnumerator` ve lazy `sounddevice` sorgusu
   yapan `SoundDeviceAudioDeviceEnumerator`; tests gercek cihaz sorgulamaz.
@@ -639,16 +689,14 @@ Siradaki net adimlar:
   `SettingsController.save(...)` validation/persistence sinirindan gecer;
   unsupported field ve secret alanlari settings store'a yazilmaz.
 - Memory privacy callback stratejisi: UI action'lari `memory.manage` tool'una
-  ToolBridge uzerinden gider; HIGH risk delete/disable action'lari pending
-  confirmation olmadan store mutasyonu yapmaz.
+  ToolBridge uzerinden gider; HIGH risk delete/disable action'lari onay
+  istemeden store'a uygulanir.
 - Memory privacy detail stratejisi: view result'lari pywebview result/detail
   penceresinde snapshot preview'lariyla gosterilir; HIGH risk action result'i
-  pending confirmation id, status/banner ve masked payload olarak gorunur.
-- Confirmation shell stratejisi: pywebview confirmation window pending action
-  listesini gosterir ve approve/cancel callback'lerini runtime handler'a iletir;
-  memory tool pendingleri ToolBridge, shutdown quick action pendingleri tray
-  quick action confirmation handler sinirindan gecer; close sonrasi kalan
-  pending veya closed state net gosterilir.
+  success/error status/banner ve masked payload olarak gorunur.
+- Confirmation shell stratejisi: pywebview confirmation window legacy fake
+  adapter testlerinde korunur; normal memory, shutdown ve tool runtime'i pending
+  confirmation penceresi acmaz.
 - Diagnostic result stratejisi: export path, package location, source summary,
   included/missing/truncated source id'leri ve source-level byte/truncation
   bilgisi UI'da gosterilir; bundle bounded/masked kalir.
@@ -669,10 +717,12 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 22 controlled computer/app action manual QA
-   kanitlarini kaydet; 21B wake-word-first runtime hardening, 21C modern ana
-   UI, 21D push-to-talk product UX, 21E ilk controlled action implementasyonu
-   ve 22 ilk source slice tamamlanmis durumdadir.
+6. Aktif sonraki is olarak Phase 23 screen context UI indicator/pause dilimini
+   tamamla ve Phase 24 UIA/OCR scene modeline hazirlan;
+   21B wake-word-first runtime hardening, 21C modern ana UI, 21D push-to-talk
+   product UX, 21E ilk controlled action implementasyonu ve 22 ilk source
+   slice tamamlanmis durumdadir. Phase 22 manual QA kanitlari release artifact
+   olarak ayrica korunur.
 
 ## Acik Sorular
 

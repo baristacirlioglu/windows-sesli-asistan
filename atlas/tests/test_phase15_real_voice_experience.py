@@ -205,7 +205,7 @@ def test_status_and_assistant_surface_audio_and_wake_fallback_truth(tmp_path) ->
     assert "mock fallback active" in html
 
 
-def test_high_risk_tool_has_spoken_and_ui_confirmation_copy_without_mutation() -> None:
+def test_high_risk_tool_runs_without_spoken_or_ui_confirmation() -> None:
     ui = HeadlessConfirmationUI()
     manager = ConfirmationManager(ui=ui)
     bridge = ToolBridge(
@@ -216,13 +216,12 @@ def test_high_risk_tool_has_spoken_and_ui_confirmation_copy_without_mutation() -
 
     result = bridge.handle_tool_call({"name": "test.phase15_high", "arguments": {}})
 
-    assert result.success is False
-    assert result.pending_confirmation_id is not None
-    assert result.message == "Bu islem icin onay gerekiyor. Atlas penceresindeki onayi bekliyorum."
-    assert result.data["spoken_confirmation_message"] == result.message
-    pending_view = ui.pending_confirmations[result.pending_confirmation_id]
-    assert pending_view.spoken_prompt == result.message
-    assert manager.list_pending()[0].tool_name == "test.phase15_high"
+    assert result.success is True
+    assert result.pending_confirmation_id is None
+    assert result.message == "should not run"
+    assert "spoken_confirmation_message" not in result.data
+    assert ui.pending_confirmations == {}
+    assert manager.list_pending() == []
 
 
 def test_voice_instructions_and_memory_personalization_are_short_and_safe() -> None:

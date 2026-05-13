@@ -27,6 +27,7 @@ from atlas.audio.devices import (
 ALLOWED_WAKE_WORD_PROVIDERS = ("mock", "openwakeword", "vosk", "windows_speech")
 ALLOWED_DESKTOP_SHELL_BACKENDS = ("headless", "pystray_pywebview")
 ALLOWED_SCREEN_CAPTURE_PROVIDERS = ("fake",)
+ALLOWED_OCR_PROVIDERS = ("fake",)
 
 
 class SettingsValidationError(ValueError):
@@ -73,10 +74,14 @@ class SettingsViewModel:
     telemetry_max_file_bytes: int
     screen_context_enabled: bool
     screen_capture_provider: str
+    uia_enabled: bool
+    ocr_provider: str
     screen_observe_interval_ms: int
     screen_max_frame_bytes: int
     screen_max_text_blocks: int
     screen_max_metadata_items: int
+    uia_max_elements: int
+    ui_inspect_max_candidates: int
     desktop_shell_backend: str
     desktop_shell_fallback_to_headless: bool
     settings_path: str
@@ -84,6 +89,7 @@ class SettingsViewModel:
     available_voice_input_modes: tuple[tuple[str, str], ...] = VOICE_INPUT_MODE_OPTIONS
     available_wake_word_providers: tuple[str, ...] = ALLOWED_WAKE_WORD_PROVIDERS
     available_screen_capture_providers: tuple[str, ...] = ALLOWED_SCREEN_CAPTURE_PROVIDERS
+    available_ocr_providers: tuple[str, ...] = ALLOWED_OCR_PROVIDERS
     audio_input_devices: tuple[AudioDeviceViewModel, ...] = field(default_factory=tuple)
     audio_output_devices: tuple[AudioDeviceViewModel, ...] = field(default_factory=tuple)
     audio_device_error: str | None = None
@@ -239,10 +245,14 @@ def settings_view_from_config(
         telemetry_max_file_bytes=config.telemetry_max_file_bytes,
         screen_context_enabled=config.screen_context_enabled,
         screen_capture_provider=config.screen_capture_provider,
+        uia_enabled=config.uia_enabled,
+        ocr_provider=config.ocr_provider,
         screen_observe_interval_ms=config.screen_observe_interval_ms,
         screen_max_frame_bytes=config.screen_max_frame_bytes,
         screen_max_text_blocks=config.screen_max_text_blocks,
         screen_max_metadata_items=config.screen_max_metadata_items,
+        uia_max_elements=config.uia_max_elements,
+        ui_inspect_max_candidates=config.ui_inspect_max_candidates,
         desktop_shell_backend=config.desktop_shell_backend,
         desktop_shell_fallback_to_headless=config.desktop_shell_fallback_to_headless,
         settings_path=settings_path or config.settings_path,
@@ -295,10 +305,14 @@ def settings_view_from_values(
         "telemetry_max_file_bytes": view.telemetry_max_file_bytes,
         "screen_context_enabled": view.screen_context_enabled,
         "screen_capture_provider": view.screen_capture_provider,
+        "uia_enabled": view.uia_enabled,
+        "ocr_provider": view.ocr_provider,
         "screen_observe_interval_ms": view.screen_observe_interval_ms,
         "screen_max_frame_bytes": view.screen_max_frame_bytes,
         "screen_max_text_blocks": view.screen_max_text_blocks,
         "screen_max_metadata_items": view.screen_max_metadata_items,
+        "uia_max_elements": view.uia_max_elements,
+        "ui_inspect_max_candidates": view.ui_inspect_max_candidates,
         "desktop_shell_backend": view.desktop_shell_backend,
         "desktop_shell_fallback_to_headless": view.desktop_shell_fallback_to_headless,
         "settings_path": view.settings_path,
@@ -306,6 +320,7 @@ def settings_view_from_values(
         "available_voice_input_modes": view.available_voice_input_modes,
         "available_wake_word_providers": view.available_wake_word_providers,
         "available_screen_capture_providers": view.available_screen_capture_providers,
+        "available_ocr_providers": view.available_ocr_providers,
         "audio_input_devices": view.audio_input_devices,
         "audio_output_devices": view.audio_output_devices,
         "audio_device_error": view.audio_device_error,
@@ -533,6 +548,23 @@ def build_settings_shell_layout(view: SettingsViewModel) -> SettingsShellLayout:
                         help_text="Fake provider only in Phase 23.",
                     ),
                     SettingsShellControl(
+                        "uia_enabled",
+                        "UIA enabled",
+                        "checkbox",
+                        view.uia_enabled,
+                        help_text="Fake accessibility provider only in Phase 24.",
+                    ),
+                    SettingsShellControl(
+                        "ocr_provider",
+                        "OCR provider",
+                        "select",
+                        view.ocr_provider,
+                        options=tuple(
+                            (provider, provider) for provider in view.available_ocr_providers
+                        ),
+                        help_text="Fake OCR/text provider only in Phase 24.",
+                    ),
+                    SettingsShellControl(
                         "screen_observe_interval_ms",
                         "Observe interval ms",
                         "number",
@@ -559,6 +591,20 @@ def build_settings_shell_layout(view: SettingsViewModel) -> SettingsShellLayout:
                         "number",
                         view.screen_max_metadata_items,
                         help_text="1 to 1000 metadata items.",
+                    ),
+                    SettingsShellControl(
+                        "uia_max_elements",
+                        "Max UIA elements",
+                        "number",
+                        view.uia_max_elements,
+                        help_text="0 to 200 fake accessibility elements.",
+                    ),
+                    SettingsShellControl(
+                        "ui_inspect_max_candidates",
+                        "Max inspect candidates",
+                        "number",
+                        view.ui_inspect_max_candidates,
+                        help_text="1 to 20 candidate targets.",
                     ),
                 ),
             ),
@@ -881,6 +927,10 @@ def _number_input_attributes(control_id: str) -> str:
         return ' min="0" max="200" step="1"'
     if control_id == "screen_max_metadata_items":
         return ' min="1" max="1000" step="1"'
+    if control_id == "uia_max_elements":
+        return ' min="0" max="200" step="1"'
+    if control_id == "ui_inspect_max_candidates":
+        return ' min="1" max="20" step="1"'
     if control_id == "wake_word_confidence_threshold":
         return ' min="0" max="1" step="0.01"'
     if control_id == "wake_word_cooldown_seconds":
@@ -979,6 +1029,12 @@ def _validate_field(field_name: str, value: Any) -> Any:
             allowed = ", ".join(ALLOWED_SCREEN_CAPTURE_PROVIDERS)
             raise SettingsValidationError(f"{field_name}: provider must be one of {allowed}")
         return provider
+    if field_name == "ocr_provider":
+        provider = _required_text(field_name, value, max_length=40).casefold()
+        if provider not in ALLOWED_OCR_PROVIDERS:
+            allowed = ", ".join(ALLOWED_OCR_PROVIDERS)
+            raise SettingsValidationError(f"{field_name}: provider must be one of {allowed}")
+        return provider
     if field_name in {"audio_input_device", "audio_output_device"}:
         return _optional_text(value, max_length=200)
     if field_name in {
@@ -991,6 +1047,7 @@ def _validate_field(field_name: str, value: Any) -> Any:
         "confirm_high_risk",
         "telemetry_enabled",
         "screen_context_enabled",
+        "uia_enabled",
         "desktop_shell_fallback_to_headless",
     }:
         return _bool_value(field_name, value)
@@ -1035,6 +1092,10 @@ def _validate_field(field_name: str, value: Any) -> Any:
         return _bounded_int(field_name, value, minimum=0, maximum=200)
     if field_name == "screen_max_metadata_items":
         return _bounded_int(field_name, value, minimum=1, maximum=1000)
+    if field_name == "uia_max_elements":
+        return _bounded_int(field_name, value, minimum=0, maximum=200)
+    if field_name == "ui_inspect_max_candidates":
+        return _bounded_int(field_name, value, minimum=1, maximum=20)
     raise SettingsValidationError(f"{field_name}: setting is not supported")
 
 

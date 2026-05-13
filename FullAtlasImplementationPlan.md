@@ -1,6 +1,6 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-12 (Phase 23 live screen context foundation ikinci source slice)
+Son guncelleme: 2026-05-13 (Phase 24 UIA/OCR element targeting ilk fake-first source slice)
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
@@ -864,8 +864,8 @@ Kabul sinirlari:
 
 ## Phase 23+ - Live Screen ve Agentic App Control
 
-Durum: Devam ediyor; Phase 23 live screen context foundation ikinci source
-slice tamamlandi.
+Durum: Devam ediyor; Phase 23 live screen context foundation tamamlandi ve
+Phase 24 UIA/OCR element targeting ilk fake-first source slice tamamlandi.
 
 Ayrintili plan artifact'i:
 
@@ -965,6 +965,20 @@ Tamamlanan source slice ciktilari:
 - Pause/resume runtime-only kontroldur. Paused modda `screen.observe` fake
   screenshot/window/text provider'larini cagirmadan durur; resume sonrasi
   config enabled ise fake observe tekrar calisir.
+- Phase 24 ilk fake-first source slice'i `ScreenScene`, fake accessibility/UIA
+  provider contract'i, fake accessibility provider, accessibility element
+  modeli, source availability/privacy metadata ve deterministic
+  `ElementCandidate` finder'i ekledi.
+- `ui.inspect` default registry'ye eklendi. Screen context disabled veya
+  paused ise fake screenshot/window/text/UIA provider cagirmadan structured
+  result dondurur; enabled/running modda fake active window, OCR/text blocks,
+  accessibility summary ve optional `query`/`role`/`limit` candidate search
+  dondurur.
+- Phase 24 config/settings alanlari eklendi:
+  `ATLAS_UIA_ENABLED`, `ATLAS_OCR_PROVIDER`, `ATLAS_UIA_MAX_ELEMENTS` ve
+  `ATLAS_UI_INSPECT_MAX_CANDIDATES`; settings JSON secret yazmaz.
+- Real Windows UIA/OCR/capture adapter, full screenshot bytes, diagnostics
+  screenshot dump, mouse/keyboard/action ve Phase 25 action loop eklenmedi.
 
 ## Surekli Handoff Kurali
 

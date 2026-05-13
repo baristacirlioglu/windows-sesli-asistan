@@ -49,10 +49,14 @@ SETTINGS_FIELD_ENV_KEYS: dict[str, str] = {
     "telemetry_max_file_bytes": "ATLAS_TELEMETRY_MAX_FILE_BYTES",
     "screen_context_enabled": "ATLAS_SCREEN_CONTEXT_ENABLED",
     "screen_capture_provider": "ATLAS_SCREEN_CAPTURE_PROVIDER",
+    "uia_enabled": "ATLAS_UIA_ENABLED",
+    "ocr_provider": "ATLAS_OCR_PROVIDER",
     "screen_observe_interval_ms": "ATLAS_SCREEN_OBSERVE_INTERVAL_MS",
     "screen_max_frame_bytes": "ATLAS_SCREEN_MAX_FRAME_BYTES",
     "screen_max_text_blocks": "ATLAS_SCREEN_MAX_TEXT_BLOCKS",
     "screen_max_metadata_items": "ATLAS_SCREEN_MAX_METADATA_ITEMS",
+    "uia_max_elements": "ATLAS_UIA_MAX_ELEMENTS",
+    "ui_inspect_max_candidates": "ATLAS_UI_INSPECT_MAX_CANDIDATES",
     "desktop_shell_backend": "ATLAS_DESKTOP_SHELL_BACKEND",
     "desktop_shell_fallback_to_headless": "ATLAS_DESKTOP_SHELL_FALLBACK_TO_HEADLESS",
 }
@@ -173,6 +177,7 @@ def _json_value_for_setting(field_name: str, value: str) -> Any:
         "confirm_high_risk",
         "telemetry_enabled",
         "screen_context_enabled",
+        "uia_enabled",
         "desktop_shell_fallback_to_headless",
     }:
         return value.casefold() in {"1", "true", "yes", "y", "on"}
@@ -201,6 +206,8 @@ def _json_value_for_setting(field_name: str, value: str) -> Any:
         "screen_max_frame_bytes",
         "screen_max_text_blocks",
         "screen_max_metadata_items",
+        "uia_max_elements",
+        "ui_inspect_max_candidates",
     }:
         try:
             return int(value)

@@ -4,7 +4,15 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from atlas.safety.masking import sanitize_text
-from atlas.vision.models import ActiveWindowMetadata, ScreenCaptureMetadata, TextBlock
+from atlas.vision.accessibility import AccessibilityProvider, FakeAccessibilityProvider
+from atlas.vision.models import (
+    ActiveWindowMetadata,
+    PrivacyMetadata,
+    ScreenCaptureMetadata,
+    ScreenScene,
+    SourceAvailability,
+    TextBlock,
+)
 from atlas.vision.ocr import FakeScreenTextProvider, ScreenTextProvider
 from atlas.vision.screen_capture import (
     FakeScreenCaptureProvider,
@@ -19,10 +27,14 @@ from atlas.vision.window_context import FakeWindowMetadataProvider, WindowMetada
 class ScreenContextSettings:
     enabled: bool = False
     capture_provider: str = "fake"
+    ocr_provider: str = "fake"
+    uia_enabled: bool = True
     observe_interval_ms: int = 1000
     max_frame_bytes: int = 262144
     max_text_blocks: int = 20
     max_metadata_items: int = 50
+    uia_max_elements: int = 50
+    ui_inspect_max_candidates: int = 5
 
     @classmethod
     def from_config(cls, config: Any | None) -> ScreenContextSettings:
@@ -33,6 +45,10 @@ class ScreenContextSettings:
             capture_provider=str(getattr(config, "screen_capture_provider", "fake") or "fake")
             .strip()
             .casefold(),
+            ocr_provider=str(getattr(config, "ocr_provider", "fake") or "fake")
+            .strip()
+            .casefold(),
+            uia_enabled=bool(getattr(config, "uia_enabled", True)),
             observe_interval_ms=_bounded_int(
                 getattr(config, "screen_observe_interval_ms", 1000),
                 default=1000,
@@ -56,6 +72,18 @@ class ScreenContextSettings:
                 default=50,
                 minimum=1,
                 maximum=1000,
+            ),
+            uia_max_elements=_bounded_int(
+                getattr(config, "uia_max_elements", 50),
+                default=50,
+                minimum=0,
+                maximum=200,
+            ),
+            ui_inspect_max_candidates=_bounded_int(
+                getattr(config, "ui_inspect_max_candidates", 5),
+                default=5,
+                minimum=1,
+                maximum=20,
             ),
         )
 
@@ -118,12 +146,14 @@ class ScreenContextObserver:
         capture_provider: ScreenCaptureProvider | None = None,
         window_provider: WindowMetadataProvider | None = None,
         text_provider: ScreenTextProvider | None = None,
+        accessibility_provider: AccessibilityProvider | None = None,
         provider_available: bool = True,
     ) -> None:
         self.settings = settings or ScreenContextSettings()
         self.capture_provider = capture_provider or FakeScreenCaptureProvider()
         self.window_provider = window_provider or FakeWindowMetadataProvider()
         self.text_provider = text_provider or FakeScreenTextProvider()
+        self.accessibility_provider = accessibility_provider or FakeAccessibilityProvider()
         self.provider_available = provider_available
         self._paused = False
 
@@ -224,6 +254,69 @@ class ScreenContextObserver:
             frame=frame,
             text_blocks=text_blocks,
             provider_available=True,
+        )
+
+    def inspect_scene(
+        self,
+        *,
+        include_screenshot_metadata: bool = True,
+        include_text: bool = True,
+        include_accessibility: bool = True,
+        max_text_blocks: int | None = None,
+        max_accessibility_elements: int | None = None,
+    ) -> ScreenScene:
+        observation = self.observe(
+            include_screenshot_metadata=include_screenshot_metadata,
+            include_text=include_text,
+            max_text_blocks=max_text_blocks,
+        )
+        accessibility_elements = ()
+        accessibility_available = False
+        if (
+            observation.enabled
+            and not observation.paused
+            and observation.error is None
+            and observation.active_window is not None
+            and include_accessibility
+            and self.settings.uia_enabled
+            and self.settings.uia_max_elements > 0
+        ):
+            requested_limit = (
+                self.settings.uia_max_elements
+                if max_accessibility_elements is None
+                else max(0, max_accessibility_elements)
+            )
+            element_limit = min(self.settings.uia_max_elements, requested_limit)
+            accessibility_elements = self.accessibility_provider.elements(
+                observation.active_window
+            )[:element_limit]
+            accessibility_available = True
+
+        source_availability = SourceAvailability(
+            screen_context_enabled=observation.enabled,
+            screen_context_paused=observation.paused,
+            capture_provider=observation.capture_provider,
+            screenshot_metadata_available=observation.frame is not None,
+            ocr_provider=self.settings.ocr_provider,
+            ocr_available=bool(observation.text_blocks),
+            accessibility_provider=getattr(self.accessibility_provider, "provider_name", "fake"),
+            accessibility_enabled=self.settings.uia_enabled,
+            accessibility_available=accessibility_available,
+            provider_available=observation.provider_available,
+        )
+        return ScreenScene(
+            enabled=observation.enabled,
+            paused=observation.paused,
+            inspect_attempted=observation.observe_attempted,
+            capture_provider=observation.capture_provider,
+            observe_interval_ms=observation.observe_interval_ms,
+            active_window=observation.active_window,
+            screenshot=observation.frame,
+            text_blocks=observation.text_blocks,
+            accessibility_elements=accessibility_elements,
+            source_availability=source_availability,
+            privacy=PrivacyMetadata(),
+            error=observation.error,
         )
 
 

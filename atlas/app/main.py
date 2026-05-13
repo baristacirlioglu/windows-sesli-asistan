@@ -43,6 +43,7 @@ from atlas.tools.registry import ToolRegistry
 from atlas.tools.screen import ScreenTool
 from atlas.tools.screen_observe import ScreenObserveTool
 from atlas.tools.system_control import SystemControlTool
+from atlas.tools.ui_inspect import UIInspectTool
 from atlas.tools.whatsapp import WhatsAppTool
 from atlas.tools.youtube import YouTubeTool
 from atlas.ui.assistant import activity_items_from_records
@@ -98,6 +99,7 @@ def build_default_registry(
         PowerShellTool(),
         ScreenTool(),
         ScreenObserveTool(observer=screen_context_observer, config=config),
+        UIInspectTool(observer=screen_context_observer, config=config),
     ):
         registry.register(tool)
     if memory:

@@ -1,6 +1,6 @@
 # AtlasPlanTracer
 
-Son guncelleme: 2026-05-13 (Phase 24 UIA/OCR element targeting ilk fake-first source slice)
+Son guncelleme: 2026-05-13 (Phase 24 UIA/OCR confidence policy ikinci fake-first source slice)
 
 Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 `CurrentState.md` ve `FullAtlasImplementationPlan.md` ile durum dogrulanmalidir.
@@ -73,6 +73,16 @@ enabled/running modda fake active window, fake OCR/text blocks, fake
 accessibility summary ve optional `query`/`role`/`limit` candidate search
 dondurur. Real Windows UIA/OCR/capture adapter, full screenshot bytes,
 mouse/keyboard/action ve Phase 25 action loop eklenmedi.
+2026-05-13 Phase 24 UIA/OCR confidence policy ikinci fake-first source slice
+eklendi: finder exact, case-insensitive, partial/token ve deterministic
+fuzzy-ish match yapar; role-only ve role+query scoring deterministiktir;
+disabled element dusuk confidence'a penalize edilir; focused/enabled/bounds/
+source candidate payload'da korunur. `ui.inspect` artik `target_found`,
+`ambiguous`, `top_confidence`, `reason` ve safe candidates listesi dondurur;
+no-match, low-confidence ve ambiguous durumlari ayri structured result olarak
+gorunur. Spotify-like, WhatsApp-like, browser-like ve secret-like fake scene
+fixture'lari eklendi. Mouse/keyboard/action/app mutation veya real UIA/OCR
+adapter eklenmedi.
 
 Phase 9 tamamlandi. Proje artik Phase 1-8'deki tum sinirlar ve Phase 9
 PyInstaller paketleme, Startup folder shortcut yonetimi, release smoke testi
@@ -382,16 +392,23 @@ UI, Phase 21D push-to-talk product UX, Phase 21E ilk controlled browser/app
 action dilimi ve Phase 22 ilk controlled computer/app action source slice'i
 tamamlandi. 2026-05-12 itibariyla Phase 23+ live screen ve agentic app control
 plani eklendi, Phase 23 foundation tamamlandi ve Phase 24 UIA/OCR element
-targeting ilk fake-first source slice'i tamamlandi. Release adayinda
-source/frozen smoke'a ve fake-first readiness komutuna ek olarak manual real
-Windows QA sonuc artifact'i hazirdir; aktif sonraki urun yonu Phase 24
-confidence policy/fixture kapsamindan Phase 25 action loop'a guvenli gecistir.
+targeting ikinci fake-first confidence policy source slice'i tamamlandi.
+Release adayinda source/frozen smoke'a ve fake-first readiness komutuna ek
+olarak manual real Windows QA sonuc artifact'i hazirdir; aktif sonraki urun
+yonu Phase 25 observe-act-observe action loop'u guvenli ve fake-first
+baslatmaktir.
 Phase 22 manual QA kaniti korunur, fakat teknik derinlesme
 artik Atlas'in ekrani goren ve tool olmayan app'lerde AI/vision fallback ile
 islem yapabilen personal assistant katmanidir.
 
 - `python -m ruff check .` basarili.
-- `python -m pytest -q` basarili; 282 test gecti.
+- `python -m pytest atlas/tests/test_phase24_uia_ocr_screen_scene.py -q`
+  basarili; 10 test gecti.
+- `python -m pytest atlas/tests/test_phase23_live_screen_context.py -q`
+  basarili; 7 test gecti.
+- `python -m pytest atlas/tests/test_phase8_tray_settings.py atlas/tests/test_config_model.py -q`
+  basarili; 30 test gecti.
+- `python -m pytest -q` basarili; 286 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili; exit code 0.
   Kaynak ortamda real Realtime/audio ayarlari inspect edildi ama network veya
@@ -536,6 +553,21 @@ degisen/eklenen dosyalar:
 - `FullAtlasImplementationPlan.md`
 - `AtlasPlanTracer.md`
 
+Phase 24 UIA/OCR confidence policy ikinci fake-first source slice kapsaminda
+degisen dosyalar:
+
+- `atlas/vision/accessibility.py`
+- `atlas/vision/ocr.py`
+- `atlas/vision/element_finder.py`
+- `atlas/vision/models.py`
+- `atlas/tools/ui_inspect.py`
+- `atlas/tests/test_phase24_uia_ocr_screen_scene.py`
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+
 Phase 20 kapsaminda degisen/eklenen dosyalar:
 
 - `docs/phase20_real_windows_qa_results.md` (yeni)
@@ -603,17 +635,19 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 24'un sonraki diliminde element targeting confidence policy'sini daha
-zengin fixture'larla genislet ve Phase 25 observe-act-observe action loop'una
-gecmeden once `ui.inspect`/`ScreenScene` sozlesmesini sabitle. Phase 23 screen
-context foundation fake-first, gorunur ve durdurulabilir durumda kalir. Phase
-22 manual QA artifact'leri release kaniti olarak korunur; real API/audio/
-desktop/screen mutation adimlari explicit manual QA disinda calistirilmaz.
+Phase 24 confidence policy ve richer fake fixture dilimi tamamlandi. Siradaki
+net adim Phase 25 observe-act-observe action loop'unun fake-first plan/model/
+tool dilimini baslatmak ve `ui.inspect` sonucunu mutation yapmadan action
+planner'a baglayacak guvenli sozlesmeyi kurmaktir. Phase 23 screen context
+foundation fake-first, gorunur ve durdurulabilir durumda kalir. Phase 22 manual
+QA artifact'leri release kaniti olarak korunur; real API/audio/desktop/screen
+mutation adimlari explicit manual QA disinda calistirilmaz.
 
 Siradaki net adimlar:
 
-1. Phase 24 UIA/OCR element targeting'i genislet: daha zengin fake app scene
-   fixture'lari, ambiguity/low-confidence policy ve app-specific hints.
+1. Phase 25 action loop'u baslat: fake-first `TaskPlan`/`ActionStep`,
+   `app.agentic_action` veya `computer.use` tool sozlesmesi, max-step/
+   max-duration/cancel guard ve observe-act-observe verifier.
 2. Phase 22 controlled computer/app action manual QA sonucunu
    `docs/v1_release_checklist.md` gate notlariyla birlikte kaydetmeyi release
    kaniti olarak surdur.
@@ -681,10 +715,10 @@ Siradaki net adimlar:
   olarak eklendi; default kapali kalir, paused modda provider cagirmaz, full
   screenshot bytes veya recording dondurmez. UI/status/settings yuzeyinde
   screen context off/on/paused gorunur ve runtime-only pause/resume edilebilir.
-  Phase 24 ile `ui.inspect` fake UIA/OCR `ScreenScene` ve candidate search
-  dondurur. Sonraki adim confidence policy'yi zenginlestirip
-  observe-act-observe agentic loop'u izinli, gorunur ve fake-first testli
-  eklemektir.
+  Phase 24 ile `ui.inspect` fake UIA/OCR `ScreenScene`, confidence policy,
+  ambiguity/low-confidence payload ve richer fake app fixtures dondurur.
+  Sonraki adim observe-act-observe agentic loop'u izinli, gorunur ve
+  fake-first testli eklemektir.
 - Real API, real audio ve real desktop automation isleri adapter sinirlari,
   explicit typed allowlist ve manual QA olmadan genisletilmeyecek; product
   runtime onay prompt'u kullanmaz.

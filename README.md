@@ -1229,6 +1229,12 @@ provider sozlesmeleri, UI indicator ve pause/resume kontrolu artik vardir.
 Phase 24 ilk fake-first source slice'i ile `ScreenScene`, fake UIA/
 accessibility provider, fake OCR/text uyumu, masked accessibility elementleri,
 deterministic element candidate search ve `ui.inspect` foundation'i eklendi.
+Phase 24 ikinci fake-first source slice'i ile confidence policy zenginlesti:
+exact/case-insensitive/partial-token/fuzzy-ish matching, role-only ve
+role+query scoring, disabled element penalty, focused/enabled/bounds/source
+koruyan safe candidate payload ve no-match/low-confidence/ambiguous structured
+sonuclari artik `ui.inspect` payload'inda gorunur. Spotify-like, WhatsApp-like,
+browser-like ve secret-like fake scene fixture'lari eklendi.
 Gercek Windows UIA/OCR/capture adapter'i, screenshot byte dump veya desktop
 action loop henuz yoktur.
 
@@ -1246,7 +1252,8 @@ Planlanan fazlar:
   window metadata, screen context UI indicator ve pause/resume. Fake provider,
   settings persistence ve unit testlerle tamamlandi.
 - Phase 24: UIA/OCR scene model, `ui.inspect`, element targeting ve confidence
-  policy. Ilk fake-first scene/inspect/candidate foundation tamamlandi.
+  policy. Fake-first scene/inspect/candidate foundation, ambiguity/
+  low-confidence policy ve richer fake app fixtures tamamlandi.
 - Phase 25: Vision-guided action loop, `TaskPlan`, bounded/cancel edilebilir
   observe-act-observe executor.
 - Phase 26: Spotify, Chrome/Edge, WhatsApp, File Explorer, VS Code ve web/media
@@ -1398,8 +1405,11 @@ Fake-first/test stratejisi:
 - `ui.inspect`: Screen context acik ve paused degilken fake `ScreenScene`
   dondurur: active window, metadata-only screenshot bilgisi, masked OCR/text
   blocks, masked fake accessibility elements, source availability/privacy
-  metadata ve optional `query`/`role`/`limit` candidate search. Mouse/keyboard,
-  app mutation veya full screenshot bytes yoktur.
+  metadata ve optional `query`/`role`/`limit` candidate search. Candidate
+  payload `target_found`, `ambiguous`, `top_confidence`, `reason` ve safe
+  candidates listesi tasir; no-match, low-confidence ve ambiguous durumlari
+  mutation yapmadan ayrilir. Mouse/keyboard, app mutation veya full screenshot
+  bytes yoktur.
 - `youtube.search`: YouTube search veya canonical video watch URL akisi.
 - `filesystem.open_folder`: User-home altindaki mevcut klasoru acma; dosya
   silme/tasima/yazma yok.
@@ -1412,11 +1422,9 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Phase 24 element targeting'i zenginlestir: daha kapsamli fake app scene
-   fixture'lari, ambiguity/low-confidence policy ve app-specific hints.
-2. Phase 25 ile observe-act-observe agentic
+1. Phase 25 ile observe-act-observe agentic
    action loop'u ekle; Spotify search/play akisini referans acceptance olarak
    kullan.
-3. Phase 22 controlled computer/app action manual QA sonucunu release kaniti
+2. Phase 22 controlled computer/app action manual QA sonucunu release kaniti
    olarak koru ve real API/audio/desktop/screen mutation adimlarini explicit
    manual QA disinda calistirma.

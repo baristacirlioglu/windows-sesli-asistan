@@ -242,6 +242,10 @@ class ElementCandidate:
     bounds: Bounds
     label: str = ""
     element_id: str = ""
+    enabled: bool = True
+    focused: bool = False
+    provider_source: str = ""
+    match_type: str = ""
 
     def to_safe_dict(self) -> dict[str, Any]:
         return {
@@ -252,6 +256,10 @@ class ElementCandidate:
             "bounds": self.bounds.to_dict(),
             "label_preview": content_preview(self.label, limit=96),
             "element_id": sanitize_text(self.element_id),
+            "enabled": self.enabled,
+            "focused": self.focused,
+            "provider_source": sanitize_text(self.provider_source),
+            "match_type": sanitize_text(self.match_type),
         }
 
 

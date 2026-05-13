@@ -1,6 +1,6 @@
 # AtlasPerfectAssistantTracer
 
-Son guncelleme: 2026-05-13 (Phase 24 UIA/OCR element targeting ilk fake-first source slice)
+Son guncelleme: 2026-05-13 (Phase 24 UIA/OCR confidence policy ikinci fake-first source slice)
 
 Bu dosya Atlas'i hizli, az hatali, realtime calisan ve gercek bir sesli
 asistan hissi veren urun haline getirmek icin yeni aktif plan/tracer dosyasidir.
@@ -1007,7 +1007,8 @@ Son sonuc:
 ## Phase 23+ - Live Screen ve Agentic App Control
 
 Durum: Devam ediyor; Phase 23 live screen context foundation tamamlandi ve
-Phase 24 UIA/OCR element targeting ilk fake-first source slice tamamlandi.
+Phase 24 UIA/OCR element targeting ikinci fake-first confidence policy source
+slice'i tamamlandi.
 Ayrintili plan:
 `docs/phase23_live_screen_agentic_app_control_plan.md`.
 
@@ -1095,6 +1096,15 @@ Source slice ciktilari:
   dondurur. Enabled/running modda fake scene, masked OCR/text blocks, masked
   accessibility elements ve optional `query`/`role`/`limit` candidate search
   dondurur.
+- Phase 24 ikinci fake-first source slice'i confidence policy'yi genisletti:
+  exact text, case-insensitive, partial/token ve deterministic fuzzy-ish match;
+  role-only ve role+query scoring; disabled element penalty; focused/enabled/
+  bounds/source bilgisini koruyan safe candidate payload; no-match,
+  low-confidence ve ambiguous durumlari icin `target_found`, `ambiguous`,
+  `top_confidence` ve `reason` alanlari eklendi.
+- Fake scene fixture'lari Spotify-like search/play/result, WhatsApp-like new
+  chat/search/chat text, browser-like address/search/tab/button/text ve
+  secret-like UIA/OCR masking orneklerini kapsar.
 - Phase 24 config/settings alanlari eklendi:
   `ATLAS_UIA_ENABLED`, `ATLAS_OCR_PROVIDER`, `ATLAS_UIA_MAX_ELEMENTS` ve
   `ATLAS_UI_INSPECT_MAX_CANDIDATES`. Settings JSON secret yazmaz.
@@ -1111,7 +1121,13 @@ python -m pytest -q
 Son sonuc:
 
 - `python -m ruff check .` basarili.
-- `python -m pytest -q` basarili: 282 passed.
+- `python -m pytest atlas/tests/test_phase24_uia_ocr_screen_scene.py -q`
+  basarili: 10 passed.
+- `python -m pytest atlas/tests/test_phase23_live_screen_context.py -q`
+  basarili: 7 passed.
+- `python -m pytest atlas/tests/test_phase8_tray_settings.py atlas/tests/test_config_model.py -q`
+  basarili: 30 passed.
+- `python -m pytest -q` basarili: 286 passed.
 
 ## Phase Takip Tablosu
 
@@ -1130,7 +1146,7 @@ Son sonuc:
 | 21 - Wake-Word UI ve Kontrollu Aksiyonlar | Source tamamlandi | 21E ilk controlled browser/app action dilimi tamamlandi; real Windows manual QA sirada |
 | 22 - Controlled Computer/App Actions | Devam ediyor | system control + onaysiz desktop/app action source slice eklendi |
 | 23 - Live Screen Context | Source tamamlandi | Fake-first screen.observe ve UI indicator/pause source foundation tamamlandi |
-| 24 - UIA/OCR Element Targeting | Devam ediyor | ScreenScene, fake UIA/OCR contracts ve ui.inspect ilk slice tamamlandi |
+| 24 - UIA/OCR Element Targeting | Source tamamlandi | ui.inspect confidence policy, ambiguity/low-confidence ve fake app fixtures tamamlandi |
 | 25 - Vision-Guided Action Loop | Planlandi | observe-act-observe agentic app control, bounded ve cancel edilebilir |
 | 26 - Common App Packs | Planlandi | Spotify/Chrome/WhatsApp/File Explorer/VS Code app pack fixtures |
 | 27 - Workflow Memory | Planlandi | routine ve app preference memory, secret saklamadan |
@@ -1153,6 +1169,7 @@ Son sonuc:
 
 ## Kesin Sonraki Adim
 
-Phase 24'un sonraki diliminde element targeting confidence policy'sini daha
-zengin fixture'larla genislet ve Phase 25 observe-act-observe action loop'una
-gecmeden once `ui.inspect`/`ScreenScene` sozlesmesini sabitle.
+Phase 24 confidence policy ve richer fake fixture dilimi tamamlandi. Siradaki
+net adim Phase 25 observe-act-observe action loop'unun fake-first plan/model/
+tool dilimini baslatmak ve `ui.inspect` sonucunu mutation yapmadan action
+planner'a baglayacak guvenli sozlesmeyi kurmaktir.

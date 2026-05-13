@@ -6,10 +6,22 @@ from atlas.app.config import AtlasConfig, load_config
 from atlas.app.main import build_default_registry
 from atlas.tools.ui_inspect import UIInspectTool
 from atlas.ui.settings import HeadlessSettingsUI, SettingsController
-from atlas.vision.accessibility import FakeAccessibilityProvider
+from atlas.vision.accessibility import (
+    FakeAccessibilityProvider,
+    browser_like_accessibility_elements,
+    secret_like_accessibility_elements,
+    spotify_like_accessibility_elements,
+    whatsapp_like_accessibility_elements,
+)
 from atlas.vision.context import ScreenContextObserver, ScreenContextSettings
 from atlas.vision.models import AccessibilityElement, ActiveWindowMetadata, Bounds, TextBlock
-from atlas.vision.ocr import FakeScreenTextProvider
+from atlas.vision.ocr import (
+    FakeScreenTextProvider,
+    browser_like_text_blocks,
+    secret_like_text_blocks,
+    spotify_like_text_blocks,
+    whatsapp_like_text_blocks,
+)
 from atlas.vision.screen_capture import FakeScreenCaptureProvider
 from atlas.vision.window_context import FakeWindowMetadataProvider
 
@@ -178,31 +190,163 @@ def test_ui_inspect_masks_fake_uia_elements_and_ocr_text_blocks() -> None:
     assert result.data["candidate_search"]["target_found"] is True
 
 
-def test_ui_inspect_candidate_search_exact_text_role_match_and_no_match() -> None:
+def test_ui_inspect_candidate_search_exact_case_partial_and_no_match() -> None:
     observer, *_providers = make_enabled_observer()
     tool = UIInspectTool(observer=observer)
 
     exact = tool.run({"query": "Search", "limit": 3})
-    role = tool.run({"role": "button", "limit": 1})
+    case_insensitive = tool.run({"query": "sEaRcH", "limit": 3})
+    partial = tool.run({"query": "Get Lucky", "role": "text", "limit": 3})
     no_match = tool.run({"query": "Definitely missing", "limit": 3})
-    ocr = tool.run({"query": "Daft Punk Get Lucky", "role": "text", "limit": 3})
 
     assert exact.data["candidate_search"]["target_found"] is True
+    assert exact.data["candidate_search"]["ambiguous"] is False
+    assert exact.data["candidate_search"]["reason"] == "target_found"
     assert exact.data["candidate_search"]["candidates"][0]["source"] == "accessibility"
     assert exact.data["candidate_search"]["candidates"][0]["role"] == "edit"
     assert exact.data["candidate_search"]["candidates"][0]["confidence"] == 0.99
+    assert exact.data["candidate_search"]["candidates"][0]["enabled"] is True
+    assert exact.data["candidate_search"]["candidates"][0]["focused"] is False
+    assert exact.data["candidate_search"]["candidates"][0]["match_type"] == "exact"
 
-    assert role.data["candidate_search"]["target_found"] is True
-    assert role.data["candidate_search"]["candidate_count"] == 1
-    assert role.data["candidate_search"]["candidates"][0]["role"] == "button"
+    assert case_insensitive.data["candidate_search"]["target_found"] is True
+    assert case_insensitive.data["candidate_search"]["top_confidence"] == 0.97
+    assert (
+        case_insensitive.data["candidate_search"]["candidates"][0]["match_type"]
+        == "case_insensitive"
+    )
+
+    assert partial.data["candidate_search"]["target_found"] is True
+    assert partial.data["candidate_search"]["top_confidence"] >= 0.75
+    assert partial.data["candidate_search"]["candidates"][0]["source"] == "ocr"
+    assert partial.data["candidate_search"]["candidates"][0]["match_type"] == "token_partial"
 
     assert no_match.success
     assert no_match.data["candidate_search"]["target_found"] is False
+    assert no_match.data["candidate_search"]["ambiguous"] is False
+    assert no_match.data["candidate_search"]["reason"] == "no_match"
+    assert no_match.data["candidate_search"]["top_confidence"] == 0.0
     assert no_match.data["candidate_search"]["candidate_count"] == 0
     assert no_match.data["candidate_search"]["candidates"] == []
 
-    assert ocr.data["candidate_search"]["target_found"] is True
-    assert ocr.data["candidate_search"]["candidates"][0]["source"] == "ocr"
+
+def test_ui_inspect_role_and_role_query_scoring_are_deterministic() -> None:
+    observer, *_providers = make_enabled_observer()
+    tool = UIInspectTool(observer=observer)
+
+    role_only = tool.run({"role": "edit", "limit": 3})
+    role_and_query = tool.run({"query": "Play", "role": "button", "limit": 3})
+
+    assert role_only.data["candidate_search"]["target_found"] is True
+    assert role_only.data["candidate_search"]["candidates"][0]["role"] == "edit"
+    assert role_only.data["candidate_search"]["candidates"][0]["confidence"] == 0.84
+    assert role_only.data["candidate_search"]["candidates"][0]["match_type"] == "role"
+
+    assert role_and_query.data["candidate_search"]["target_found"] is True
+    assert role_and_query.data["candidate_search"]["top_confidence"] == 1.0
+    assert role_and_query.data["candidate_search"]["candidates"][0]["element_id"] == "play"
+    assert role_and_query.data["candidate_search"]["candidates"][0]["role"] == "button"
+
+
+def test_ui_inspect_ambiguity_returns_structured_candidates_without_action() -> None:
+    observer, *_providers = make_enabled_observer()
+    result = UIInspectTool(observer=observer).run({"role": "button", "limit": 2})
+    search = result.data["candidate_search"]
+
+    assert result.success
+    assert search["target_found"] is False
+    assert search["ambiguous"] is True
+    assert search["reason"] == "ambiguous"
+    assert search["top_confidence"] == 0.84
+    assert search["candidate_count"] == 2
+    assert search["returned_candidate_count"] == 2
+    assert [candidate["element_id"] for candidate in search["candidates"]] == [
+        "play",
+        "new-chat",
+    ]
+    assert result.data["privacy"]["real_desktop_mutation"] is False
+
+
+def test_ui_inspect_disabled_element_returns_low_confidence_payload() -> None:
+    observer, *_providers = make_enabled_observer(
+        text_blocks=(),
+        accessibility_elements=(
+            AccessibilityElement(
+                element_id="disabled-search",
+                role="edit",
+                name="Search",
+                value="",
+                bounds=Bounds(80, 96, 320, 34),
+                enabled=False,
+            ),
+        ),
+    )
+
+    result = UIInspectTool(observer=observer).run({"query": "Search", "role": "edit"})
+    search = result.data["candidate_search"]
+
+    assert result.success
+    assert search["target_found"] is False
+    assert search["ambiguous"] is False
+    assert search["reason"] == "low_confidence"
+    assert search["top_confidence"] < search["min_confidence"]
+    assert search["candidate_count"] == 1
+    assert search["candidates"][0]["enabled"] is False
+    assert search["candidates"][0]["confidence"] < search["min_confidence"]
+
+
+def test_ui_inspect_richer_fake_scene_fixtures_find_common_app_targets() -> None:
+    observer, *_providers = make_enabled_observer(
+        text_blocks=(
+            *spotify_like_text_blocks(),
+            *whatsapp_like_text_blocks(),
+            *browser_like_text_blocks(),
+            *secret_like_text_blocks(),
+        ),
+        accessibility_elements=(
+            *spotify_like_accessibility_elements(),
+            *whatsapp_like_accessibility_elements(),
+            *browser_like_accessibility_elements(),
+            *secret_like_accessibility_elements(),
+        ),
+    )
+    tool = UIInspectTool(observer=observer)
+
+    spotify_search = tool.run({"query": "Search", "role": "edit", "limit": 5})
+    whatsapp_new_chat = tool.run({"query": "New chat", "role": "button", "limit": 5})
+    browser_address = tool.run(
+        {"query": "Address and search bar", "role": "edit", "limit": 5}
+    )
+    spotify_result = tool.run({"query": "Daft Punk", "role": "text", "limit": 5})
+
+    assert spotify_search.data["candidate_search"]["target_found"] is True
+    assert (
+        spotify_search.data["candidate_search"]["candidates"][0]["element_id"]
+        == "spotify-search-edit"
+    )
+    assert (
+        spotify_search.data["candidate_search"]["candidates"][0]["provider_source"]
+        == "fake.spotify"
+    )
+
+    assert whatsapp_new_chat.data["candidate_search"]["target_found"] is True
+    assert (
+        whatsapp_new_chat.data["candidate_search"]["candidates"][0]["element_id"]
+        == "whatsapp-new-chat-button"
+    )
+
+    assert browser_address.data["candidate_search"]["target_found"] is True
+    assert browser_address.data["candidate_search"]["candidates"][0]["focused"] is True
+    assert (
+        browser_address.data["candidate_search"]["candidates"][0]["element_id"]
+        == "browser-address-search-edit"
+    )
+
+    assert spotify_result.data["candidate_search"]["target_found"] is True
+    assert (
+        spotify_result.data["candidate_search"]["candidates"][0]["provider_source"]
+        == "fake.spotify"
+    )
 
 
 def test_phase24_settings_save_and_load_safe_fields(tmp_path, monkeypatch) -> None:

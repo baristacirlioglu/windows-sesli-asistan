@@ -10,6 +10,7 @@ from atlas.tools.powershell import PowerShellTool
 from atlas.tools.registry import ToolRegistry
 from atlas.tools.screen import ScreenTool
 from atlas.tools.system_control import SystemControlTool
+from atlas.tools.ui_inspect import UIInspectTool
 from atlas.tools.whatsapp import WhatsAppTool
 from atlas.tools.youtube import YouTubeTool
 
@@ -26,6 +27,7 @@ __all__ = [
     "ScreenTool",
     "SystemControlTool",
     "ToolRegistry",
+    "UIInspectTool",
     "WhatsAppTool",
     "YouTubeTool",
 ]

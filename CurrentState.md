@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-13 (Phase 24 UIA/OCR element targeting ilk fake-first source slice)
+Son guncelleme: 2026-05-13 (Phase 24 UIA/OCR confidence policy ikinci fake-first source slice)
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -117,8 +117,15 @@ privacy metadata, deterministic element candidate finder ve `ui.inspect` tool'u
 eklendi. `ui.inspect`, screen context disabled veya paused ise provider
 cagirmadan durur; enabled/running modda fake active window, fake OCR/text
 blocklari ve fake accessibility elementlerini masked/safe payload olarak
-dondurur. Gercek Windows UIA/OCR/capture adapter'i, screenshot byte dump,
-mouse/keyboard/action ve Phase 25 action loop eklenmedi.
+dondurur. Phase 24 ikinci fake-first source slice'i ile element finder
+confidence policy'si zenginlesti: exact, case-insensitive, partial/token ve
+deterministic fuzzy-ish text match; role-only ve role+query scoring; disabled
+element penalty; focused/enabled/bounds/source bilgisini koruyan candidate
+payload; no-match, low-confidence ve ambiguous durumlari icin structured
+`candidate_search` sonucu eklendi. Spotify-like, WhatsApp-like, browser-like
+ve secret-like fake scene fixture'lari eklendi; masking korunur. Gercek
+Windows UIA/OCR/capture adapter'i, screenshot byte dump, mouse/keyboard/action
+ve Phase 25 action loop eklenmedi.
 
 ## Mevcut Mimari
 
@@ -765,6 +772,21 @@ degisen/eklenen ana dosyalar:
 - `FullAtlasImplementationPlan.md`
 - `AtlasPlanTracer.md`
 
+Phase 24 UIA/OCR confidence policy ikinci fake-first source slice kapsaminda
+degisen ana dosyalar:
+
+- `atlas/vision/accessibility.py`
+- `atlas/vision/ocr.py`
+- `atlas/vision/element_finder.py`
+- `atlas/vision/models.py`
+- `atlas/tools/ui_inspect.py`
+- `atlas/tests/test_phase24_uia_ocr_screen_scene.py`
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+
 Phase 20 kapsaminda degisen/eklenen ana dosyalar:
 
 - `docs/phase20_real_windows_qa_results.md` (yeni)
@@ -919,16 +941,23 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-13 tarihinde Phase 24 UIA/OCR element targeting ilk fake-first source
-slice'i tamamlandiktan sonra:
+2026-05-13 tarihinde Phase 24 UIA/OCR confidence policy ikinci fake-first
+source slice'i tamamlandiktan sonra:
 
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest -q` basarili oldu; 282 test gecti.
+- `python -m pytest atlas/tests/test_phase24_uia_ocr_screen_scene.py -q`
+  basarili oldu; 10 test gecti.
+- `python -m pytest atlas/tests/test_phase23_live_screen_context.py -q`
+  basarili oldu; 7 test gecti.
+- `python -m pytest atlas/tests/test_phase8_tray_settings.py atlas/tests/test_config_model.py -q`
+  basarili oldu; 30 test gecti.
+- `python -m pytest -q` basarili oldu; 286 test gecti.
 
 ## Kesin Sonraki Asama
 
-Phase 24'un sonraki diliminde element targeting confidence policy'sini daha
-zengin fixture'larla genislet ve Phase 25 observe-act-observe action loop'una
-gecmeden once `ui.inspect`/`ScreenScene` sozlesmesini sabitle. Phase 23 screen
+Phase 25 observe-act-observe action loop'una gecmeden once `ui.inspect`/
+`ScreenScene` confidence sozlesmesi ikinci fake-first slice ile sabitlendi.
+Siradaki net asama Phase 25 icin bounded, cancel edilebilir, fake-first
+agentic action loop plan/model/tool dilimini baslatmaktir. Phase 23 screen
 context foundation fake-first, gorunur ve durdurulabilir durumdadir. Real
 API/audio/desktop/screen mutation adimlari explicit manual QA kapsaminda kalir.

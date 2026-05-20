@@ -1,6 +1,6 @@
 # AtlasPlanTracer
 
-Son guncelleme: 2026-05-20 (Phase 26 common app packs ilk fake-first slice)
+Son guncelleme: 2026-05-20 (Phase 26B File Explorer/VS Code/web media fake-first slice)
 
 Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 `CurrentState.md` ve `FullAtlasImplementationPlan.md` ile durum dogrulanmalidir.
@@ -100,6 +100,12 @@ vision fallback contract payload'larini tasir. `app.agentic_action` artik
 Chrome/Edge search/page verify ve WhatsApp chat search/draft/read-visible-
 summary fake akislarini da planlar; gercek navigation, mesaj gonderme,
 keyboard/mouse mutation veya screenshot dump yoktur.
+2026-05-20 Phase 26B common app packs genisletmesi eklendi: File Explorer
+folder/search/open-visible-file, VS Code project/file/terminal focus ve
+YouTube/web media search/video/page/media verify fake akislarini ayni common
+pack sozlesmesine baglar. VS Code fake state workspace/home path policy
+metadata'si tasir; File Explorer destructive operation, web media real browser
+navigation ve tum real desktop/app mutation adimlari kapali kalir.
 
 Phase 9 tamamlandi. Proje artik Phase 1-8'deki tum sinirlar ve Phase 9
 PyInstaller paketleme, Startup folder shortcut yonetimi, release smoke testi
@@ -609,8 +615,8 @@ degisen/eklenen dosyalar:
 - `FullAtlasImplementationPlan.md`
 - `AtlasPlanTracer.md`
 
-Phase 26 common app packs ilk fake-first source slice kapsaminda degisen/eklenen
-dosyalar:
+Phase 26/26B common app packs fake-first source slice'lari kapsaminda
+degisen/eklenen dosyalar:
 
 - `atlas/agent/app_packs.py` (yeni)
 - `atlas/agent/__init__.py`
@@ -695,19 +701,19 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 26 common app packs ilk fake-first source slice tamamlandi. Siradaki net
-adim File Explorer, VS Code ve YouTube/web media fixture'larini ayni pack
-sozlesmesine eklemek; app-specific state payload'larini workflow memory'ye
-hazir hale getirmek ve structured stop/recovery davranisini daha genis app
-benchmark akislariyla dogrulamaktir. Phase 23 screen context foundation
-fake-first, gorunur ve durdurulabilir durumda kalir. Phase 22 manual QA
-artifact'leri release kaniti olarak korunur; real API/audio/desktop/screen
-mutation adimlari explicit manual QA disinda calistirilmaz.
+Phase 26B File Explorer, VS Code ve YouTube/web media fake app pack
+genisletmesi tamamlandi. Siradaki net adim app-specific state payload'larini
+Phase 27 workflow memory icin secret saklamadan routine/preference modeline
+hazirlamak ve structured stop/recovery davranisini daha genis app benchmark
+akislariyla dogrulamaktir. Phase 23 screen context foundation fake-first,
+gorunur ve durdurulabilir durumda kalir. Phase 22 manual QA artifact'leri
+release kaniti olarak korunur; real API/audio/desktop/screen mutation adimlari
+explicit manual QA disinda calistirilmaz.
 
 Siradaki net adimlar:
 
-1. Phase 26 common app packs'i File Explorer, VS Code ve YouTube/web media
-   fake fixtures ile genislet.
+1. Phase 27 workflow memory icin app pack state payload'larini secret
+   saklamadan routine/preference modeline hazirla.
 2. Phase 22 controlled computer/app action manual QA sonucunu
    `docs/v1_release_checklist.md` gate notlariyla birlikte kaydetmeyi release
    kaniti olarak surdur.

@@ -1,6 +1,6 @@
 # AtlasPerfectAssistantTracer
 
-Son guncelleme: 2026-05-20 (Phase 26 common app packs ilk fake-first slice)
+Son guncelleme: 2026-05-20 (Phase 26B File Explorer/VS Code/web media fake-first slice)
 
 Bu dosya Atlas'i hizli, az hatali, realtime calisan ve gercek bir sesli
 asistan hissi veren urun haline getirmek icin yeni aktif plan/tracer dosyasidir.
@@ -103,10 +103,12 @@ Atlas'in v1 urun hedefi:
     baglamindan bounded `TaskPlan`/`ActionStep` uretip fake execution trace
     donduren agentic action loop'unu baslatti. Real desktop mutation, real
     UIA/OCR adapter ve app pack derinligi halen sonraki fazlardadir.
-14. Phase 26 ilk fake-first slice'i, bu loop'u Spotify/Chrome-or-Edge/WhatsApp
-    common app pack sozlesmesine bagladi. `app_context`, pack metadata,
-    semantic contract ve vision fallback contract payload'lari vardir; real
-    navigation, mesaj gonderme ve desktop mutation hala kapali kalir.
+14. Phase 26/26B fake-first slice'lari, bu loop'u Spotify/Chrome-or-Edge/
+    WhatsApp/File Explorer/VS Code/YouTube-web-media common app pack
+    sozlesmesine bagladi. `app_context`, pack metadata, semantic contract,
+    vision fallback contract ve app-specific fake state payload'lari vardir;
+    real navigation, mesaj gonderme, dosya/app mutation ve desktop mutation
+    hala kapali kalir.
 
 ## Urun Modlari
 
@@ -1012,8 +1014,8 @@ Son sonuc:
 
 Durum: Devam ediyor; Phase 23 live screen context foundation, Phase 24 UIA/OCR
 element targeting ikinci fake-first confidence policy source slice'i, Phase 25
-agentic action loop foundation ve Phase 26 common app packs ilk fake-first
-source slice'i tamamlandi.
+agentic action loop foundation ve Phase 26/26B common app packs fake-first
+source slice'lari tamamlandi.
 Ayrintili plan:
 `docs/phase23_live_screen_agentic_app_control_plan.md`.
 
@@ -1044,9 +1046,9 @@ Fazlar:
 - Phase 25: Vision-guided action loop. `TaskPlan`, `ActionStep`,
   `app.agentic_action`, fake executor/verifier, max-step/max-duration guard,
   verify ve cancel/recovery ilk foundation dilimi tamamlandi.
-- Phase 26: Common app packs. Spotify, Chrome/Edge ve WhatsApp ilk fake pack
-  akislari tamamlandi; File Explorer, VS Code, YouTube/web media ve
-  chat/media uygulamalari icin genisletme siradadir.
+- Phase 26: Common app packs. Spotify, Chrome/Edge, WhatsApp, File Explorer,
+  VS Code ve YouTube/web media fake pack akislari tamamlandi; chat/media
+  uygulamalari ve workflow memory entegrasyonu siradadir.
 - Phase 27: Workflow memory. Kullanici aliskanliklari, app tercihleri ve
   tekrar eden routine'ler secret saklamadan memory'ye baglanir.
 - Phase 28: Reliability/safety/evaluation. App automation benchmark, sensitive
@@ -1138,9 +1140,15 @@ Source slice ciktilari:
   search/page verify ve WhatsApp chat search/draft/read-visible-summary
   akislarini planlar. WhatsApp draft mesaj gondermez; browser flow'u real
   network navigation yapmaz.
+- Phase 26B fake-first genisletmesi tamamlandi: File Explorer common folder/
+  search/open-visible-file, VS Code project/file/terminal focus ve YouTube/web
+  media search/video/page/media verify akislari ayni pack sozlesmesine
+  eklendi. File Explorer destructive operation yapmaz; VS Code fake state'i
+  workspace/home path policy metadata'si tasir; web media flow'u real browser
+  navigation veya media control yapmaz.
 - Real Windows UIA/OCR/capture adapter, full screenshot bytes, diagnostics
-  screenshot dump, mouse/keyboard/action, File Explorer/VS Code/YouTube packs
-  ve workflow memory entegrasyonu henuz eklenmedi.
+  screenshot dump, mouse/keyboard/action ve workflow memory entegrasyonu henuz
+  eklenmedi.
 
 Dogrulama:
 
@@ -1152,21 +1160,9 @@ python -m pytest -q
 Son sonuc:
 
 - `python -m ruff check .` basarili.
-- `python -m pytest atlas/tests/test_phase25_agentic_action_loop.py -q`
-  basarili: 9 passed.
-- `python -m pytest atlas/tests/test_phase25_agentic_action_loop.py atlas/tests/test_phase26_common_app_packs.py -q`
-  basarili: 13 passed.
 - `python -m pytest atlas/tests/test_phase24_uia_ocr_screen_scene.py atlas/tests/test_phase25_agentic_action_loop.py atlas/tests/test_phase26_common_app_packs.py`
-  basarili: 23 passed.
-- `python -m pytest atlas/tests/test_phase24_uia_ocr_screen_scene.py -q`
-  Phase 24 odakli regression olarak korunur.
-- `python -m pytest atlas/tests/test_phase23_live_screen_context.py -q`
-  Phase 23 odakli regression olarak korunur.
-- `python -m pytest atlas/tests/test_phase23_live_screen_context.py atlas/tests/test_phase24_uia_ocr_screen_scene.py -q`
-  basarili: 17 passed.
-- `python -m pytest atlas/tests/test_phase25_agentic_action_loop.py atlas/tests/test_phase23_live_screen_context.py atlas/tests/test_phase24_uia_ocr_screen_scene.py atlas/tests/test_phase23_live_screen_agentic_plan_docs.py -q`
-  basarili: 28 passed.
-- `python -m pytest -q` basarili: 299 passed.
+  basarili: 26 passed.
+- `python -m pytest -q` basarili: 302 passed.
 
 ## Phase Takip Tablosu
 
@@ -1187,7 +1183,7 @@ Son sonuc:
 | 23 - Live Screen Context | Source tamamlandi | Fake-first screen.observe ve UI indicator/pause source foundation tamamlandi |
 | 24 - UIA/OCR Element Targeting | Source tamamlandi | ui.inspect confidence policy, ambiguity/low-confidence ve fake app fixtures tamamlandi |
 | 25 - Vision-Guided Action Loop | Ilk source tamamlandi | fake-first `app.agentic_action`, TaskPlan/ActionStep ve structured stops |
-| 26 - Common App Packs | Ilk source tamamlandi | Spotify/Chrome-or-Edge/WhatsApp fake app pack fixtures; File Explorer/VS Code/web media sirada |
+| 26 - Common App Packs | Source tamamlandi | Spotify/Chrome-or-Edge/WhatsApp/File Explorer/VS Code/web media fake app pack fixtures |
 | 27 - Workflow Memory | Planlandi | routine ve app preference memory, secret saklamadan |
 | 28 - Reliability/Safety Evaluation | Planlandi | app automation benchmark ve sensitive-screen QA |
 | 29 - Production Hardening | Planlandi | event-driven sampling, model routing ve stability budgets |
@@ -1208,8 +1204,8 @@ Son sonuc:
 
 ## Kesin Sonraki Adim
 
-Phase 26 common app packs ilk fake-first source slice tamamlandi. Siradaki net
-adim File Explorer, VS Code ve YouTube/web media fixture'larini ayni pack
-sozlesmesine eklemek; app-specific state payload'larini workflow memory'ye
+Phase 26B File Explorer, VS Code ve YouTube/web media fake app pack
+genisletmesi tamamlandi. Siradaki net adim app-specific state payload'larini
+Phase 27 workflow memory icin secret saklamadan routine/preference modeline
 hazirlamak ve real desktop/screen mutation'i explicit manual QA disinda kapali
 tutmaktir.

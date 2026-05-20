@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-20 (Phase 26 common app packs ilk fake-first slice)
+Son guncelleme: 2026-05-20 (Phase 26B File Explorer/VS Code/web media fake-first slice)
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -136,9 +136,13 @@ Phase 26 ilk fake-first source slice'i ile agentic loop tek Spotify hard-code
 akisindan `atlas/agent/app_packs.py` common app pack sozlesmesine tasindi:
 Spotify search/play, Chrome/Edge browser search/page verify ve WhatsApp chat
 search/draft/read-visible-summary akislari `app_context` ile daha zengin fake
-state tasir. WhatsApp draft flow'u mesaj gondermez; browser flow'u real network
-navigation yapmaz; tum akislar `ScreenScene` fixture'lari ve structured
-candidate stop/recovery payload'lari uzerinden dogrulanir.
+state tasir. Phase 26B ile ayni sozlesme File Explorer folder/search/
+open-visible-file, VS Code project/file/terminal focus ve YouTube/web media
+search/video/page/media verify akislariyla genisledi. WhatsApp draft flow'u
+mesaj gondermez; browser/web media flow'lari real network navigation yapmaz;
+File Explorer ve VS Code flow'lari real dosya/app mutation yapmaz; tum akislar
+`ScreenScene` fixture'lari ve structured candidate stop/recovery payload'lari
+uzerinden dogrulanir.
 
 ## Mevcut Mimari
 
@@ -820,8 +824,8 @@ degisen/eklenen ana dosyalar:
 - `FullAtlasImplementationPlan.md`
 - `AtlasPlanTracer.md`
 
-Phase 26 common app packs ilk fake-first source slice kapsaminda degisen/eklenen
-ana dosyalar:
+Phase 26/26B common app packs fake-first source slice'lari kapsaminda
+degisen/eklenen ana dosyalar:
 
 - `atlas/agent/app_packs.py` (yeni)
 - `atlas/agent/action_loop.py`
@@ -992,31 +996,19 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-20 tarihinde Phase 26 common app packs ilk fake-first source slice'i
-tamamlandiktan sonra:
+2026-05-20 tarihinde Phase 26B File Explorer/VS Code/web media fake-first
+source slice'i tamamlandiktan sonra:
 
-- `python -m py_compile atlas/agent/app_packs.py atlas/agent/action_loop.py atlas/tools/agentic_action.py atlas/tests/test_phase26_common_app_packs.py`
-  basarili oldu.
-- `python -m pytest atlas/tests/test_phase25_agentic_action_loop.py atlas/tests/test_phase26_common_app_packs.py -q`
-  basarili oldu; 13 test gecti.
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest atlas/tests/test_phase24_uia_ocr_screen_scene.py atlas/tests/test_phase25_agentic_action_loop.py atlas/tests/test_phase26_common_app_packs.py`
-  basarili oldu; 23 test gecti.
-- `python -m pytest atlas/tests/test_phase24_uia_ocr_screen_scene.py -q`
-  onceki Phase 24 odakli dogrulamanin parcasi olarak korunur.
-- `python -m pytest atlas/tests/test_phase23_live_screen_context.py -q`
-  onceki Phase 23 odakli dogrulamanin parcasi olarak korunur.
-- `python -m pytest atlas/tests/test_phase23_live_screen_context.py atlas/tests/test_phase24_uia_ocr_screen_scene.py -q`
-  basarili oldu; 17 test gecti.
-- `python -m pytest atlas/tests/test_phase25_agentic_action_loop.py atlas/tests/test_phase23_live_screen_context.py atlas/tests/test_phase24_uia_ocr_screen_scene.py atlas/tests/test_phase23_live_screen_agentic_plan_docs.py -q`
-  basarili oldu; 28 test gecti.
-- `python -m pytest -q` basarili oldu; 299 test gecti.
+- `pytest atlas/tests/test_phase24_uia_ocr_screen_scene.py atlas/tests/test_phase25_agentic_action_loop.py atlas/tests/test_phase26_common_app_packs.py`
+  basarili oldu; 26 test gecti.
+- `pytest -q` basarili oldu; 302 test gecti.
 
 ## Kesin Sonraki Asama
 
-Phase 26 common app packs ilk fake-first source slice'i baslatildi. Siradaki
-net asama, bu pack sozlesmesini File Explorer, VS Code ve YouTube/web media
-fixture'lariyla genisletmek; app-specific state modellerini workflow memory'ye
+Phase 26B File Explorer, VS Code ve YouTube/web media fake app pack
+genisletmesi tamamlandi. Siradaki net asama, app-specific state modellerini
+Phase 27 workflow memory icin secret saklamadan routine/preference modeline
 hazir hale getirmek ve structured stop/recovery payload'larini daha genis
 benchmark akislariyla dogrulamaktir. Phase 23/24 screen context ve UI inspect
 guvenlik sinirlari korunur; real API/audio/desktop/screen mutation adimlari

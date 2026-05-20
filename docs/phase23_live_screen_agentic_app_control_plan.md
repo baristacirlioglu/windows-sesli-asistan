@@ -1,9 +1,9 @@
 # Phase 23+ Live Screen And Agentic App Control Plan
 
-Status: Planned
+Status: In progress
 Owner: Atlas
 Created: 2026-05-12
-Updated: 2026-05-12
+Updated: 2026-05-20
 
 ## Product Intent
 
@@ -250,11 +250,12 @@ Kabul kriterleri:
 
 ## Phase 26 - Common App Packs
 
-Durum: Ilk fake-first source slice baslatildi. Spotify search/play, Chrome/Edge
-browser search/page verify ve WhatsApp chat search/draft/read-visible-summary
+Durum: Fake-first source dilimleri genisletildi. Spotify search/play,
+Chrome/Edge browser search/page verify, WhatsApp chat search/draft/
+read-visible-summary, File Explorer folder/search/open-visible-file, VS Code
+project/file/terminal focus ve YouTube/web media search/video/media verify
 akislarini `atlas/agent/app_packs.py` common pack sozlesmesi uzerinden
-`app.agentic_action` plan payload'ina baglar. File Explorer, VS Code ve
-YouTube/web media packs sonraki dilimdedir.
+`app.agentic_action` plan payload'ina baglar.
 
 Amac:
 
@@ -279,15 +280,19 @@ Kapsam:
   - read visible conversation summary with privacy masking (ilk fake state
     payload'i eklendi).
 - File Explorer pack:
-  - open common folders,
+  - open common folders (fake folder context),
   - search files,
-  - select/open file,
+  - select/open visible file intent (fake-only),
   - destructive operations out of scope until policy gate.
 - VS Code pack:
-  - open project,
+  - open project fake state with workspace/home path policy metadata,
   - quick open file,
   - focus terminal,
   - read diagnostics panel when visible.
+- YouTube/web media pack:
+  - search media,
+  - verify video/page title,
+  - verify visible media state/control without real browser navigation.
 
 Kabul kriterleri:
 

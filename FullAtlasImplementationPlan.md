@@ -1,6 +1,6 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-20 (Phase 26 common app packs ilk fake-first slice)
+Son guncelleme: 2026-05-20 (Phase 26B File Explorer/VS Code/web media fake-first slice)
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
@@ -866,7 +866,7 @@ Kabul sinirlari:
 
 Durum: Devam ediyor; Phase 23 live screen context foundation, Phase 24 UIA/OCR
 element targeting confidence policy, Phase 25 agentic action loop foundation ve
-Phase 26 common app packs ilk fake-first source slice'i tamamlandi.
+Phase 26/26B common app packs fake-first source slice'lari tamamlandi.
 
 Ayrintili plan artifact'i:
 
@@ -908,9 +908,10 @@ Fazlar:
   - Spotify search/play ve playback verify ilk fake pack tamamlandi,
   - Chrome/Edge tab/search/page element flows ilk fake pack tamamlandi,
   - WhatsApp chat search/draft/read-visible-summary ilk fake pack tamamlandi,
-  - File Explorer search/open,
-  - VS Code project/file/terminal focus,
-  - YouTube/web media ve chat/media uygulamalari.
+  - File Explorer folder/search/open-visible-file fake pack tamamlandi,
+  - VS Code project/file/terminal focus fake pack tamamlandi,
+  - YouTube/web media search/video/media verify fake pack tamamlandi,
+  - chat/media uygulamalari ve workflow memory entegrasyonu sirada.
 - Phase 27 Workflow Memory:
   - app tercihleri,
   - favori playlist/klasor/contact alias'lari,
@@ -1007,9 +1008,15 @@ Tamamlanan source slice ciktilari:
   search/draft/read-visible-summary fake akislarina genisletildi. WhatsApp
   draft akisi mesaj gondermez; browser akisi real network navigation yapmaz;
   tum akislar `candidate_search` stop/recovery payload'larini kullanir.
+- Phase 26B fake-first genisletmesi File Explorer folder/search/
+  open-visible-file, VS Code project/file/terminal focus ve YouTube/web media
+  search/video/page/media verify akislari ekledi. VS Code fake state'i
+  workspace/home path policy metadata'si tasir; File Explorer destructive
+  operation, web media real browser navigation/media control ve tum real
+  desktop/app mutation adimlari kapali kalir.
 - Real Windows UIA/OCR/capture adapter, full screenshot bytes, diagnostics
-  screenshot dump, mouse/keyboard/action, File Explorer/VS Code/YouTube packs
-  ve workflow memory entegrasyonu henuz eklenmedi.
+  screenshot dump, mouse/keyboard/action ve workflow memory entegrasyonu henuz
+  eklenmedi.
 
 ## Surekli Handoff Kurali
 

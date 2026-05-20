@@ -32,6 +32,7 @@ from atlas.realtime.tool_bridge import ToolBridge
 from atlas.safety.audit import AuditLogger, JsonlAuditSink
 from atlas.safety.confirmation import ConfirmationManager
 from atlas.safety.policies import SafetyPolicy
+from atlas.tools.agentic_action import AgenticActionTool
 from atlas.tools.app_launcher import AppLauncherTool
 from atlas.tools.browser import BrowserTool
 from atlas.tools.controlled_actions import ControlledAppActionTool, ControlledBrowserActionTool
@@ -100,6 +101,7 @@ def build_default_registry(
         ScreenTool(),
         ScreenObserveTool(observer=screen_context_observer, config=config),
         UIInspectTool(observer=screen_context_observer, config=config),
+        AgenticActionTool(observer=screen_context_observer, config=config),
     ):
         registry.register(tool)
     if memory:

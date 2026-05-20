@@ -51,6 +51,13 @@ kapali kalir ve unit testlerde gercek ekran goruntusu almaz. Phase 23 ikinci
 source slice'i ile screen context status/assistant/tray indicator'u,
 settings persistence ve runtime-only pause/resume kontrolu tamamlandi; paused
 modda `screen.observe` provider cagirmadan durur.
+Phase 24 ile fake-first `ScreenScene`, UIA/accessibility provider contract'i,
+OCR/text blocks ve `ui.inspect` candidate confidence policy'si eklendi. Phase
+25 ilk fake-first foundation slice'i ile `atlas/agent` altinda `TaskPlan`,
+`ActionStep`, fake executor/verifier contract'i ve `app.agentic_action` tool
+skeleton'i eklendi. Bu tool Spotify-like search/play acceptance flow'u icin
+plan ve fake execution trace dondurur; gercek click/type/hotkey, screenshot
+byte dump veya app mutation yapmaz.
 
 Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
 denenir. Real desktop shell varsayilan degildir;
@@ -88,7 +95,10 @@ Yeni bir calismaya baslamadan once su dosyalari oku:
 - `atlas/vision` ve `atlas/agent`: Phase 23+ icin canli ekran algilama, UI
   scene model, element targeting ve observe-act-observe agentic action loop
   katmanlari. `atlas/vision` ilk dilimde fake-first active-window metadata,
-  screenshot metadata ve masked text preview modellerini tasir.
+  screenshot metadata, masked text preview, fake accessibility elements ve
+  candidate confidence payload'larini tasir. `atlas/agent`, Phase 25 itibariyla
+  fake-first `TaskPlan`/`ActionStep`, executor/verifier contract ve structured
+  stop/recovery payload'larini tasir.
 - `atlas/safety`: risk seviyeleri, safety policy, legacy confirmation yonetimi,
   audit eventleri ve masking. Product runtime HIGH risk aksiyonlarda onay
   istemez.
@@ -1235,8 +1245,12 @@ role+query scoring, disabled element penalty, focused/enabled/bounds/source
 koruyan safe candidate payload ve no-match/low-confidence/ambiguous structured
 sonuclari artik `ui.inspect` payload'inda gorunur. Spotify-like, WhatsApp-like,
 browser-like ve secret-like fake scene fixture'lari eklendi.
-Gercek Windows UIA/OCR/capture adapter'i, screenshot byte dump veya desktop
-action loop henuz yoktur.
+Phase 25 ilk fake-first foundation slice'i ile `TaskPlan`, `ActionStep`,
+`app.agentic_action`, fake executor/verifier contract'i, max-step/
+max-duration guard'lari ve structured stop/recovery payload'lari eklendi.
+Spotify-like acceptance flow'u observe -> search edit bulma -> fake type text
+-> result/play/verify trace'i uretir. Gercek Windows UIA/OCR/capture adapter'i,
+screenshot byte dump, real click/type/hotkey veya app mutation henuz yoktur.
 
 Modern calisma modeli:
 
@@ -1255,7 +1269,7 @@ Planlanan fazlar:
   policy. Fake-first scene/inspect/candidate foundation, ambiguity/
   low-confidence policy ve richer fake app fixtures tamamlandi.
 - Phase 25: Vision-guided action loop, `TaskPlan`, bounded/cancel edilebilir
-  observe-act-observe executor.
+  observe-act-observe fake executor. Ilk foundation slice tamamlandi.
 - Phase 26: Spotify, Chrome/Edge, WhatsApp, File Explorer, VS Code ve web/media
   common app packs.
 - Phase 27: Workflow memory ve secret saklamayan routine'ler.
@@ -1268,7 +1282,9 @@ Planlanan fazlar:
 Referans acceptance ornegi: Atlas'in Spotify search tool'u olmasa bile
 "Spotify'da Daft Punk Get Lucky ara ve cal" isteginde Spotify'i acmasi, ekranda
 arama alanini bulmasi, metni yazmasi, sonucu acmasi ve playback durumunu verify
-etmesi.
+etmesi. Mevcut Phase 25 slice'i bu akisi yalnizca plan/fake execution trace
+olarak dondurur; real desktop mutation Phase 26+ ve manual QA kapilari
+disinda kapali kalir.
 
 ## Historical Phase 9 Windows Paketleme ve Startup
 
@@ -1410,6 +1426,13 @@ Fake-first/test stratejisi:
   candidates listesi tasir; no-match, low-confidence ve ambiguous durumlari
   mutation yapmadan ayrilir. Mouse/keyboard, app mutation veya full screenshot
   bytes yoktur.
+- `app.agentic_action`: Phase 25 fake-first action loop skeleton'i. Bounded
+  `goal`, `target_app`, `allowed_actions`, `max_steps`,
+  `max_duration_seconds` ve `verification_target` alir; Spotify-like flow icin
+  `TaskPlan`, fake execution trace ve verifier sonucu dondurur. Disabled/
+  paused, ambiguous, low-confidence, wrong-window, sensitive-screen, max-step,
+  max-duration, disallowed-action ve cancel durumlarinda real mutation yapmadan
+  structured stop/recovery payload'i dondurur.
 - `youtube.search`: YouTube search veya canonical video watch URL akisi.
 - `filesystem.open_folder`: User-home altindaki mevcut klasoru acma; dosya
   silme/tasima/yazma yok.
@@ -1422,9 +1445,8 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Phase 25 ile observe-act-observe agentic
-   action loop'u ekle; Spotify search/play akisini referans acceptance olarak
-   kullan.
+1. Phase 26 common app packs icin Spotify/Chrome/WhatsApp fake fixtures ve
+   app-specific semantic + vision fallback sozlesmelerini baslat.
 2. Phase 22 controlled computer/app action manual QA sonucunu release kaniti
    olarak koru ve real API/audio/desktop/screen mutation adimlarini explicit
    manual QA disinda calistirma.

@@ -1,6 +1,6 @@
 # AtlasPlanTracer
 
-Son guncelleme: 2026-05-15 (Phase 25 agentic action loop ilk fake-first foundation slice)
+Son guncelleme: 2026-05-20 (Phase 26 common app packs ilk fake-first slice)
 
 Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 `CurrentState.md` ve `FullAtlasImplementationPlan.md` ile durum dogrulanmalidir.
@@ -93,6 +93,13 @@ coordinate fallback sirasi plan payload'inda modellenir; Spotify-like
 search/play akisi observe -> search edit -> fake type text -> result/play/
 verify trace'i dondurur. Gercek click/type/hotkey, app mutation, full
 screenshot bytes veya diagnostics screenshot dump yoktur.
+2026-05-20 Phase 26 common app packs ilk fake-first source slice eklendi:
+`atlas/agent/app_packs.py` common pack sozlesmesi Spotify, Chrome/Edge browser
+ve WhatsApp akislari icin `app_context`, pack metadata, semantic contract ve
+vision fallback contract payload'larini tasir. `app.agentic_action` artik
+Chrome/Edge search/page verify ve WhatsApp chat search/draft/read-visible-
+summary fake akislarini da planlar; gercek navigation, mesaj gonderme,
+keyboard/mouse mutation veya screenshot dump yoktur.
 
 Phase 9 tamamlandi. Proje artik Phase 1-8'deki tum sinirlar ve Phase 9
 PyInstaller paketleme, Startup folder shortcut yonetimi, release smoke testi
@@ -602,6 +609,25 @@ degisen/eklenen dosyalar:
 - `FullAtlasImplementationPlan.md`
 - `AtlasPlanTracer.md`
 
+Phase 26 common app packs ilk fake-first source slice kapsaminda degisen/eklenen
+dosyalar:
+
+- `atlas/agent/app_packs.py` (yeni)
+- `atlas/agent/__init__.py`
+- `atlas/agent/action_loop.py`
+- `atlas/agent/models.py`
+- `atlas/tools/agentic_action.py`
+- `atlas/vision/accessibility.py`
+- `atlas/vision/ocr.py`
+- `atlas/tests/test_phase26_common_app_packs.py` (yeni)
+- `atlas/tests/test_phase25_agentic_action_loop.py`
+- `docs/phase23_live_screen_agentic_app_control_plan.md`
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+
 Phase 20 kapsaminda degisen/eklenen dosyalar:
 
 - `docs/phase20_real_windows_qa_results.md` (yeni)
@@ -669,18 +695,19 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 25 fake-first action loop foundation tamamlandi. Siradaki net adim Phase
-26 common app packs'e gecmeden once Spotify/Chrome/WhatsApp gibi app-specific
-fixtures'i fake-first loop sozlesmesine baglamak ve structured stop/recovery
-payload'larini daha zengin app state'leriyle dogrulamaktir. Phase 23 screen
-context foundation fake-first, gorunur ve durdurulabilir durumda kalir. Phase
-22 manual QA artifact'leri release kaniti olarak korunur; real API/audio/
-desktop/screen mutation adimlari explicit manual QA disinda calistirilmaz.
+Phase 26 common app packs ilk fake-first source slice tamamlandi. Siradaki net
+adim File Explorer, VS Code ve YouTube/web media fixture'larini ayni pack
+sozlesmesine eklemek; app-specific state payload'larini workflow memory'ye
+hazir hale getirmek ve structured stop/recovery davranisini daha genis app
+benchmark akislariyla dogrulamaktir. Phase 23 screen context foundation
+fake-first, gorunur ve durdurulabilir durumda kalir. Phase 22 manual QA
+artifact'leri release kaniti olarak korunur; real API/audio/desktop/screen
+mutation adimlari explicit manual QA disinda calistirilmaz.
 
 Siradaki net adimlar:
 
-1. Phase 26 common app packs icin Spotify/Chrome/WhatsApp fake fixtures ve
-   app-specific semantic + vision fallback sozlesmelerini baslat.
+1. Phase 26 common app packs'i File Explorer, VS Code ve YouTube/web media
+   fake fixtures ile genislet.
 2. Phase 22 controlled computer/app action manual QA sonucunu
    `docs/v1_release_checklist.md` gate notlariyla birlikte kaydetmeyi release
    kaniti olarak surdur.

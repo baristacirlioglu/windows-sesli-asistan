@@ -37,7 +37,7 @@ class AgenticActionTool(BaseTool):
             "target_app": {
                 "type": "string",
                 "maxLength": 80,
-                "description": "Expected active target app, such as spotify.",
+                "description": "Expected active target app, such as spotify, chrome or whatsapp.",
             },
             "allowed_actions": {
                 "type": "array",
@@ -70,6 +70,24 @@ class AgenticActionTool(BaseTool):
                 "type": "string",
                 "maxLength": 240,
                 "description": "Text or state the verifier should look for in the fake scene.",
+            },
+            "app_context": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "maxLength": 240},
+                    "track": {"type": "string", "maxLength": 240},
+                    "song": {"type": "string", "maxLength": 240},
+                    "page_title": {"type": "string", "maxLength": 240},
+                    "contact": {"type": "string", "maxLength": 240},
+                    "chat": {"type": "string", "maxLength": 240},
+                    "draft_message": {"type": "string", "maxLength": 500},
+                    "summary_target": {"type": "string", "maxLength": 240},
+                },
+                "additionalProperties": False,
+                "description": (
+                    "Optional Phase 26 app-specific fake state, such as browser query, "
+                    "Spotify track, WhatsApp contact or draft message."
+                ),
             },
             "cancel_requested": {
                 "type": "boolean",
@@ -109,6 +127,7 @@ class AgenticActionTool(BaseTool):
                 args.get("verification_target"),
                 max_length=240,
             ),
+            app_context=_optional_app_context(args.get("app_context")),
             cancel_requested=_optional_bool(args.get("cancel_requested"), default=False),
         )
         data["tool_name"] = self.name
@@ -154,6 +173,28 @@ def _optional_text(value: Any, *, max_length: int) -> str:
     if len(cleaned) > max_length:
         return cleaned[:max_length]
     return cleaned
+
+
+def _optional_app_context(value: Any) -> dict[str, Any]:
+    if not isinstance(value, Mapping):
+        return {}
+    allowed_keys = {
+        "query",
+        "track",
+        "song",
+        "page_title",
+        "contact",
+        "chat",
+        "draft_message",
+        "summary_target",
+    }
+    context: dict[str, Any] = {}
+    for key in allowed_keys:
+        max_length = 500 if key == "draft_message" else 240
+        text = _optional_text(value.get(key), max_length=max_length)
+        if text:
+            context[key] = text
+    return context
 
 
 def _optional_bool(value: Any, *, default: bool) -> bool:

@@ -60,6 +60,12 @@ def whatsapp_like_text_blocks() -> tuple[TextBlock, ...]:
             confidence=0.93,
             source="fake.whatsapp",
         ),
+        TextBlock(
+            text="Type a message",
+            bounds=Bounds(x=404, y=700, width=142, height=24),
+            confidence=0.91,
+            source="fake.whatsapp",
+        ),
     )
 
 

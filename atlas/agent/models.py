@@ -51,6 +51,7 @@ class TaskPlan:
     verification_target: str
     steps: tuple[ActionStep, ...]
     strategy_order: tuple[str, ...]
+    app_pack: dict[str, Any] = field(default_factory=dict)
 
     def to_safe_dict(self) -> dict[str, Any]:
         return {
@@ -69,6 +70,7 @@ class TaskPlan:
             "step_count": len(self.steps),
             "steps": [step.to_safe_dict() for step in self.steps],
             "strategy_order": [sanitize_text(strategy) for strategy in self.strategy_order],
+            "app_pack": mask_sensitive_data(self.app_pack) if self.app_pack else None,
         }
 
 

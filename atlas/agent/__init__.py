@@ -9,6 +9,7 @@ from atlas.agent.action_loop import (
     FakeActionVerifier,
     RecordingFakeActionExecutor,
 )
+from atlas.agent.app_packs import APP_PACK_SCHEMA_VERSION, COMMON_APP_PACKS, CommonAppPack
 from atlas.agent.models import (
     ActionExecutionRecord,
     ActionStep,
@@ -19,12 +20,15 @@ from atlas.agent.models import (
 
 __all__ = [
     "AGENTIC_ACTION_SCHEMA_VERSION",
+    "APP_PACK_SCHEMA_VERSION",
+    "COMMON_APP_PACKS",
     "DEFAULT_AGENTIC_ALLOWED_ACTIONS",
     "STRATEGY_ORDER",
     "SUPPORTED_AGENTIC_ACTIONS",
     "ActionExecutionRecord",
     "ActionStep",
     "AgenticActionLoop",
+    "CommonAppPack",
     "FakeActionVerifier",
     "RecordingFakeActionExecutor",
     "StopCondition",

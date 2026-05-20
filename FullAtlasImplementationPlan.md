@@ -1,6 +1,6 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-15 (Phase 25 agentic action loop ilk fake-first foundation slice)
+Son guncelleme: 2026-05-20 (Phase 26 common app packs ilk fake-first slice)
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
@@ -865,8 +865,8 @@ Kabul sinirlari:
 ## Phase 23+ - Live Screen ve Agentic App Control
 
 Durum: Devam ediyor; Phase 23 live screen context foundation, Phase 24 UIA/OCR
-element targeting confidence policy ikinci fake-first source slice'i ve Phase
-25 agentic action loop ilk fake-first foundation slice'i tamamlandi.
+element targeting confidence policy, Phase 25 agentic action loop foundation ve
+Phase 26 common app packs ilk fake-first source slice'i tamamlandi.
 
 Ayrintili plan artifact'i:
 
@@ -905,9 +905,9 @@ Fazlar:
   - observe-act-observe verify dongusu,
   - max step/duration, wrong-window, low-confidence ve cancel guard'lari.
 - Phase 26 Common App Packs:
-  - Spotify search/play ve playback verify,
-  - Chrome/Edge tab/search/page element flows,
-  - WhatsApp chat search/draft/read-visible-summary,
+  - Spotify search/play ve playback verify ilk fake pack tamamlandi,
+  - Chrome/Edge tab/search/page element flows ilk fake pack tamamlandi,
+  - WhatsApp chat search/draft/read-visible-summary ilk fake pack tamamlandi,
   - File Explorer search/open,
   - VS Code project/file/terminal focus,
   - YouTube/web media ve chat/media uygulamalari.
@@ -999,8 +999,17 @@ Tamamlanan source slice ciktilari:
 - Spotify-like acceptance flow'u observe -> search edit bulma -> fake type text
   -> result/play/verify trace'i uretir. Gercek click/type/hotkey, app mutation,
   screenshot bytes veya diagnostics screenshot dump yoktur.
+- Phase 26 ilk fake-first source slice'i `atlas/agent/app_packs.py` common app
+  pack sozlesmesini ekledi: pack metadata, `app_context`, semantic contract,
+  vision fallback contract ve app-specific fake state payload'lari plan
+  seviyesinde tasinir.
+- Spotify search/play, Chrome/Edge browser search/page verify ve WhatsApp chat
+  search/draft/read-visible-summary fake akislarina genisletildi. WhatsApp
+  draft akisi mesaj gondermez; browser akisi real network navigation yapmaz;
+  tum akislar `candidate_search` stop/recovery payload'larini kullanir.
 - Real Windows UIA/OCR/capture adapter, full screenshot bytes, diagnostics
-  screenshot dump, mouse/keyboard/action ve Phase 26 app packs eklenmedi.
+  screenshot dump, mouse/keyboard/action, File Explorer/VS Code/YouTube packs
+  ve workflow memory entegrasyonu henuz eklenmedi.
 
 ## Surekli Handoff Kurali
 

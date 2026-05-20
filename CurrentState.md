@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-15 (Phase 25 agentic action loop ilk fake-first foundation slice)
+Son guncelleme: 2026-05-20 (Phase 26 common app packs ilk fake-first slice)
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -132,6 +132,13 @@ adapter -> UIA -> OCR/vision -> coordinate fallback karar sirasini modeller;
 Spotify-like search/play acceptance flow'u icin observe -> search edit bulma ->
 fake type text -> result/play/verify trace'i dondurur, ancak gercek click,
 type, hotkey, screenshot byte dump veya app mutation yapmaz.
+Phase 26 ilk fake-first source slice'i ile agentic loop tek Spotify hard-code
+akisindan `atlas/agent/app_packs.py` common app pack sozlesmesine tasindi:
+Spotify search/play, Chrome/Edge browser search/page verify ve WhatsApp chat
+search/draft/read-visible-summary akislari `app_context` ile daha zengin fake
+state tasir. WhatsApp draft flow'u mesaj gondermez; browser flow'u real network
+navigation yapmaz; tum akislar `ScreenScene` fixture'lari ve structured
+candidate stop/recovery payload'lari uzerinden dogrulanir.
 
 ## Mevcut Mimari
 
@@ -147,9 +154,10 @@ type, hotkey, screenshot byte dump veya app mutation yapmaz.
   `atlas/vision` fake-first active-window metadata, screenshot metadata,
   masked visible text preview, fake accessibility elementleri, `ScreenScene` ve
   confidence-based element candidate modellerini tasir. `atlas/agent`, Phase
-  25 fake-first `TaskPlan`, `ActionStep`, executor/verifier contract ve
-  structured stop/recovery payload modellerini tasir. Real UIA/OCR adapter,
-  screenshot byte dump ve real desktop mutation sonraki fazlardadir.
+  25/26 fake-first `TaskPlan`, `ActionStep`, common app pack sozlesmeleri,
+  executor/verifier contract ve structured stop/recovery payload modellerini
+  tasir. Real UIA/OCR adapter, screenshot byte dump ve real desktop mutation
+  sonraki fazlardadir.
 - `atlas/safety`: risk seviyeleri, safety policy, legacy confirmation yonetimi,
   audit eventleri ve masking. Runtime policy HIGH risk aksiyonlari onay
   istemeden calistirir.
@@ -812,6 +820,24 @@ degisen/eklenen ana dosyalar:
 - `FullAtlasImplementationPlan.md`
 - `AtlasPlanTracer.md`
 
+Phase 26 common app packs ilk fake-first source slice kapsaminda degisen/eklenen
+ana dosyalar:
+
+- `atlas/agent/app_packs.py` (yeni)
+- `atlas/agent/action_loop.py`
+- `atlas/agent/models.py`
+- `atlas/tools/agentic_action.py`
+- `atlas/vision/accessibility.py`
+- `atlas/vision/ocr.py`
+- `atlas/tests/test_phase26_common_app_packs.py` (yeni)
+- `atlas/tests/test_phase25_agentic_action_loop.py`
+- `docs/phase23_live_screen_agentic_app_control_plan.md`
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+
 Phase 20 kapsaminda degisen/eklenen ana dosyalar:
 
 - `docs/phase20_real_windows_qa_results.md` (yeni)
@@ -966,12 +992,16 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-15 tarihinde Phase 25 agentic action loop ilk fake-first foundation
-slice'i tamamlandiktan sonra:
+2026-05-20 tarihinde Phase 26 common app packs ilk fake-first source slice'i
+tamamlandiktan sonra:
 
+- `python -m py_compile atlas/agent/app_packs.py atlas/agent/action_loop.py atlas/tools/agentic_action.py atlas/tests/test_phase26_common_app_packs.py`
+  basarili oldu.
+- `python -m pytest atlas/tests/test_phase25_agentic_action_loop.py atlas/tests/test_phase26_common_app_packs.py -q`
+  basarili oldu; 13 test gecti.
 - `python -m ruff check .` basarili oldu.
-- `python -m pytest atlas/tests/test_phase25_agentic_action_loop.py -q`
-  basarili oldu; 9 test gecti.
+- `python -m pytest atlas/tests/test_phase24_uia_ocr_screen_scene.py atlas/tests/test_phase25_agentic_action_loop.py atlas/tests/test_phase26_common_app_packs.py`
+  basarili oldu; 23 test gecti.
 - `python -m pytest atlas/tests/test_phase24_uia_ocr_screen_scene.py -q`
   onceki Phase 24 odakli dogrulamanin parcasi olarak korunur.
 - `python -m pytest atlas/tests/test_phase23_live_screen_context.py -q`
@@ -980,13 +1010,14 @@ slice'i tamamlandiktan sonra:
   basarili oldu; 17 test gecti.
 - `python -m pytest atlas/tests/test_phase25_agentic_action_loop.py atlas/tests/test_phase23_live_screen_context.py atlas/tests/test_phase24_uia_ocr_screen_scene.py atlas/tests/test_phase23_live_screen_agentic_plan_docs.py -q`
   basarili oldu; 28 test gecti.
-- `python -m pytest -q` basarili oldu; 295 test gecti.
+- `python -m pytest -q` basarili oldu; 299 test gecti.
 
 ## Kesin Sonraki Asama
 
-Phase 25 fake-first action loop foundation baslatildi. Siradaki net asama,
-Phase 26 common app packs'e gecmeden once bu loop'u app-specific pack
-fixtures'iyle genisletmek ve Spotify/Chrome/WhatsApp gibi akislari yine
-fake-first adapterlerle daha zengin state modellerine baglamaktir. Phase 23/24
-screen context ve UI inspect guvenlik sinirlari korunur; real API/audio/
-desktop/screen mutation adimlari explicit manual QA kapsaminda kalir.
+Phase 26 common app packs ilk fake-first source slice'i baslatildi. Siradaki
+net asama, bu pack sozlesmesini File Explorer, VS Code ve YouTube/web media
+fixture'lariyla genisletmek; app-specific state modellerini workflow memory'ye
+hazir hale getirmek ve structured stop/recovery payload'larini daha genis
+benchmark akislariyla dogrulamaktir. Phase 23/24 screen context ve UI inspect
+guvenlik sinirlari korunur; real API/audio/desktop/screen mutation adimlari
+explicit manual QA kapsaminda kalir.

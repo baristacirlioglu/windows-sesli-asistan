@@ -1,6 +1,6 @@
 # CurrentState
 
-Son guncelleme: 2026-05-13 (Phase 24 UIA/OCR confidence policy ikinci fake-first source slice)
+Son guncelleme: 2026-05-15 (Phase 25 agentic action loop ilk fake-first foundation slice)
 
 Bu dosya yeni sohbetlerde ilk okunacak proje hafizasidir. Amaci Atlas projesinin
 bugune kadar geldigi noktayi hizli ve kesin sekilde anlatmaktir.
@@ -125,7 +125,13 @@ payload; no-match, low-confidence ve ambiguous durumlari icin structured
 `candidate_search` sonucu eklendi. Spotify-like, WhatsApp-like, browser-like
 ve secret-like fake scene fixture'lari eklendi; masking korunur. Gercek
 Windows UIA/OCR/capture adapter'i, screenshot byte dump, mouse/keyboard/action
-ve Phase 25 action loop eklenmedi.
+eklenmedi. Phase 25 ilk fake-first foundation slice'i ile `atlas/agent`
+altinda `TaskPlan`/`ActionStep` modelleri, fake executor/verifier sozlesmesi ve
+`app.agentic_action` tool skeleton'i eklendi. Tool, semantic tool -> app
+adapter -> UIA -> OCR/vision -> coordinate fallback karar sirasini modeller;
+Spotify-like search/play acceptance flow'u icin observe -> search edit bulma ->
+fake type text -> result/play/verify trace'i dondurur, ancak gercek click,
+type, hotkey, screenshot byte dump veya app mutation yapmaz.
 
 ## Mevcut Mimari
 
@@ -140,8 +146,10 @@ ve Phase 25 action loop eklenmedi.
   scene model, element targeting ve agentic action loop katmanlari.
   `atlas/vision` fake-first active-window metadata, screenshot metadata,
   masked visible text preview, fake accessibility elementleri, `ScreenScene` ve
-  confidence-based element candidate modellerini tasir; real UIA/OCR adapter ve
-  agentic loop sonraki fazlardadir.
+  confidence-based element candidate modellerini tasir. `atlas/agent`, Phase
+  25 fake-first `TaskPlan`, `ActionStep`, executor/verifier contract ve
+  structured stop/recovery payload modellerini tasir. Real UIA/OCR adapter,
+  screenshot byte dump ve real desktop mutation sonraki fazlardadir.
 - `atlas/safety`: risk seviyeleri, safety policy, legacy confirmation yonetimi,
   audit eventleri ve masking. Runtime policy HIGH risk aksiyonlari onay
   istemeden calistirir.
@@ -787,6 +795,23 @@ degisen ana dosyalar:
 - `FullAtlasImplementationPlan.md`
 - `AtlasPlanTracer.md`
 
+Phase 25 agentic action loop ilk fake-first foundation slice kapsaminda
+degisen/eklenen ana dosyalar:
+
+- `atlas/agent/__init__.py` (yeni)
+- `atlas/agent/models.py` (yeni)
+- `atlas/agent/action_loop.py` (yeni)
+- `atlas/tools/agentic_action.py` (yeni)
+- `atlas/app/main.py`
+- `atlas/vision/element_finder.py`
+- `atlas/tools/ui_inspect.py`
+- `atlas/tests/test_phase25_agentic_action_loop.py` (yeni)
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+
 Phase 20 kapsaminda degisen/eklenen ana dosyalar:
 
 - `docs/phase20_real_windows_qa_results.md` (yeni)
@@ -941,23 +966,27 @@ Onceki Phase 3 ana dosyalari:
 
 ## Son Dogrulama
 
-2026-05-13 tarihinde Phase 24 UIA/OCR confidence policy ikinci fake-first
-source slice'i tamamlandiktan sonra:
+2026-05-15 tarihinde Phase 25 agentic action loop ilk fake-first foundation
+slice'i tamamlandiktan sonra:
 
 - `python -m ruff check .` basarili oldu.
+- `python -m pytest atlas/tests/test_phase25_agentic_action_loop.py -q`
+  basarili oldu; 9 test gecti.
 - `python -m pytest atlas/tests/test_phase24_uia_ocr_screen_scene.py -q`
-  basarili oldu; 10 test gecti.
+  onceki Phase 24 odakli dogrulamanin parcasi olarak korunur.
 - `python -m pytest atlas/tests/test_phase23_live_screen_context.py -q`
-  basarili oldu; 7 test gecti.
-- `python -m pytest atlas/tests/test_phase8_tray_settings.py atlas/tests/test_config_model.py -q`
-  basarili oldu; 30 test gecti.
-- `python -m pytest -q` basarili oldu; 286 test gecti.
+  onceki Phase 23 odakli dogrulamanin parcasi olarak korunur.
+- `python -m pytest atlas/tests/test_phase23_live_screen_context.py atlas/tests/test_phase24_uia_ocr_screen_scene.py -q`
+  basarili oldu; 17 test gecti.
+- `python -m pytest atlas/tests/test_phase25_agentic_action_loop.py atlas/tests/test_phase23_live_screen_context.py atlas/tests/test_phase24_uia_ocr_screen_scene.py atlas/tests/test_phase23_live_screen_agentic_plan_docs.py -q`
+  basarili oldu; 28 test gecti.
+- `python -m pytest -q` basarili oldu; 295 test gecti.
 
 ## Kesin Sonraki Asama
 
-Phase 25 observe-act-observe action loop'una gecmeden once `ui.inspect`/
-`ScreenScene` confidence sozlesmesi ikinci fake-first slice ile sabitlendi.
-Siradaki net asama Phase 25 icin bounded, cancel edilebilir, fake-first
-agentic action loop plan/model/tool dilimini baslatmaktir. Phase 23 screen
-context foundation fake-first, gorunur ve durdurulabilir durumdadir. Real
-API/audio/desktop/screen mutation adimlari explicit manual QA kapsaminda kalir.
+Phase 25 fake-first action loop foundation baslatildi. Siradaki net asama,
+Phase 26 common app packs'e gecmeden once bu loop'u app-specific pack
+fixtures'iyle genisletmek ve Spotify/Chrome/WhatsApp gibi akislari yine
+fake-first adapterlerle daha zengin state modellerine baglamaktir. Phase 23/24
+screen context ve UI inspect guvenlik sinirlari korunur; real API/audio/
+desktop/screen mutation adimlari explicit manual QA kapsaminda kalir.

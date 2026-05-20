@@ -1,6 +1,6 @@
 # FullAtlasImplementationPlan
 
-Son guncelleme: 2026-05-13 (Phase 24 UIA/OCR confidence policy ikinci fake-first source slice)
+Son guncelleme: 2026-05-15 (Phase 25 agentic action loop ilk fake-first foundation slice)
 
 Bu dosya Atlas'in tam uygulama planidir. Her yeni sohbette `CurrentState.md`
 ve `AtlasPlanTracer.md` ile birlikte okunmalidir.
@@ -864,9 +864,9 @@ Kabul sinirlari:
 
 ## Phase 23+ - Live Screen ve Agentic App Control
 
-Durum: Devam ediyor; Phase 23 live screen context foundation tamamlandi ve
-Phase 24 UIA/OCR element targeting confidence policy ikinci fake-first source
-slice'i tamamlandi.
+Durum: Devam ediyor; Phase 23 live screen context foundation, Phase 24 UIA/OCR
+element targeting confidence policy ikinci fake-first source slice'i ve Phase
+25 agentic action loop ilk fake-first foundation slice'i tamamlandi.
 
 Ayrintili plan artifact'i:
 
@@ -899,7 +899,7 @@ Fazlar:
   - confidence-based element finder.
 - Phase 25 Vision-Guided Action Loop:
   - `TaskPlan` ve `ActionStep` modelleri,
-  - `app.agentic_action` veya `computer.use` tool'u,
+  - `app.agentic_action` tool'u,
   - semantic tool -> app adapter -> UIA -> OCR/vision -> coordinate fallback
     karar sirasi,
   - observe-act-observe verify dongusu,
@@ -986,8 +986,21 @@ Tamamlanan source slice ciktilari:
 - Phase 24 config/settings alanlari eklendi:
   `ATLAS_UIA_ENABLED`, `ATLAS_OCR_PROVIDER`, `ATLAS_UIA_MAX_ELEMENTS` ve
   `ATLAS_UI_INSPECT_MAX_CANDIDATES`; settings JSON secret yazmaz.
+- Phase 25 ilk fake-first foundation slice'i `atlas/agent` paketini ekledi:
+  `TaskPlan`, `ActionStep`, fake executor/verifier contract'i, structured
+  stop/recovery payload'lari ve deterministic Spotify-like plan builder.
+- `app.agentic_action` default registry'ye eklendi. Input schema bounded kalir:
+  `goal`, `target_app`, `allowed_actions`, `max_steps`,
+  `max_duration_seconds`, `verification_target` ve fake `cancel_requested`.
+- Planner, `ui.inspect` ile ayni `candidate_search` payload'unu kullanir ve
+  ambiguous/low-confidence/no-match durumlarinda fake executor'u baslatmadan
+  durur. Wrong-window, sensitive-screen, disallowed action, max-step,
+  max-duration ve cancel durumlari structured result olarak doner.
+- Spotify-like acceptance flow'u observe -> search edit bulma -> fake type text
+  -> result/play/verify trace'i uretir. Gercek click/type/hotkey, app mutation,
+  screenshot bytes veya diagnostics screenshot dump yoktur.
 - Real Windows UIA/OCR/capture adapter, full screenshot bytes, diagnostics
-  screenshot dump, mouse/keyboard/action ve Phase 25 action loop eklenmedi.
+  screenshot dump, mouse/keyboard/action ve Phase 26 app packs eklenmedi.
 
 ## Surekli Handoff Kurali
 

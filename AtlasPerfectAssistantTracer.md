@@ -1,6 +1,6 @@
 # AtlasPerfectAssistantTracer
 
-Son guncelleme: 2026-05-13 (Phase 24 UIA/OCR confidence policy ikinci fake-first source slice)
+Son guncelleme: 2026-05-15 (Phase 25 agentic action loop ilk fake-first foundation slice)
 
 Bu dosya Atlas'i hizli, az hatali, realtime calisan ve gercek bir sesli
 asistan hissi veren urun haline getirmek icin yeni aktif plan/tracer dosyasidir.
@@ -99,10 +99,10 @@ Atlas'in v1 urun hedefi:
 12. Wake-word-first runtime Phase 21B ile, modern gunluk ana UI Phase 21C ile
     product PTT UX Phase 21D ile ve controlled app/browser action ilk dilimi
     Phase 21E ile sertlestirildi.
-13. Phase 22 ilk source slice'i bilgisayar/app kontrolunu baslatti, ancak
-    Atlas henuz calisirken canli ekran baglamina bakip genel uygulama
-    ekranlarini anlayan agentic action loop'a sahip degil. Phase 23+ plani bu
-    boslugu kapatacak ana yol haritasidir.
+13. Phase 25 ilk fake-first foundation slice'i, Atlas'in canli ekran
+    baglamindan bounded `TaskPlan`/`ActionStep` uretip fake execution trace
+    donduren agentic action loop'unu baslatti. Real desktop mutation, real
+    UIA/OCR adapter ve app pack derinligi halen sonraki fazlardadir.
 
 ## Urun Modlari
 
@@ -1006,9 +1006,9 @@ Son sonuc:
 
 ## Phase 23+ - Live Screen ve Agentic App Control
 
-Durum: Devam ediyor; Phase 23 live screen context foundation tamamlandi ve
-Phase 24 UIA/OCR element targeting ikinci fake-first confidence policy source
-slice'i tamamlandi.
+Durum: Devam ediyor; Phase 23 live screen context foundation, Phase 24 UIA/OCR
+element targeting ikinci fake-first confidence policy source slice'i ve Phase
+25 agentic action loop ilk fake-first foundation slice'i tamamlandi.
 Ayrintili plan:
 `docs/phase23_live_screen_agentic_app_control_plan.md`.
 
@@ -1037,8 +1037,8 @@ Fazlar:
 - Phase 24: UIA/OCR ve element targeting. `ScreenScene`, `ui.inspect`,
   element finder, confidence policy ve fake UIA/OCR fixtures.
 - Phase 25: Vision-guided action loop. `TaskPlan`, `ActionStep`,
-  `app.agentic_action`/`computer.use`, max-step/max-duration guard, verify ve
-  cancel/recovery.
+  `app.agentic_action`, fake executor/verifier, max-step/max-duration guard,
+  verify ve cancel/recovery ilk foundation dilimi tamamlandi.
 - Phase 26: Common app packs. Spotify, Chrome/Edge, WhatsApp, File Explorer,
   VS Code, YouTube/web media ve chat/media uygulamalari icin semantic +
   vision fallback adapterleri.
@@ -1108,8 +1108,25 @@ Source slice ciktilari:
 - Phase 24 config/settings alanlari eklendi:
   `ATLAS_UIA_ENABLED`, `ATLAS_OCR_PROVIDER`, `ATLAS_UIA_MAX_ELEMENTS` ve
   `ATLAS_UI_INSPECT_MAX_CANDIDATES`. Settings JSON secret yazmaz.
+- Phase 25 ilk fake-first foundation slice'i tamamlandi: `atlas/agent`
+  altinda `TaskPlan`, `ActionStep`, fake action executor ve verifier contract'i
+  eklendi; `app.agentic_action` default registry'ye baglandi.
+- `app.agentic_action` bounded input schema tasir: `goal`, `target_app`,
+  `allowed_actions`, `max_steps`, `max_duration_seconds`,
+  `verification_target` ve deterministic `cancel_requested`.
+- Loop semantic tool -> app adapter -> UIA -> OCR/vision -> coordinate fallback
+  karar sirasini plan payload'inda modeller; gercek semantic/app pack veya
+  coordinate mutation calistirmaz.
+- Disabled/paused screen context modunda provider veya executor cagirmaz.
+  Wrong-window, sensitive-screen, ambiguous, low-confidence, no-match,
+  max-step, max-duration, disallowed-action ve cancel durumlari structured
+  stop/recovery payload'i dondurur.
+- Spotify-like fake acceptance flow'u observe -> search edit candidate ->
+  fake type text -> result/play/verify trace'i uretir. Gercek click/type/
+  hotkey, full screenshot bytes, diagnostics screenshot dump veya app mutation
+  yoktur.
 - Real Windows UIA/OCR/capture adapter, full screenshot bytes, diagnostics
-  screenshot dump, mouse/keyboard/action ve Phase 25 action loop eklenmedi.
+  screenshot dump, mouse/keyboard/action ve Phase 26 app packs eklenmedi.
 
 Dogrulama:
 
@@ -1121,13 +1138,17 @@ python -m pytest -q
 Son sonuc:
 
 - `python -m ruff check .` basarili.
+- `python -m pytest atlas/tests/test_phase25_agentic_action_loop.py -q`
+  basarili: 9 passed.
 - `python -m pytest atlas/tests/test_phase24_uia_ocr_screen_scene.py -q`
-  basarili: 10 passed.
+  Phase 24 odakli regression olarak korunur.
 - `python -m pytest atlas/tests/test_phase23_live_screen_context.py -q`
-  basarili: 7 passed.
-- `python -m pytest atlas/tests/test_phase8_tray_settings.py atlas/tests/test_config_model.py -q`
-  basarili: 30 passed.
-- `python -m pytest -q` basarili: 286 passed.
+  Phase 23 odakli regression olarak korunur.
+- `python -m pytest atlas/tests/test_phase23_live_screen_context.py atlas/tests/test_phase24_uia_ocr_screen_scene.py -q`
+  basarili: 17 passed.
+- `python -m pytest atlas/tests/test_phase25_agentic_action_loop.py atlas/tests/test_phase23_live_screen_context.py atlas/tests/test_phase24_uia_ocr_screen_scene.py atlas/tests/test_phase23_live_screen_agentic_plan_docs.py -q`
+  basarili: 28 passed.
+- `python -m pytest -q` basarili: 295 passed.
 
 ## Phase Takip Tablosu
 
@@ -1147,7 +1168,7 @@ Son sonuc:
 | 22 - Controlled Computer/App Actions | Devam ediyor | system control + onaysiz desktop/app action source slice eklendi |
 | 23 - Live Screen Context | Source tamamlandi | Fake-first screen.observe ve UI indicator/pause source foundation tamamlandi |
 | 24 - UIA/OCR Element Targeting | Source tamamlandi | ui.inspect confidence policy, ambiguity/low-confidence ve fake app fixtures tamamlandi |
-| 25 - Vision-Guided Action Loop | Planlandi | observe-act-observe agentic app control, bounded ve cancel edilebilir |
+| 25 - Vision-Guided Action Loop | Ilk source tamamlandi | fake-first `app.agentic_action`, TaskPlan/ActionStep ve structured stops |
 | 26 - Common App Packs | Planlandi | Spotify/Chrome/WhatsApp/File Explorer/VS Code app pack fixtures |
 | 27 - Workflow Memory | Planlandi | routine ve app preference memory, secret saklamadan |
 | 28 - Reliability/Safety Evaluation | Planlandi | app automation benchmark ve sensitive-screen QA |
@@ -1169,7 +1190,7 @@ Son sonuc:
 
 ## Kesin Sonraki Adim
 
-Phase 24 confidence policy ve richer fake fixture dilimi tamamlandi. Siradaki
-net adim Phase 25 observe-act-observe action loop'unun fake-first plan/model/
-tool dilimini baslatmak ve `ui.inspect` sonucunu mutation yapmadan action
-planner'a baglayacak guvenli sozlesmeyi kurmaktir.
+Phase 25 fake-first action loop foundation tamamlandi. Siradaki net adim Phase
+26 common app packs'e gecmeden once Spotify/Chrome/WhatsApp gibi app-specific
+fixtures'i ayni fake-first loop sozlesmesine baglamak ve real desktop/screen
+mutation'i explicit manual QA disinda kapali tutmaktir.

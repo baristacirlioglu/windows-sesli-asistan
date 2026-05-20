@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from difflib import SequenceMatcher
+from typing import Any
 
 from atlas.vision.models import (
     AccessibilityElement,
@@ -27,6 +28,73 @@ def find_element_candidates(
         for candidate in score_element_candidates(scene, query)
         if candidate.confidence >= min_confidence
     )
+
+
+def build_candidate_search_payload(
+    *,
+    scene: ScreenScene,
+    element_query: ElementQuery,
+    max_candidates: int,
+) -> dict[str, Any]:
+    if not element_query.has_targeting:
+        return {
+            "attempted": False,
+            "query": "",
+            "role": "",
+            "limit": max_candidates,
+            "target_found": False,
+            "ambiguous": False,
+            "top_confidence": 0.0,
+            "reason": "not_requested",
+            "result_type": "not_requested",
+            "min_confidence": MIN_CONFIDENT_CANDIDATE,
+            "ambiguity_margin": AMBIGUITY_CONFIDENCE_MARGIN,
+            "candidate_count": 0,
+            "returned_candidate_count": 0,
+            "candidates": [],
+        }
+
+    bounded_query = ElementQuery(
+        query=element_query.query,
+        role=element_query.role,
+        limit=min(max_candidates, element_query.limit),
+    )
+    scoring_query = ElementQuery(
+        query=bounded_query.query,
+        role=bounded_query.role,
+        limit=max(bounded_query.limit, 2),
+    )
+    scored_candidates = score_element_candidates(scene, scoring_query)
+    returned_candidates = scored_candidates[: bounded_query.limit]
+    top_confidence = scored_candidates[0].confidence if scored_candidates else 0.0
+    ambiguous = _is_ambiguous(scored_candidates)
+    target_found = (
+        bool(scored_candidates)
+        and top_confidence >= MIN_CONFIDENT_CANDIDATE
+        and not ambiguous
+    )
+    reason = _candidate_search_reason(
+        candidate_count=len(scored_candidates),
+        top_confidence=top_confidence,
+        ambiguous=ambiguous,
+        target_found=target_found,
+    )
+    return {
+        "attempted": True,
+        "query": bounded_query.query,
+        "role": bounded_query.role,
+        "limit": bounded_query.limit,
+        "target_found": target_found,
+        "ambiguous": ambiguous,
+        "top_confidence": top_confidence,
+        "reason": reason,
+        "result_type": reason,
+        "min_confidence": MIN_CONFIDENT_CANDIDATE,
+        "ambiguity_margin": AMBIGUITY_CONFIDENCE_MARGIN,
+        "candidate_count": len(scored_candidates),
+        "returned_candidate_count": len(returned_candidates),
+        "candidates": [candidate.to_safe_dict() for candidate in returned_candidates],
+    }
 
 
 def score_element_candidates(
@@ -57,6 +125,36 @@ def score_element_candidates(
         )
     )
     return tuple(candidate for _index, candidate in scored[: max(0, query.limit)])
+
+
+def _is_ambiguous(candidates: tuple[ElementCandidate, ...]) -> bool:
+    if len(candidates) < 2:
+        return False
+    first = candidates[0]
+    second = candidates[1]
+    return (
+        first.confidence >= MIN_CONFIDENT_CANDIDATE
+        and second.confidence >= MIN_CONFIDENT_CANDIDATE
+        and (first.confidence - second.confidence) <= AMBIGUITY_CONFIDENCE_MARGIN
+    )
+
+
+def _candidate_search_reason(
+    *,
+    candidate_count: int,
+    top_confidence: float,
+    ambiguous: bool,
+    target_found: bool,
+) -> str:
+    if candidate_count <= 0:
+        return "no_match"
+    if ambiguous:
+        return "ambiguous"
+    if target_found:
+        return "target_found"
+    if top_confidence < MIN_CONFIDENT_CANDIDATE:
+        return "low_confidence"
+    return "not_selected"
 
 
 def _candidate_from_accessibility_element(

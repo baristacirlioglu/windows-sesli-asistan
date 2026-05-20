@@ -1,6 +1,6 @@
 # AtlasPlanTracer
 
-Son guncelleme: 2026-05-13 (Phase 24 UIA/OCR confidence policy ikinci fake-first source slice)
+Son guncelleme: 2026-05-15 (Phase 25 agentic action loop ilk fake-first foundation slice)
 
 Bu dosya plan takibidir. Yeni sohbette once bu dosya okunmali; sonra
 `CurrentState.md` ve `FullAtlasImplementationPlan.md` ile durum dogrulanmalidir.
@@ -83,6 +83,16 @@ no-match, low-confidence ve ambiguous durumlari ayri structured result olarak
 gorunur. Spotify-like, WhatsApp-like, browser-like ve secret-like fake scene
 fixture'lari eklendi. Mouse/keyboard/action/app mutation veya real UIA/OCR
 adapter eklenmedi.
+2026-05-15 Phase 25 agentic action loop ilk fake-first foundation slice
+eklendi: `atlas/agent` altinda `TaskPlan`, `ActionStep`, fake executor ve
+verifier contract'i olustu; `app.agentic_action` default registry'ye baglandi.
+Tool, `goal`, `target_app`, `allowed_actions`, `max_steps`,
+`max_duration_seconds`, `verification_target` ve fake `cancel_requested`
+schema'sini tasir. Semantic tool -> app adapter -> UIA -> OCR/vision ->
+coordinate fallback sirasi plan payload'inda modellenir; Spotify-like
+search/play akisi observe -> search edit -> fake type text -> result/play/
+verify trace'i dondurur. Gercek click/type/hotkey, app mutation, full
+screenshot bytes veya diagnostics screenshot dump yoktur.
 
 Phase 9 tamamlandi. Proje artik Phase 1-8'deki tum sinirlar ve Phase 9
 PyInstaller paketleme, Startup folder shortcut yonetimi, release smoke testi
@@ -391,24 +401,31 @@ planlandi, Phase 21B wake-word-first runtime hardening, Phase 21C modern ana
 UI, Phase 21D push-to-talk product UX, Phase 21E ilk controlled browser/app
 action dilimi ve Phase 22 ilk controlled computer/app action source slice'i
 tamamlandi. 2026-05-12 itibariyla Phase 23+ live screen ve agentic app control
-plani eklendi, Phase 23 foundation tamamlandi ve Phase 24 UIA/OCR element
-targeting ikinci fake-first confidence policy source slice'i tamamlandi.
+plani eklendi, Phase 23 foundation tamamlandi, Phase 24 UIA/OCR element
+targeting ikinci fake-first confidence policy source slice'i tamamlandi ve
+Phase 25 agentic action loop ilk fake-first foundation slice'i eklendi.
 Release adayinda source/frozen smoke'a ve fake-first readiness komutuna ek
 olarak manual real Windows QA sonuc artifact'i hazirdir; aktif sonraki urun
-yonu Phase 25 observe-act-observe action loop'u guvenli ve fake-first
-baslatmaktir.
+yonu Phase 26 common app packs'e gecmeden once agentic loop'u app-specific
+fixtures ile derinlestirmektir.
 Phase 22 manual QA kaniti korunur, fakat teknik derinlesme
 artik Atlas'in ekrani goren ve tool olmayan app'lerde AI/vision fallback ile
 islem yapabilen personal assistant katmanidir.
 
 - `python -m ruff check .` basarili.
+- `python -m pytest atlas/tests/test_phase25_agentic_action_loop.py -q`
+  basarili; 9 test gecti.
 - `python -m pytest atlas/tests/test_phase24_uia_ocr_screen_scene.py -q`
-  basarili; 10 test gecti.
+  Phase 24 odakli regression olarak korunur.
 - `python -m pytest atlas/tests/test_phase23_live_screen_context.py -q`
-  basarili; 7 test gecti.
+  Phase 23 odakli regression olarak korunur.
+- `python -m pytest atlas/tests/test_phase23_live_screen_context.py atlas/tests/test_phase24_uia_ocr_screen_scene.py -q`
+  basarili; 17 test gecti.
 - `python -m pytest atlas/tests/test_phase8_tray_settings.py atlas/tests/test_config_model.py -q`
-  basarili; 30 test gecti.
-- `python -m pytest -q` basarili; 286 test gecti.
+  sonraki tam regression'da korunacak.
+- `python -m pytest atlas/tests/test_phase25_agentic_action_loop.py atlas/tests/test_phase23_live_screen_context.py atlas/tests/test_phase24_uia_ocr_screen_scene.py atlas/tests/test_phase23_live_screen_agentic_plan_docs.py -q`
+  basarili; 28 test gecti.
+- `python -m pytest -q` basarili; 295 test gecti.
 - `python -m atlas.app.main --release-smoke` basarili; exit code 0.
 - `python -m atlas.app.main --release-readiness` basarili; exit code 0.
   Kaynak ortamda real Realtime/audio ayarlari inspect edildi ama network veya
@@ -568,6 +585,23 @@ degisen dosyalar:
 - `FullAtlasImplementationPlan.md`
 - `AtlasPlanTracer.md`
 
+Phase 25 agentic action loop ilk fake-first foundation slice kapsaminda
+degisen/eklenen dosyalar:
+
+- `atlas/agent/__init__.py` (yeni)
+- `atlas/agent/models.py` (yeni)
+- `atlas/agent/action_loop.py` (yeni)
+- `atlas/tools/agentic_action.py` (yeni)
+- `atlas/app/main.py`
+- `atlas/vision/element_finder.py`
+- `atlas/tools/ui_inspect.py`
+- `atlas/tests/test_phase25_agentic_action_loop.py` (yeni)
+- `README.md`
+- `CurrentState.md`
+- `AtlasPerfectAssistantTracer.md`
+- `FullAtlasImplementationPlan.md`
+- `AtlasPlanTracer.md`
+
 Phase 20 kapsaminda degisen/eklenen dosyalar:
 
 - `docs/phase20_real_windows_qa_results.md` (yeni)
@@ -635,19 +669,18 @@ Onceki Phase 6 ana dosyalari:
 
 ## Kesin Sonraki Asama
 
-Phase 24 confidence policy ve richer fake fixture dilimi tamamlandi. Siradaki
-net adim Phase 25 observe-act-observe action loop'unun fake-first plan/model/
-tool dilimini baslatmak ve `ui.inspect` sonucunu mutation yapmadan action
-planner'a baglayacak guvenli sozlesmeyi kurmaktir. Phase 23 screen context
-foundation fake-first, gorunur ve durdurulabilir durumda kalir. Phase 22 manual
-QA artifact'leri release kaniti olarak korunur; real API/audio/desktop/screen
-mutation adimlari explicit manual QA disinda calistirilmaz.
+Phase 25 fake-first action loop foundation tamamlandi. Siradaki net adim Phase
+26 common app packs'e gecmeden once Spotify/Chrome/WhatsApp gibi app-specific
+fixtures'i fake-first loop sozlesmesine baglamak ve structured stop/recovery
+payload'larini daha zengin app state'leriyle dogrulamaktir. Phase 23 screen
+context foundation fake-first, gorunur ve durdurulabilir durumda kalir. Phase
+22 manual QA artifact'leri release kaniti olarak korunur; real API/audio/
+desktop/screen mutation adimlari explicit manual QA disinda calistirilmaz.
 
 Siradaki net adimlar:
 
-1. Phase 25 action loop'u baslat: fake-first `TaskPlan`/`ActionStep`,
-   `app.agentic_action` veya `computer.use` tool sozlesmesi, max-step/
-   max-duration/cancel guard ve observe-act-observe verifier.
+1. Phase 26 common app packs icin Spotify/Chrome/WhatsApp fake fixtures ve
+   app-specific semantic + vision fallback sozlesmelerini baslat.
 2. Phase 22 controlled computer/app action manual QA sonucunu
    `docs/v1_release_checklist.md` gate notlariyla birlikte kaydetmeyi release
    kaniti olarak surdur.
@@ -717,8 +750,9 @@ Siradaki net adimlar:
   screen context off/on/paused gorunur ve runtime-only pause/resume edilebilir.
   Phase 24 ile `ui.inspect` fake UIA/OCR `ScreenScene`, confidence policy,
   ambiguity/low-confidence payload ve richer fake app fixtures dondurur.
-  Sonraki adim observe-act-observe agentic loop'u izinli, gorunur ve
-  fake-first testli eklemektir.
+  Phase 25 ile `app.agentic_action` fake-first `TaskPlan`/`ActionStep`,
+  executor/verifier contract ve structured stop/recovery payload'lari dondurur;
+  real click/type/hotkey veya screenshot bytes halen yoktur.
 - Real API, real audio ve real desktop automation isleri adapter sinirlari,
   explicit typed allowlist ve manual QA olmadan genisletilmeyecek; product
   runtime onay prompt'u kullanmaz.
@@ -818,11 +852,12 @@ Siradaki net adimlar:
 3. `AtlasPlanTracer.md` oku.
 4. `git status --short` calistir.
 5. Eski isim taramasi yap ve hicbir sonuc kalmadigini kontrol et.
-6. Aktif sonraki is olarak Phase 24 UIA/OCR scene modelini baslat;
+6. Aktif sonraki is olarak Phase 26 common app packs'e hazirlik yap;
    21B wake-word-first runtime hardening, 21C modern ana UI, 21D push-to-talk
    product UX, 21E ilk controlled action implementasyonu ve 22 ilk source
-   slice tamamlanmis durumdadir. Phase 22 manual QA kanitlari release artifact
-   olarak ayrica korunur.
+   slice tamamlanmis durumdadir. Phase 23/24 screen context + UI inspect ve
+   Phase 25 fake-first agentic loop foundation tamamlanmistir. Phase 22 manual
+   QA kanitlari release artifact olarak ayrica korunur.
 
 ## Acik Sorular
 

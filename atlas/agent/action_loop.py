@@ -1,9 +1,19 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from atlas.agent.app_packs import (
+    STRATEGY_ORDER,
+    app_pack_window_matches,
+    build_common_app_pack_plan,
+    common_app_pack_ids,
+    derive_pack_verification_target,
+    get_common_app_pack,
+    infer_common_app_target,
+    safe_app_context,
+)
 from atlas.agent.models import (
     ActionExecutionRecord,
     ActionStep,
@@ -13,8 +23,7 @@ from atlas.agent.models import (
 )
 from atlas.safety.masking import content_preview, sanitize_text
 from atlas.vision.context import ScreenContextObserver
-from atlas.vision.element_finder import build_candidate_search_payload
-from atlas.vision.models import ElementQuery, ScreenScene
+from atlas.vision.models import ScreenScene
 
 AGENTIC_ACTION_SCHEMA_VERSION = "atlas.agentic_action.v1"
 SUPPORTED_AGENTIC_ACTIONS: tuple[str, ...] = (
@@ -35,14 +44,6 @@ DEFAULT_AGENTIC_ALLOWED_ACTIONS: tuple[str, ...] = (
     "inspect",
     "type_text",
     "verify",
-)
-SPOTIFY_FAKE_REQUIRED_ACTIONS = DEFAULT_AGENTIC_ALLOWED_ACTIONS
-STRATEGY_ORDER: tuple[str, ...] = (
-    "semantic_tool",
-    "app_adapter",
-    "uia",
-    "ocr_vision",
-    "coordinate",
 )
 
 
@@ -69,7 +70,7 @@ class RecordingFakeActionExecutor:
             executed=False,
             real_desktop_mutation=False,
             details={
-                "policy": "phase25_fake_first_no_desktop_mutation",
+                "policy": "phase26_fake_first_no_desktop_mutation",
                 "candidate_bound": step.candidate_search is not None,
             },
         )
@@ -114,14 +115,20 @@ class AgenticActionLoop:
         max_steps: int = 8,
         max_duration_seconds: float = 30.0,
         verification_target: str = "",
+        app_context: Mapping[str, Any] | None = None,
         cancel_requested: bool = False,
     ) -> dict[str, Any]:
         goal = _optional_text(goal, max_length=500)
-        target_app = _infer_target_app(goal=goal, target_app=target_app)
+        target_app = infer_common_app_target(goal=goal, target_app=target_app)
+        pack = get_common_app_pack(target_app)
         verification_target = _optional_text(
             verification_target,
             max_length=240,
-        ) or _derive_verification_target(goal)
+        ) or derive_pack_verification_target(
+            pack=pack,
+            goal=goal,
+            app_context=app_context,
+        )
         max_steps = _bounded_int(max_steps, default=8, minimum=1, maximum=20)
         max_duration_seconds = _bounded_float(
             max_duration_seconds,
@@ -137,6 +144,7 @@ class AgenticActionLoop:
             max_steps=max_steps,
             max_duration_seconds=max_duration_seconds,
             verification_target=verification_target,
+            app_context=app_context,
         )
 
         if cancel_requested:
@@ -163,15 +171,18 @@ class AgenticActionLoop:
                 base=base,
             )
 
-        if target_app != "spotify":
+        if pack is None:
             return _result_payload(
                 status="rejected",
                 stop=StopCondition(
                     reason="unsupported_target_app",
                     category="planning",
-                    message="Phase 25 first fake slice only supports the Spotify-like fixture.",
+                    message=(
+                        "Phase 26 common app packs support Spotify, browser "
+                        "and WhatsApp fixtures."
+                    ),
                     recoverable=True,
-                    details={"supported_targets": ["spotify"]},
+                    details={"supported_targets": common_app_pack_ids()},
                 ),
                 base=base,
             )
@@ -182,7 +193,7 @@ class AgenticActionLoop:
                 stop=StopCondition(
                     reason="missing_verification_target",
                     category="input",
-                    message="A verification target is required for the fake Spotify flow.",
+                    message="A verification target is required for the fake common app pack flow.",
                     recoverable=True,
                 ),
                 base=base,
@@ -206,7 +217,7 @@ class AgenticActionLoop:
             )
 
         missing_actions = tuple(
-            action for action in SPOTIFY_FAKE_REQUIRED_ACTIONS if action not in normalized_allowed
+            action for action in pack.required_actions if action not in normalized_allowed
         )
         if missing_actions:
             return _result_payload(
@@ -218,7 +229,7 @@ class AgenticActionLoop:
                     recoverable=True,
                     details={
                         "missing_required_actions": missing_actions,
-                        "required_actions": SPOTIFY_FAKE_REQUIRED_ACTIONS,
+                        "required_actions": pack.required_actions,
                     },
                 ),
                 base={**base, "allowed_actions": list(normalized_allowed)},
@@ -270,7 +281,7 @@ class AgenticActionLoop:
                 scene_summary=scene_summary,
             )
 
-        if not _window_matches_target(scene, target_app):
+        if not app_pack_window_matches(scene, pack):
             return _result_payload(
                 status="stopped",
                 stop=StopCondition(
@@ -278,7 +289,7 @@ class AgenticActionLoop:
                     category="safety",
                     message="Active window does not match the requested target app.",
                     recoverable=True,
-                    details={"target_app": target_app},
+                    details={"target_app": target_app, "pack": pack.to_safe_dict()},
                 ),
                 base={**base, "allowed_actions": list(normalized_allowed)},
                 scene_summary=scene_summary,
@@ -299,13 +310,14 @@ class AgenticActionLoop:
                 scene_summary=scene_summary,
             )
 
-        plan = build_spotify_search_play_plan(
+        plan = build_common_app_pack_plan(
+            pack=pack,
             goal=goal,
-            target_app=target_app,
             allowed_actions=normalized_allowed,
             max_steps=max_steps,
             max_duration_seconds=max_duration_seconds,
             verification_target=verification_target,
+            app_context=app_context,
             scene=scene,
             max_candidates=self.observer.settings.ui_inspect_max_candidates,
         )
@@ -389,90 +401,20 @@ def build_spotify_search_play_plan(
     scene: ScreenScene,
     max_candidates: int,
 ) -> TaskPlan:
-    search_query = ElementQuery(query="Search", role="edit", limit=max_candidates)
-    result_query = ElementQuery(query=verification_target, role="text", limit=max_candidates)
-    play_query = ElementQuery(query="Play", role="button", limit=max_candidates)
-    search_candidate = build_candidate_search_payload(
-        scene=scene,
-        element_query=search_query,
-        max_candidates=max_candidates,
-    )
-    result_candidate = build_candidate_search_payload(
-        scene=scene,
-        element_query=result_query,
-        max_candidates=max_candidates,
-    )
-    play_candidate = build_candidate_search_payload(
-        scene=scene,
-        element_query=play_query,
-        max_candidates=max_candidates,
-    )
-    search_strategy = _selected_strategy(search_candidate)
-    result_strategy = _selected_strategy(result_candidate)
-    steps = (
-        ActionStep(
-            step_id="observe.initial",
-            action="observe",
-            strategy="screen_context",
-            description="Observe the active window and safe screen scene metadata.",
-            expected_outcome="Spotify-like window scene is available.",
-            decision_order=_decision_order("screen_context"),
-        ),
-        ActionStep(
-            step_id="find.search_edit",
-            action="inspect",
-            strategy=search_strategy,
-            description="Find the Spotify-like search edit control.",
-            target_query="Search",
-            target_role="edit",
-            expected_outcome="A confident search edit candidate is selected.",
-            candidate_search=search_candidate,
-            decision_order=_decision_order(search_strategy),
-        ),
-        ActionStep(
-            step_id="type.query_text",
-            action="type_text",
-            strategy=search_strategy,
-            description="Record a fake type-text action bound to the search edit candidate.",
-            target_query="Search",
-            target_role="edit",
-            expected_outcome="The verification target would be typed into the search field.",
-            candidate_search=search_candidate,
-            evidence={
-                "input_text_preview": content_preview(verification_target, limit=96),
-                "fake_action_only": True,
-                "real_keyboard_input": False,
-            },
-            decision_order=_decision_order(search_strategy),
-        ),
-        ActionStep(
-            step_id="find_result.play.verify",
-            action="verify",
-            strategy=result_strategy,
-            description="Find the expected result/play affordance and verify fake playback intent.",
-            target_query=verification_target,
-            target_role="text",
-            expected_outcome="Result and play evidence are present in the fake scene.",
-            candidate_search=result_candidate,
-            evidence={
-                "play_candidate_search": play_candidate,
-                "fake_playback_only": True,
-                "real_click": False,
-                "real_hotkey": False,
-            },
-            decision_order=_decision_order(result_strategy),
-        ),
-    )
-    return TaskPlan(
-        plan_id="phase25.spotify_search_play.fake.v1",
+    _ = target_app
+    pack = get_common_app_pack("spotify")
+    if pack is None:
+        raise ValueError("Spotify common app pack is not registered.")
+    return build_common_app_pack_plan(
+        pack=pack,
         goal=goal,
-        target_app=target_app,
         allowed_actions=allowed_actions,
         max_steps=max_steps,
         max_duration_seconds=max_duration_seconds,
         verification_target=verification_target,
-        steps=steps,
-        strategy_order=STRATEGY_ORDER,
+        app_context={},
+        scene=scene,
+        max_candidates=max_candidates,
     )
 
 
@@ -503,9 +445,9 @@ def _candidate_searches(step: ActionStep) -> tuple[tuple[str, dict[str, Any]], .
     searches: list[tuple[str, dict[str, Any]]] = []
     if step.candidate_search:
         searches.append(("primary", step.candidate_search))
-    play_candidate = step.evidence.get("play_candidate_search")
-    if isinstance(play_candidate, dict):
-        searches.append(("play", play_candidate))
+    for key, value in step.evidence.items():
+        if key.endswith("_candidate_search") and isinstance(value, dict):
+            searches.append((key.removesuffix("_candidate_search"), value))
     return tuple(searches)
 
 
@@ -547,6 +489,7 @@ def _base_payload(
     max_steps: int,
     max_duration_seconds: float,
     verification_target: str,
+    app_context: Mapping[str, Any] | None,
 ) -> dict[str, Any]:
     normalized_allowed, _unsupported = _normalize_allowed_actions(allowed_actions)
     return {
@@ -558,6 +501,7 @@ def _base_payload(
         "verification_target_preview": content_preview(verification_target, limit=120)
         if verification_target
         else None,
+        "app_context": safe_app_context(app_context),
     }
 
 
@@ -601,25 +545,6 @@ def _normalize_allowed_actions(
         if value not in normalized:
             normalized.append(value)
     return tuple(normalized), tuple(unsupported)
-
-
-def _infer_target_app(*, goal: str, target_app: str) -> str:
-    requested = _optional_text(target_app, max_length=80).casefold()
-    if requested:
-        return _canonical_app(requested)
-    if "spotify" in goal.casefold():
-        return "spotify"
-    return requested
-
-
-def _canonical_app(value: str) -> str:
-    normalized = " ".join(value.strip().casefold().split())
-    aliases = {
-        "spotify.exe": "spotify",
-        "spotify desktop": "spotify",
-        "spotify": "spotify",
-    }
-    return aliases.get(normalized, normalized)
 
 
 def _derive_verification_target(goal: str) -> str:

@@ -269,7 +269,7 @@ def test_spotify_like_fake_plan_and_execution_trace_are_deterministic() -> None:
     assert result.data["real_desktop_mutation"] is False
     assert result.data["full_screenshot_included"] is False
     assert result.data["diagnostics_screenshot_dumped"] is False
-    assert result.data["plan"]["plan_id"] == "phase25.spotify_search_play.fake.v1"
+    assert result.data["plan"]["plan_id"] == "phase26.spotify.search_play.fake.v1"
     assert [step["step_id"] for step in result.data["plan"]["steps"]] == [
         "observe.initial",
         "find.search_edit",
@@ -335,4 +335,5 @@ def test_default_registry_includes_phase25_agentic_action_schema() -> None:
         "max_steps",
         "max_duration_seconds",
         "verification_target",
+        "app_context",
     } <= set(schema["properties"])

@@ -250,6 +250,12 @@ Kabul kriterleri:
 
 ## Phase 26 - Common App Packs
 
+Durum: Ilk fake-first source slice baslatildi. Spotify search/play, Chrome/Edge
+browser search/page verify ve WhatsApp chat search/draft/read-visible-summary
+akislarini `atlas/agent/app_packs.py` common pack sozlesmesi uzerinden
+`app.agentic_action` plan payload'ina baglar. File Explorer, VS Code ve
+YouTube/web media packs sonraki dilimdedir.
+
 Amac:
 
 - Sik kullanilan uygulamalarda guvenilir, hizli ve dogal islemler saglamak.
@@ -258,19 +264,20 @@ Kapsam:
 
 - Spotify pack:
   - search song/artist/album/playlist,
-  - play selected result,
+  - play selected result (ilk fake flow tamamlandi),
   - pause/play/next/previous,
   - current playback visible state verify.
 - Chrome/Edge pack:
   - tab list/read current page through extension/DevTools where possible,
-  - page search,
+  - page search (ilk fake flow tamamlandi),
   - click by accessible text,
   - form fill draft mode.
 - WhatsApp pack:
-  - search chat,
+  - search chat (ilk fake flow tamamlandi),
   - open chat,
-  - draft message,
-  - read visible conversation summary with privacy masking.
+  - draft message (fake-only, send yok),
+  - read visible conversation summary with privacy masking (ilk fake state
+    payload'i eklendi).
 - File Explorer pack:
   - open common folders,
   - search files,
@@ -447,6 +454,7 @@ Onerilen yeni paketler/moduller:
 - `atlas/vision/accessibility.py`
 - `atlas/vision/scene.py`
 - `atlas/agent/task_plan.py`
+- `atlas/agent/app_packs.py`
 - `atlas/agent/action_loop.py`
 - `atlas/agent/verification.py`
 - `atlas/tools/screen_observe.py`

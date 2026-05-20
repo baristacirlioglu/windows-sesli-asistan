@@ -84,6 +84,16 @@ def whatsapp_like_accessibility_elements() -> tuple[AccessibilityElement, ...]:
             focused=False,
             source="fake.whatsapp",
         ),
+        AccessibilityElement(
+            element_id="whatsapp-message-compose-edit",
+            role="edit",
+            name="Type a message",
+            value="",
+            bounds=Bounds(x=396, y=690, width=742, height=42),
+            enabled=True,
+            focused=False,
+            source="fake.whatsapp",
+        ),
     )
 
 

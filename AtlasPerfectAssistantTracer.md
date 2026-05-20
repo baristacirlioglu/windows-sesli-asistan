@@ -1,6 +1,6 @@
 # AtlasPerfectAssistantTracer
 
-Son guncelleme: 2026-05-15 (Phase 25 agentic action loop ilk fake-first foundation slice)
+Son guncelleme: 2026-05-20 (Phase 26 common app packs ilk fake-first slice)
 
 Bu dosya Atlas'i hizli, az hatali, realtime calisan ve gercek bir sesli
 asistan hissi veren urun haline getirmek icin yeni aktif plan/tracer dosyasidir.
@@ -103,6 +103,10 @@ Atlas'in v1 urun hedefi:
     baglamindan bounded `TaskPlan`/`ActionStep` uretip fake execution trace
     donduren agentic action loop'unu baslatti. Real desktop mutation, real
     UIA/OCR adapter ve app pack derinligi halen sonraki fazlardadir.
+14. Phase 26 ilk fake-first slice'i, bu loop'u Spotify/Chrome-or-Edge/WhatsApp
+    common app pack sozlesmesine bagladi. `app_context`, pack metadata,
+    semantic contract ve vision fallback contract payload'lari vardir; real
+    navigation, mesaj gonderme ve desktop mutation hala kapali kalir.
 
 ## Urun Modlari
 
@@ -1007,8 +1011,9 @@ Son sonuc:
 ## Phase 23+ - Live Screen ve Agentic App Control
 
 Durum: Devam ediyor; Phase 23 live screen context foundation, Phase 24 UIA/OCR
-element targeting ikinci fake-first confidence policy source slice'i ve Phase
-25 agentic action loop ilk fake-first foundation slice'i tamamlandi.
+element targeting ikinci fake-first confidence policy source slice'i, Phase 25
+agentic action loop foundation ve Phase 26 common app packs ilk fake-first
+source slice'i tamamlandi.
 Ayrintili plan:
 `docs/phase23_live_screen_agentic_app_control_plan.md`.
 
@@ -1039,9 +1044,9 @@ Fazlar:
 - Phase 25: Vision-guided action loop. `TaskPlan`, `ActionStep`,
   `app.agentic_action`, fake executor/verifier, max-step/max-duration guard,
   verify ve cancel/recovery ilk foundation dilimi tamamlandi.
-- Phase 26: Common app packs. Spotify, Chrome/Edge, WhatsApp, File Explorer,
-  VS Code, YouTube/web media ve chat/media uygulamalari icin semantic +
-  vision fallback adapterleri.
+- Phase 26: Common app packs. Spotify, Chrome/Edge ve WhatsApp ilk fake pack
+  akislari tamamlandi; File Explorer, VS Code, YouTube/web media ve
+  chat/media uygulamalari icin genisletme siradadir.
 - Phase 27: Workflow memory. Kullanici aliskanliklari, app tercihleri ve
   tekrar eden routine'ler secret saklamadan memory'ye baglanir.
 - Phase 28: Reliability/safety/evaluation. App automation benchmark, sensitive
@@ -1125,8 +1130,17 @@ Source slice ciktilari:
   fake type text -> result/play/verify trace'i uretir. Gercek click/type/
   hotkey, full screenshot bytes, diagnostics screenshot dump veya app mutation
   yoktur.
+- Phase 26 ilk fake-first source slice'i tamamlandi: `atlas/agent/app_packs.py`
+  common app pack contract'i Spotify, Chrome/Edge browser ve WhatsApp akislari
+  icin pack metadata, `app_context`, semantic contract, vision fallback
+  contract ve app-specific fake state payload'larini tasir.
+- `app.agentic_action` Spotify search/play yaninda Chrome/Edge browser
+  search/page verify ve WhatsApp chat search/draft/read-visible-summary
+  akislarini planlar. WhatsApp draft mesaj gondermez; browser flow'u real
+  network navigation yapmaz.
 - Real Windows UIA/OCR/capture adapter, full screenshot bytes, diagnostics
-  screenshot dump, mouse/keyboard/action ve Phase 26 app packs eklenmedi.
+  screenshot dump, mouse/keyboard/action, File Explorer/VS Code/YouTube packs
+  ve workflow memory entegrasyonu henuz eklenmedi.
 
 Dogrulama:
 
@@ -1140,6 +1154,10 @@ Son sonuc:
 - `python -m ruff check .` basarili.
 - `python -m pytest atlas/tests/test_phase25_agentic_action_loop.py -q`
   basarili: 9 passed.
+- `python -m pytest atlas/tests/test_phase25_agentic_action_loop.py atlas/tests/test_phase26_common_app_packs.py -q`
+  basarili: 13 passed.
+- `python -m pytest atlas/tests/test_phase24_uia_ocr_screen_scene.py atlas/tests/test_phase25_agentic_action_loop.py atlas/tests/test_phase26_common_app_packs.py`
+  basarili: 23 passed.
 - `python -m pytest atlas/tests/test_phase24_uia_ocr_screen_scene.py -q`
   Phase 24 odakli regression olarak korunur.
 - `python -m pytest atlas/tests/test_phase23_live_screen_context.py -q`
@@ -1148,7 +1166,7 @@ Son sonuc:
   basarili: 17 passed.
 - `python -m pytest atlas/tests/test_phase25_agentic_action_loop.py atlas/tests/test_phase23_live_screen_context.py atlas/tests/test_phase24_uia_ocr_screen_scene.py atlas/tests/test_phase23_live_screen_agentic_plan_docs.py -q`
   basarili: 28 passed.
-- `python -m pytest -q` basarili: 295 passed.
+- `python -m pytest -q` basarili: 299 passed.
 
 ## Phase Takip Tablosu
 
@@ -1169,7 +1187,7 @@ Son sonuc:
 | 23 - Live Screen Context | Source tamamlandi | Fake-first screen.observe ve UI indicator/pause source foundation tamamlandi |
 | 24 - UIA/OCR Element Targeting | Source tamamlandi | ui.inspect confidence policy, ambiguity/low-confidence ve fake app fixtures tamamlandi |
 | 25 - Vision-Guided Action Loop | Ilk source tamamlandi | fake-first `app.agentic_action`, TaskPlan/ActionStep ve structured stops |
-| 26 - Common App Packs | Planlandi | Spotify/Chrome/WhatsApp/File Explorer/VS Code app pack fixtures |
+| 26 - Common App Packs | Ilk source tamamlandi | Spotify/Chrome-or-Edge/WhatsApp fake app pack fixtures; File Explorer/VS Code/web media sirada |
 | 27 - Workflow Memory | Planlandi | routine ve app preference memory, secret saklamadan |
 | 28 - Reliability/Safety Evaluation | Planlandi | app automation benchmark ve sensitive-screen QA |
 | 29 - Production Hardening | Planlandi | event-driven sampling, model routing ve stability budgets |
@@ -1190,7 +1208,8 @@ Son sonuc:
 
 ## Kesin Sonraki Adim
 
-Phase 25 fake-first action loop foundation tamamlandi. Siradaki net adim Phase
-26 common app packs'e gecmeden once Spotify/Chrome/WhatsApp gibi app-specific
-fixtures'i ayni fake-first loop sozlesmesine baglamak ve real desktop/screen
-mutation'i explicit manual QA disinda kapali tutmaktir.
+Phase 26 common app packs ilk fake-first source slice tamamlandi. Siradaki net
+adim File Explorer, VS Code ve YouTube/web media fixture'larini ayni pack
+sozlesmesine eklemek; app-specific state payload'larini workflow memory'ye
+hazirlamak ve real desktop/screen mutation'i explicit manual QA disinda kapali
+tutmaktir.

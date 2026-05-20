@@ -9,18 +9,24 @@ from atlas.ui.settings import HeadlessSettingsUI, SettingsController
 from atlas.vision.accessibility import (
     FakeAccessibilityProvider,
     browser_like_accessibility_elements,
+    file_explorer_like_accessibility_elements,
     secret_like_accessibility_elements,
     spotify_like_accessibility_elements,
+    vscode_like_accessibility_elements,
     whatsapp_like_accessibility_elements,
+    youtube_web_media_like_accessibility_elements,
 )
 from atlas.vision.context import ScreenContextObserver, ScreenContextSettings
 from atlas.vision.models import AccessibilityElement, ActiveWindowMetadata, Bounds, TextBlock
 from atlas.vision.ocr import (
     FakeScreenTextProvider,
     browser_like_text_blocks,
+    file_explorer_like_text_blocks,
     secret_like_text_blocks,
     spotify_like_text_blocks,
+    vscode_like_text_blocks,
     whatsapp_like_text_blocks,
+    youtube_web_media_like_text_blocks,
 )
 from atlas.vision.screen_capture import FakeScreenCaptureProvider
 from atlas.vision.window_context import FakeWindowMetadataProvider
@@ -301,12 +307,18 @@ def test_ui_inspect_richer_fake_scene_fixtures_find_common_app_targets() -> None
             *spotify_like_text_blocks(),
             *whatsapp_like_text_blocks(),
             *browser_like_text_blocks(),
+            *file_explorer_like_text_blocks(),
+            *vscode_like_text_blocks(),
+            *youtube_web_media_like_text_blocks(),
             *secret_like_text_blocks(),
         ),
         accessibility_elements=(
             *spotify_like_accessibility_elements(),
             *whatsapp_like_accessibility_elements(),
             *browser_like_accessibility_elements(),
+            *file_explorer_like_accessibility_elements(),
+            *vscode_like_accessibility_elements(),
+            *youtube_web_media_like_accessibility_elements(),
             *secret_like_accessibility_elements(),
         ),
     )
@@ -318,6 +330,9 @@ def test_ui_inspect_richer_fake_scene_fixtures_find_common_app_targets() -> None
         {"query": "Address and search bar", "role": "edit", "limit": 5}
     )
     spotify_result = tool.run({"query": "Daft Punk", "role": "text", "limit": 5})
+    explorer_search = tool.run({"query": "Search Downloads", "role": "edit", "limit": 5})
+    vscode_terminal = tool.run({"query": "Terminal", "role": "tab", "limit": 5})
+    youtube_search = tool.run({"query": "Search YouTube", "role": "edit", "limit": 5})
 
     assert spotify_search.data["candidate_search"]["target_found"] is True
     assert (
@@ -346,6 +361,24 @@ def test_ui_inspect_richer_fake_scene_fixtures_find_common_app_targets() -> None
     assert (
         spotify_result.data["candidate_search"]["candidates"][0]["provider_source"]
         == "fake.spotify"
+    )
+
+    assert explorer_search.data["candidate_search"]["target_found"] is True
+    assert (
+        explorer_search.data["candidate_search"]["candidates"][0]["element_id"]
+        == "explorer-search-edit"
+    )
+
+    assert vscode_terminal.data["candidate_search"]["target_found"] is True
+    assert (
+        vscode_terminal.data["candidate_search"]["candidates"][0]["element_id"]
+        == "vscode-terminal-tab"
+    )
+
+    assert youtube_search.data["candidate_search"]["target_found"] is True
+    assert (
+        youtube_search.data["candidate_search"]["candidates"][0]["element_id"]
+        == "youtube-search-edit"
     )
 
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from atlas.agent.models import ActionStep, TaskPlan
@@ -77,11 +78,56 @@ WHATSAPP_PACK = CommonAppPack(
     aliases=("whatsapp", "whatsapp.exe", "whatsapp desktop"),
     window_aliases=("whatsapp",),
 )
+FILE_EXPLORER_PACK = CommonAppPack(
+    app_id="file_explorer",
+    pack_id="phase26.file_explorer.folder_search_open.fake.v1",
+    display_name="File Explorer",
+    aliases=(
+        "file explorer",
+        "explorer",
+        "explorer.exe",
+        "windows explorer",
+        "files",
+        "dosya gezgini",
+    ),
+    window_aliases=("explorer", "file explorer", "dosya gezgini"),
+)
+VSCODE_PACK = CommonAppPack(
+    app_id="vscode",
+    pack_id="phase26.vscode.project_file_terminal.fake.v1",
+    display_name="VS Code",
+    aliases=(
+        "vscode",
+        "vs code",
+        "code",
+        "code.exe",
+        "visual studio code",
+    ),
+    window_aliases=("code", "visual studio code", "vscode"),
+)
+WEB_MEDIA_PACK = CommonAppPack(
+    app_id="web_media",
+    pack_id="phase26.web_media.youtube_search_video.fake.v1",
+    display_name="YouTube/web media",
+    aliases=(
+        "youtube",
+        "you tube",
+        "web media",
+        "web_media",
+        "media",
+        "video",
+        "youtube.com",
+    ),
+    window_aliases=("youtube", "chrome", "msedge", "edge", "browser"),
+)
 
 COMMON_APP_PACKS: tuple[CommonAppPack, ...] = (
     SPOTIFY_PACK,
     BROWSER_PACK,
     WHATSAPP_PACK,
+    FILE_EXPLORER_PACK,
+    VSCODE_PACK,
+    WEB_MEDIA_PACK,
 )
 
 
@@ -138,6 +184,17 @@ def safe_app_context(value: Mapping[str, Any] | None) -> dict[str, Any]:
         "chat",
         "draft_message",
         "summary_target",
+        "folder",
+        "common_folder",
+        "file_name",
+        "project",
+        "project_path",
+        "workspace_root",
+        "terminal",
+        "terminal_name",
+        "video_title",
+        "media_title",
+        "media_state",
     ):
         max_length = 500 if key == "draft_message" else 240
         text = _optional_text(value.get(key), max_length=max_length)
@@ -174,6 +231,68 @@ def derive_pack_verification_target(
                 goal,
                 ("whatsapp", "sohbet", "chat", "ara", "taslak", "mesaj", "draft"),
             )
+        )
+    if pack.app_id == "file_explorer":
+        return _first_context_text(
+            app_context,
+            ("file_name", "query", "folder", "common_folder"),
+        ) or _strip_goal_terms(
+            goal,
+            (
+                "file explorer",
+                "explorer",
+                "dosya gezgini",
+                "dosya",
+                "klasor",
+                "klasör",
+                "ara",
+                "ac",
+                "aç",
+                "open",
+                "search",
+            ),
+        )
+    if pack.app_id == "vscode":
+        return _first_context_text(
+            app_context,
+            ("file_name", "project", "project_path", "workspace_root", "terminal_name", "terminal"),
+        ) or _strip_goal_terms(
+            goal,
+            (
+                "vscode",
+                "vs code",
+                "visual studio code",
+                "code",
+                "proje",
+                "project",
+                "dosya",
+                "file",
+                "terminal",
+                "focus",
+                "odakla",
+                "ac",
+                "aç",
+            ),
+        )
+    if pack.app_id == "web_media":
+        return _first_context_text(
+            app_context,
+            ("video_title", "media_title", "page_title", "query"),
+        ) or _strip_goal_terms(
+            goal,
+            (
+                "youtube",
+                "you tube",
+                "web media",
+                "video",
+                "media",
+                "ara",
+                "search",
+                "play",
+                "oynat",
+                "ac",
+                "aç",
+            ),
         )
     return _optional_text(goal, max_length=240)
 
@@ -216,6 +335,42 @@ def build_common_app_pack_plan(
         )
     if pack.app_id == "whatsapp":
         return _build_whatsapp_chat_draft_plan(
+            pack=pack,
+            goal=goal,
+            allowed_actions=allowed_actions,
+            max_steps=max_steps,
+            max_duration_seconds=max_duration_seconds,
+            verification_target=verification_target,
+            app_context=app_context,
+            scene=scene,
+            max_candidates=max_candidates,
+        )
+    if pack.app_id == "file_explorer":
+        return _build_file_explorer_folder_search_open_plan(
+            pack=pack,
+            goal=goal,
+            allowed_actions=allowed_actions,
+            max_steps=max_steps,
+            max_duration_seconds=max_duration_seconds,
+            verification_target=verification_target,
+            app_context=app_context,
+            scene=scene,
+            max_candidates=max_candidates,
+        )
+    if pack.app_id == "vscode":
+        return _build_vscode_project_file_terminal_plan(
+            pack=pack,
+            goal=goal,
+            allowed_actions=allowed_actions,
+            max_steps=max_steps,
+            max_duration_seconds=max_duration_seconds,
+            verification_target=verification_target,
+            app_context=app_context,
+            scene=scene,
+            max_candidates=max_candidates,
+        )
+    if pack.app_id == "web_media":
+        return _build_web_media_search_video_plan(
             pack=pack,
             goal=goal,
             allowed_actions=allowed_actions,
@@ -546,6 +701,413 @@ def _build_whatsapp_chat_draft_plan(
     )
 
 
+def _build_file_explorer_folder_search_open_plan(
+    *,
+    pack: CommonAppPack,
+    goal: str,
+    allowed_actions: tuple[str, ...],
+    max_steps: int,
+    max_duration_seconds: float,
+    verification_target: str,
+    app_context: Mapping[str, Any] | None,
+    scene: ScreenScene,
+    max_candidates: int,
+) -> TaskPlan:
+    folder = _first_context_text(app_context, ("folder", "common_folder")) or "Downloads"
+    file_query = _first_context_text(app_context, ("file_name", "query")) or verification_target
+    search_label = f"Search {folder}" if folder else "Search"
+    folder_candidate = _candidate(
+        scene,
+        query=folder,
+        role="text",
+        max_candidates=max_candidates,
+    )
+    search_candidate = _candidate(
+        scene,
+        query=search_label,
+        role="edit",
+        max_candidates=max_candidates,
+    )
+    file_candidate = _candidate(
+        scene,
+        query=file_query,
+        role="text",
+        max_candidates=max_candidates,
+    )
+    open_candidate = _candidate(scene, query="Open", role="button", max_candidates=max_candidates)
+    folder_strategy = _selected_strategy(folder_candidate)
+    search_strategy = _selected_strategy(search_candidate)
+    file_strategy = _selected_strategy(file_candidate)
+    steps = (
+        ActionStep(
+            step_id="observe.initial",
+            action="observe",
+            strategy="screen_context",
+            description="Observe the active File Explorer window and safe scene metadata.",
+            expected_outcome="File Explorer-like window scene is available.",
+            decision_order=_decision_order("screen_context"),
+        ),
+        ActionStep(
+            step_id="find.common_folder",
+            action="inspect",
+            strategy=folder_strategy,
+            description="Find the visible common folder context before searching.",
+            target_query=folder,
+            target_role="text",
+            expected_outcome="The requested common folder is visible in the fake scene.",
+            candidate_search=folder_candidate,
+            decision_order=_decision_order(folder_strategy),
+        ),
+        ActionStep(
+            step_id="find.file_search_edit",
+            action="inspect",
+            strategy=search_strategy,
+            description="Find the File Explorer search edit control.",
+            target_query=search_label,
+            target_role="edit",
+            expected_outcome="A confident folder search candidate is selected.",
+            candidate_search=search_candidate,
+            decision_order=_decision_order(search_strategy),
+        ),
+        ActionStep(
+            step_id="type.file_query",
+            action="type_text",
+            strategy=search_strategy,
+            description="Record a fake file search query without real keyboard input.",
+            target_query=search_label,
+            target_role="edit",
+            expected_outcome="The file query would be typed into File Explorer search.",
+            candidate_search=search_candidate,
+            evidence={
+                "file_query_preview": content_preview(file_query, limit=120),
+                "fake_action_only": True,
+                "real_keyboard_input": False,
+                "real_filesystem_mutation": False,
+            },
+            decision_order=_decision_order(search_strategy),
+        ),
+        ActionStep(
+            step_id="verify.visible_file_openable",
+            action="verify",
+            strategy=file_strategy,
+            description="Verify the visible file item and model an open-file intent safely.",
+            target_query=file_query,
+            target_role="text",
+            expected_outcome="The visible file can be selected for a fake open action.",
+            candidate_search=file_candidate,
+            evidence={
+                "open_candidate_search": open_candidate,
+                "fake_open_visible_file_only": True,
+                "real_shell_open": False,
+                "real_file_mutation": False,
+                "destructive_operation_allowed": False,
+            },
+            decision_order=_decision_order(file_strategy),
+        ),
+    )
+    return _task_plan(
+        pack=pack,
+        goal=goal,
+        allowed_actions=allowed_actions,
+        max_steps=max_steps,
+        max_duration_seconds=max_duration_seconds,
+        verification_target=verification_target,
+        app_context=app_context,
+        app_state={
+            "flow": "folder_search_open_visible_file",
+            "folder_preview": content_preview(folder, limit=96),
+            "file_query_preview": content_preview(file_query, limit=120),
+            "destructive_operation_allowed": False,
+            "delete_move_rename_allowed": False,
+            "real_file_mutation": False,
+            "real_shell_open": False,
+        },
+        steps=steps,
+    )
+
+
+def _build_vscode_project_file_terminal_plan(
+    *,
+    pack: CommonAppPack,
+    goal: str,
+    allowed_actions: tuple[str, ...],
+    max_steps: int,
+    max_duration_seconds: float,
+    verification_target: str,
+    app_context: Mapping[str, Any] | None,
+    scene: ScreenScene,
+    max_candidates: int,
+) -> TaskPlan:
+    project = _first_context_text(app_context, ("project", "workspace_root")) or (
+        "windows-sesli-asistan"
+    )
+    file_name = _first_context_text(app_context, ("file_name", "query")) or verification_target
+    terminal = _first_context_text(app_context, ("terminal_name", "terminal")) or "Terminal"
+    path_policy = _workspace_home_path_policy_state(
+        _first_context_text(app_context, ("project_path", "workspace_root"))
+    )
+    project_candidate = _candidate(
+        scene,
+        query=project,
+        role="text",
+        max_candidates=max_candidates,
+    )
+    quick_open_candidate = _candidate(
+        scene,
+        query="Go to File",
+        role="edit",
+        max_candidates=max_candidates,
+    )
+    file_candidate = _candidate(scene, query=file_name, role="", max_candidates=max_candidates)
+    terminal_candidate = _candidate(
+        scene,
+        query=terminal,
+        role="tab",
+        max_candidates=max_candidates,
+    )
+    project_strategy = _selected_strategy(project_candidate)
+    quick_open_strategy = _selected_strategy(quick_open_candidate)
+    file_strategy = _selected_strategy(file_candidate)
+    terminal_strategy = _selected_strategy(terminal_candidate)
+    steps = (
+        ActionStep(
+            step_id="observe.initial",
+            action="observe",
+            strategy="screen_context",
+            description="Observe the active VS Code window and safe scene metadata.",
+            expected_outcome="VS Code-like window scene is available.",
+            decision_order=_decision_order("screen_context"),
+        ),
+        ActionStep(
+            step_id="find.project_context",
+            action="inspect",
+            strategy=project_strategy,
+            description="Verify the visible workspace/project context.",
+            target_query=project,
+            target_role="text",
+            expected_outcome="The requested project or workspace is visible.",
+            candidate_search=project_candidate,
+            evidence={"workspace_path_policy": path_policy},
+            decision_order=_decision_order(project_strategy),
+        ),
+        ActionStep(
+            step_id="find.quick_open_edit",
+            action="inspect",
+            strategy=quick_open_strategy,
+            description="Find the VS Code quick-open/file search edit control.",
+            target_query="Go to File",
+            target_role="edit",
+            expected_outcome="A confident quick-open candidate is selected.",
+            candidate_search=quick_open_candidate,
+            decision_order=_decision_order(quick_open_strategy),
+        ),
+        ActionStep(
+            step_id="type.file_query",
+            action="type_text",
+            strategy=quick_open_strategy,
+            description="Record a fake quick-open file query.",
+            target_query="Go to File",
+            target_role="edit",
+            expected_outcome="The file name would be typed into quick open.",
+            candidate_search=quick_open_candidate,
+            evidence={
+                "file_query_preview": content_preview(file_name, limit=120),
+                "fake_action_only": True,
+                "real_keyboard_input": False,
+                "real_filesystem_mutation": False,
+            },
+            decision_order=_decision_order(quick_open_strategy),
+        ),
+        ActionStep(
+            step_id="verify.file_visible",
+            action="verify",
+            strategy=file_strategy,
+            description="Verify the requested file is visible/open in the fake editor state.",
+            target_query=file_name,
+            expected_outcome="Requested file evidence is visible.",
+            candidate_search=file_candidate,
+            evidence={
+                "fake_file_focus_only": True,
+                "real_file_open": False,
+                "real_filesystem_mutation": False,
+            },
+            decision_order=_decision_order(file_strategy),
+        ),
+        ActionStep(
+            step_id="verify.terminal_focus",
+            action="verify",
+            strategy=terminal_strategy,
+            description="Verify the terminal panel can be focused in fake state.",
+            target_query=terminal,
+            target_role="tab",
+            expected_outcome="Terminal focus evidence is visible.",
+            candidate_search=terminal_candidate,
+            evidence={
+                "fake_terminal_focus_only": True,
+                "real_terminal_command_execution": False,
+                "real_keyboard_input": False,
+            },
+            decision_order=_decision_order(terminal_strategy),
+        ),
+    )
+    return _task_plan(
+        pack=pack,
+        goal=goal,
+        allowed_actions=allowed_actions,
+        max_steps=max_steps,
+        max_duration_seconds=max_duration_seconds,
+        verification_target=verification_target,
+        app_context=app_context,
+        app_state={
+            "flow": "project_file_terminal_focus",
+            "project_preview": content_preview(project, limit=96),
+            "file_query_preview": content_preview(file_name, limit=120),
+            "terminal_preview": content_preview(terminal, limit=96),
+            "workspace_path_policy": path_policy,
+            "real_terminal_command_execution": False,
+            "real_filesystem_mutation": False,
+        },
+        steps=steps,
+    )
+
+
+def _build_web_media_search_video_plan(
+    *,
+    pack: CommonAppPack,
+    goal: str,
+    allowed_actions: tuple[str, ...],
+    max_steps: int,
+    max_duration_seconds: float,
+    verification_target: str,
+    app_context: Mapping[str, Any] | None,
+    scene: ScreenScene,
+    max_candidates: int,
+) -> TaskPlan:
+    query_text = _first_context_text(app_context, ("query", "video_title", "media_title")) or (
+        verification_target
+    )
+    video_title = _first_context_text(
+        app_context,
+        ("video_title", "media_title", "page_title"),
+    ) or verification_target
+    media_state = _first_context_text(app_context, ("media_state",)) or "Playing"
+    search_candidate = _candidate(
+        scene,
+        query="Search YouTube",
+        role="edit",
+        max_candidates=max_candidates,
+    )
+    video_candidate = _candidate(
+        scene,
+        query=video_title,
+        role="text",
+        max_candidates=max_candidates,
+    )
+    media_candidate = _candidate(
+        scene,
+        query=media_state,
+        role="text",
+        max_candidates=max_candidates,
+    )
+    control_candidate = _candidate(
+        scene,
+        query="Pause",
+        role="button",
+        max_candidates=max_candidates,
+    )
+    search_strategy = _selected_strategy(search_candidate)
+    video_strategy = _selected_strategy(video_candidate)
+    media_strategy = _selected_strategy(media_candidate)
+    steps = (
+        ActionStep(
+            step_id="observe.initial",
+            action="observe",
+            strategy="screen_context",
+            description="Observe the active YouTube/web media browser window.",
+            expected_outcome="YouTube/web media-like scene is available.",
+            decision_order=_decision_order("screen_context"),
+        ),
+        ActionStep(
+            step_id="find.media_search_edit",
+            action="inspect",
+            strategy=search_strategy,
+            description="Find the web media search edit control.",
+            target_query="Search YouTube",
+            target_role="edit",
+            expected_outcome="A confident media search candidate is selected.",
+            candidate_search=search_candidate,
+            decision_order=_decision_order(search_strategy),
+        ),
+        ActionStep(
+            step_id="type.media_query",
+            action="type_text",
+            strategy=search_strategy,
+            description="Record a fake YouTube/web media search query.",
+            target_query="Search YouTube",
+            target_role="edit",
+            expected_outcome="The media query would be typed without real navigation.",
+            candidate_search=search_candidate,
+            evidence={
+                "query_preview": content_preview(query_text, limit=120),
+                "fake_navigation_only": True,
+                "real_keyboard_input": False,
+                "real_network_navigation": False,
+            },
+            decision_order=_decision_order(search_strategy),
+        ),
+        ActionStep(
+            step_id="verify.video_page",
+            action="verify",
+            strategy=video_strategy,
+            description="Verify the expected video/page title is visible in the fake scene.",
+            target_query=video_title,
+            target_role="text",
+            expected_outcome="Expected video/page evidence is visible.",
+            candidate_search=video_candidate,
+            evidence={
+                "video_title_preview": content_preview(video_title, limit=120),
+                "real_network_navigation": False,
+            },
+            decision_order=_decision_order(video_strategy),
+        ),
+        ActionStep(
+            step_id="verify.media_state",
+            action="verify",
+            strategy=media_strategy,
+            description="Verify media playback state/control evidence without controlling browser.",
+            target_query=media_state,
+            target_role="text",
+            expected_outcome="Media state evidence is visible.",
+            candidate_search=media_candidate,
+            evidence={
+                "control_candidate_search": control_candidate,
+                "fake_media_verify_only": True,
+                "real_media_control": False,
+                "real_network_navigation": False,
+            },
+            decision_order=_decision_order(media_strategy),
+        ),
+    )
+    return _task_plan(
+        pack=pack,
+        goal=goal,
+        allowed_actions=allowed_actions,
+        max_steps=max_steps,
+        max_duration_seconds=max_duration_seconds,
+        verification_target=verification_target,
+        app_context=app_context,
+        app_state={
+            "flow": "youtube_web_media_search_video",
+            "query_preview": content_preview(query_text, limit=120),
+            "video_title_preview": content_preview(video_title, limit=120),
+            "media_state_preview": content_preview(media_state, limit=96),
+            "real_network_navigation": False,
+            "real_media_control": False,
+        },
+        steps=steps,
+    )
+
+
 def _task_plan(
     *,
     pack: CommonAppPack,
@@ -635,6 +1197,55 @@ def _strategy_reason(strategy: str, selected_strategy: str) -> str:
     if strategy == "coordinate":
         return "fallback_modelled_but_not_used"
     return "not_selected"
+
+
+def _workspace_home_path_policy_state(requested_path: str) -> dict[str, Any]:
+    requested = _optional_text(requested_path, max_length=240)
+    if not requested:
+        return {
+            "policy": "workspace_or_home_only",
+            "requested_path_preview": None,
+            "allowed": True,
+            "reason": "using_visible_workspace_fixture",
+            "path_exists_checked": False,
+            "real_filesystem_mutation": False,
+        }
+
+    allowed = False
+    reason = "outside_workspace_home_policy"
+    normalized = requested.replace("\\", "/")
+    if normalized.startswith("../") or "/../" in normalized:
+        allowed = False
+        reason = "parent_traversal_not_allowed"
+    elif (
+        normalized.startswith(("~", "home/", "workspace/", "./"))
+        or not _looks_absolute_path(requested)
+    ):
+        allowed = True
+        reason = "relative_or_alias_path_within_workspace_or_home"
+    else:
+        try:
+            path = Path(requested).expanduser().resolve(strict=False)
+            home = Path.home().resolve(strict=False)
+            workspace = Path.cwd().resolve(strict=False)
+            allowed = path.is_relative_to(home) or path.is_relative_to(workspace)
+            reason = "within_home_or_workspace" if allowed else reason
+        except (OSError, RuntimeError, ValueError):
+            reason = "unparseable_path"
+
+    return {
+        "policy": "workspace_or_home_only",
+        "requested_path_preview": content_preview(requested, limit=120),
+        "allowed": allowed,
+        "reason": reason,
+        "path_exists_checked": False,
+        "real_filesystem_mutation": False,
+    }
+
+
+def _looks_absolute_path(value: str) -> bool:
+    normalized = value.strip().replace("\\", "/")
+    return normalized.startswith("/") or (len(normalized) >= 3 and normalized[1:3] == ":/")
 
 
 def _first_context_text(

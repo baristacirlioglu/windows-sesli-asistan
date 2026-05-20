@@ -92,6 +92,93 @@ def browser_like_text_blocks() -> tuple[TextBlock, ...]:
     )
 
 
+def file_explorer_like_text_blocks() -> tuple[TextBlock, ...]:
+    return (
+        TextBlock(
+            text="Downloads",
+            bounds=Bounds(x=188, y=102, width=124, height=24),
+            confidence=0.95,
+            source="fake.file_explorer",
+        ),
+        TextBlock(
+            text="Search Downloads",
+            bounds=Bounds(x=986, y=101, width=190, height=24),
+            confidence=0.92,
+            source="fake.file_explorer",
+        ),
+        TextBlock(
+            text="quarterly-report.pdf",
+            bounds=Bounds(x=230, y=242, width=236, height=24),
+            confidence=0.94,
+            source="fake.file_explorer",
+        ),
+        TextBlock(
+            text="Open",
+            bounds=Bounds(x=40, y=54, width=48, height=20),
+            confidence=0.90,
+            source="fake.file_explorer",
+        ),
+    )
+
+
+def vscode_like_text_blocks() -> tuple[TextBlock, ...]:
+    return (
+        TextBlock(
+            text="windows-sesli-asistan",
+            bounds=Bounds(x=48, y=112, width=214, height=22),
+            confidence=0.95,
+            source="fake.vscode",
+        ),
+        TextBlock(
+            text="Go to File",
+            bounds=Bounds(x=372, y=90, width=116, height=24),
+            confidence=0.93,
+            source="fake.vscode",
+        ),
+        TextBlock(
+            text="atlas/agent/app_packs.py",
+            bounds=Bounds(x=324, y=48, width=198, height=22),
+            confidence=0.92,
+            source="fake.vscode",
+        ),
+        TextBlock(
+            text="Terminal",
+            bounds=Bounds(x=334, y=616, width=82, height=22),
+            confidence=0.94,
+            source="fake.vscode",
+        ),
+    )
+
+
+def youtube_web_media_like_text_blocks() -> tuple[TextBlock, ...]:
+    return (
+        TextBlock(
+            text="Search YouTube",
+            bounds=Bounds(x=368, y=56, width=152, height=24),
+            confidence=0.93,
+            source="fake.web_media",
+        ),
+        TextBlock(
+            text="Lo-fi beats for focus",
+            bounds=Bounds(x=118, y=552, width=264, height=30),
+            confidence=0.94,
+            source="fake.web_media",
+        ),
+        TextBlock(
+            text="Pause",
+            bounds=Bounds(x=96, y=492, width=44, height=20),
+            confidence=0.91,
+            source="fake.web_media",
+        ),
+        TextBlock(
+            text="Playing",
+            bounds=Bounds(x=150, y=496, width=82, height=22),
+            confidence=0.90,
+            source="fake.web_media",
+        ),
+    )
+
+
 def secret_like_text_blocks() -> tuple[TextBlock, ...]:
     return (
         TextBlock(
@@ -108,6 +195,9 @@ def _default_text_blocks() -> tuple[TextBlock, ...]:
         *spotify_like_text_blocks(),
         *whatsapp_like_text_blocks(),
         *browser_like_text_blocks(),
+        *file_explorer_like_text_blocks(),
+        *vscode_like_text_blocks(),
+        *youtube_web_media_like_text_blocks(),
         *secret_like_text_blocks(),
     )
 

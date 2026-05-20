@@ -37,7 +37,10 @@ class AgenticActionTool(BaseTool):
             "target_app": {
                 "type": "string",
                 "maxLength": 80,
-                "description": "Expected active target app, such as spotify, chrome or whatsapp.",
+                "description": (
+                    "Expected active target app, such as spotify, chrome, whatsapp, "
+                    "file explorer, vscode or youtube."
+                ),
             },
             "allowed_actions": {
                 "type": "array",
@@ -49,7 +52,7 @@ class AgenticActionTool(BaseTool):
                 "uniqueItems": True,
                 "description": (
                     "Action classes the loop may plan. The first fake slice needs "
-                    "observe, inspect, type_text and verify for the Spotify fixture."
+                    "observe, inspect, type_text and verify for common app fixtures."
                 ),
             },
             "max_steps": {
@@ -82,11 +85,23 @@ class AgenticActionTool(BaseTool):
                     "chat": {"type": "string", "maxLength": 240},
                     "draft_message": {"type": "string", "maxLength": 500},
                     "summary_target": {"type": "string", "maxLength": 240},
+                    "folder": {"type": "string", "maxLength": 240},
+                    "common_folder": {"type": "string", "maxLength": 240},
+                    "file_name": {"type": "string", "maxLength": 240},
+                    "project": {"type": "string", "maxLength": 240},
+                    "project_path": {"type": "string", "maxLength": 240},
+                    "workspace_root": {"type": "string", "maxLength": 240},
+                    "terminal": {"type": "string", "maxLength": 240},
+                    "terminal_name": {"type": "string", "maxLength": 240},
+                    "video_title": {"type": "string", "maxLength": 240},
+                    "media_title": {"type": "string", "maxLength": 240},
+                    "media_state": {"type": "string", "maxLength": 240},
                 },
                 "additionalProperties": False,
                 "description": (
                     "Optional Phase 26 app-specific fake state, such as browser query, "
-                    "Spotify track, WhatsApp contact or draft message."
+                    "Spotify track, WhatsApp contact, File Explorer file, VS Code project "
+                    "or YouTube/web media video."
                 ),
             },
             "cancel_requested": {
@@ -187,6 +202,17 @@ def _optional_app_context(value: Any) -> dict[str, Any]:
         "chat",
         "draft_message",
         "summary_target",
+        "folder",
+        "common_folder",
+        "file_name",
+        "project",
+        "project_path",
+        "workspace_root",
+        "terminal",
+        "terminal_name",
+        "video_title",
+        "media_title",
+        "media_state",
     }
     context: dict[str, Any] = {}
     for key in allowed_keys:

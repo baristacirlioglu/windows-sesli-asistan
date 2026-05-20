@@ -178,8 +178,8 @@ class AgenticActionLoop:
                     reason="unsupported_target_app",
                     category="planning",
                     message=(
-                        "Phase 26 common app packs support Spotify, browser "
-                        "and WhatsApp fixtures."
+                        "Phase 26 common app packs support Spotify, browser, "
+                        "WhatsApp, File Explorer, VS Code and YouTube/web media fixtures."
                     ),
                     recoverable=True,
                     details={"supported_targets": common_app_pack_ids()},

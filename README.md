@@ -59,11 +59,13 @@ skeleton'i eklendi. Bu tool Spotify-like search/play acceptance flow'u icin
 plan ve fake execution trace dondurur; gercek click/type/hotkey, screenshot
 byte dump veya app mutation yapmaz.
 Phase 26 ilk fake-first source slice'i ile `atlas/agent/app_packs.py` common
-app pack sozlesmesi eklendi: Spotify search/play, Chrome/Edge browser
-search/page verify ve WhatsApp chat search/draft/read-visible-summary akislari
-`app_context`, pack metadata, semantic contract ve vision fallback contract
-payload'lariyla modellenir. WhatsApp draft akisi mesaj gondermez; browser akisi
-real network navigation yapmaz.
+app pack sozlesmesi eklendi: Spotify search/play, Chrome/Edge browser,
+WhatsApp chat draft/summary ve Phase 26B ile File Explorer folder/search/
+open-visible-file, VS Code project/file/terminal focus ve YouTube/web media
+search/video/media verify akislari `app_context`, pack metadata, semantic
+contract ve vision fallback contract payload'lariyla modellenir. WhatsApp draft
+akisi mesaj gondermez; browser/web media akislari real network navigation
+yapmaz; File Explorer ve VS Code akislari real dosya/app mutation yapmaz.
 
 Gercek Realtime baglanti sadece `--connect-realtime` ve `OPENAI_API_KEY` ile
 denenir. Real desktop shell varsayilan degildir;
@@ -1257,11 +1259,13 @@ max-duration guard'lari ve structured stop/recovery payload'lari eklendi.
 Spotify-like acceptance flow'u observe -> search edit bulma -> fake type text
 -> result/play/verify trace'i uretir. Gercek Windows UIA/OCR/capture adapter'i,
 screenshot byte dump, real click/type/hotkey veya app mutation henuz yoktur.
-Phase 26 ilk fake-first source slice'i ile `app.agentic_action` Spotify'a ek
-olarak Chrome/Edge browser search/page verify ve WhatsApp chat search/draft/
-read-visible-summary common app pack akislari uretir; `app_context` plan
-payload'ina app-specific state ekler ve stop/recovery adaylari yine
-confidence-based candidate search uzerinden dondurulur.
+Phase 26 source slice'lari ile `app.agentic_action` Spotify'a ek olarak
+Chrome/Edge browser search/page verify, WhatsApp chat search/draft/
+read-visible-summary, File Explorer folder/search/open-visible-file,
+VS Code project/file/terminal focus ve YouTube/web media search/video/media
+verify common app pack akislari uretir; `app_context` plan payload'ina
+app-specific state ekler ve stop/recovery adaylari yine confidence-based
+candidate search uzerinden dondurulur.
 
 Modern calisma modeli:
 
@@ -1281,8 +1285,8 @@ Planlanan fazlar:
   low-confidence policy ve richer fake app fixtures tamamlandi.
 - Phase 25: Vision-guided action loop, `TaskPlan`, bounded/cancel edilebilir
   observe-act-observe fake executor. Ilk foundation slice tamamlandi.
-- Phase 26: Spotify, Chrome/Edge ve WhatsApp common app packs ilk fake slice'i
-  tamamlandi; File Explorer, VS Code ve web/media genisletmeleri siradadir.
+- Phase 26: Spotify, Chrome/Edge, WhatsApp, File Explorer, VS Code ve
+  YouTube/web media common app packs fake-first source dilimleri tamamlandi.
 - Phase 27: Workflow memory ve secret saklamayan routine'ler.
 - Phase 28: App automation benchmark, sensitive-screen QA ve release artifact.
 - Phase 29: Event-driven sampling, model routing, latency/CPU budget ve crash
@@ -1441,8 +1445,9 @@ Fake-first/test stratejisi:
   Bounded
   `goal`, `target_app`, `allowed_actions`, `max_steps`,
   `max_duration_seconds`, `verification_target` ve optional `app_context`
-  alir; Spotify, Chrome/Edge browser ve WhatsApp fake pack akislari icin
-  `TaskPlan`, pack metadata, fake execution trace ve verifier sonucu dondurur.
+  alir; Spotify, Chrome/Edge browser, WhatsApp, File Explorer, VS Code ve
+  YouTube/web media fake pack akislari icin `TaskPlan`, pack metadata, fake
+  execution trace ve verifier sonucu dondurur.
   Disabled/paused, ambiguous, low-confidence, wrong-window, sensitive-screen,
   max-step, max-duration, disallowed-action ve cancel durumlarinda real mutation
   yapmadan structured stop/recovery payload'i dondurur.
@@ -1458,8 +1463,8 @@ Fake-first/test stratejisi:
 
 ## Sonraki Branch Plani
 
-1. Phase 26 common app packs'i File Explorer, VS Code ve YouTube/web media
-   fake fixtures ile genislet.
+1. Phase 27 workflow memory icin app pack state payload'larini secret
+   saklamadan routine/preference modeline hazirla.
 2. Phase 22 controlled computer/app action manual QA sonucunu release kaniti
    olarak koru ve real API/audio/desktop/screen mutation adimlarini explicit
    manual QA disinda calistirma.
